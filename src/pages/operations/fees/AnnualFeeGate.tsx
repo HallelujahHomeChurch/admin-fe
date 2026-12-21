@@ -173,6 +173,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
   const [reviewed,review]=useState(false)
   const owner=useRef<AbortController|null>(null)
   const pending=memory.interrupted?.eventId===scope.eventId?memory.interrupted:undefined
+  const pendingReminder=pending?.action==='remind' ? view?.mail?.reminders.find(r=>r.operationId===pending.operationId) : undefined
   const lost=useCallback((temporary=false)=>{
     if (temporary) capture.current?.()
     else clearFeeDraft(memory)
@@ -261,10 +262,15 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])
     setBusy(true); fail(''); tell('')
     try {
-      const result=write ? await postEntry(client,memory,scope,view,write,signal,office?api:undefined)
+      let receipt=''
+      const result=write ? await postEntry(client,memory,scope,view,write,signal,office?api:undefined,id=>{receipt=id})
         : await ledger(client,scope,signal,undefined,office?api:undefined)
       if (signal.aborted || document.hidden) return
-      if (write) {
+      if (write?.action==='remind') {
+        const batch=result.mail?.reminders.find(r=>r.operationId===receipt)
+        tell(batch?.count?tr('已排入 {0} 人的提醒，請重新查詢受理狀態。',String(batch.count)):
+          tr('這次沒有排入提醒，請查看最新確認狀態。'))
+      } else if (write) {
         tell(tr(actions[write.action])+' · '+tr('已記錄'))
       } else if (result.version!==view.version) {
         review(false); tell(tr('名單或帳目已更新，請重新核對。'))
@@ -282,7 +288,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
       if (controller.signal.aborted || document.hidden) return
       stop('fees',reason)
       const status=registrationFailureStatus(reason)
-      if (status===422 && reason instanceof Error && 'code' in reason && reason.code==='invalid_settlement') {
+      if (write?.action!=='remind' && status===422 && reason instanceof Error && 'code' in reason && reason.code==='invalid_settlement') {
         throw Error(reason.message)
       }
       removeNames()
@@ -290,6 +296,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
       setView(undefined); review(false)
       fail(status===409?'名單或帳目已變更，請重新查詢後核對。':
         [401,403,404,410].includes(status)?'目前沒有本場費用權限。':
+        write?.action==='remind'?'未能確認提醒結果，請重新查詢。':
         write?'未能確認登記結果，請重查原帳，勿重複登記。':'無法核對最新費用，請重新查詢。')
     } finally {
       if (owner.current===controller) {owner.current=null; setBusy(false)}
@@ -312,7 +319,9 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
     {error?<p role="alert">{tr(error)}</p>:!view?<p role="status">{tr('正在核對最新費用…')}</p>:<>
       {message&&<p role="status" className="fee-message">{message}</p>}
       {pending && !busy && <AdminSectionCard title={tr('上次操作待核對')}>
-        <p role="alert">{tr(actions[pending.action])} · {tr(view.operationIds.includes(pending.operationId)?
+        <p role="alert">{tr(actions[pending.action])} · {pending.action==='remind'?
+          (pendingReminder?tr('查到上次提醒，已排入 {0} 人。',String(pendingReminder.count)):tr('尚未查到上次提醒，請核對最新通知狀態。')):
+          tr(view.operationIds.includes(pending.operationId)?
           '查到這筆操作，請核對明細，勿重複登記。':'尚未查到這筆操作，請核對原始憑證及帳目。')}</p>
         <code>{pending.operationId}</code>
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
@@ -320,7 +329,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
       <FeePanel key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
-        check={()=>void run('check')} post={command=>run(command)}/>
+        check={()=>void run('check')} refreshMail={reload} post={command=>run(command)}/>
     </>}
   </AdminEditorPageLayout>
 }

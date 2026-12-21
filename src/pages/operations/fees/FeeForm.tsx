@@ -8,11 +8,12 @@ import { method, money, originals, reasons, today, unassessed } from './statemen
 import { bookable } from './ticketHistory'
 import { checkAgainst, nextCode, readReceipts, validSelection } from './transactions'
 import { TicketFields } from './TicketFields'
+import { PayerLookup } from './PayerLookup'
 
-export type Editor = {action:Action; code?:string; original?:string; passengers?:string[]; segments?:Line[]; order?:string}
+export type Editor = {action:Action; code?:string; original?:string; passengers?:string[]; segments?:Line[]; order?:string; payer?:string}
 type FormProps = {
   view:View; busy:boolean; editor:Editor; memory:FeeMemory; capture:Capture; tickets?:()=>void; restored?:FeeInput; named:boolean; person:(code:string)=>string
-  post:(command:Command)=>Promise<void>; close:()=>void
+  post:(command:Command)=>Promise<void>; close:()=>void; onUsePayer?:(code:string)=>void
 }
 const isTicket=(action:Action)=>['buy','change','return'].includes(action)
 const isCash=(action:Action)=>['withdraw','collect','refund','deposit'].includes(action)
@@ -33,7 +34,7 @@ function ControlTotals({view,values}:{view:View;values?:Record<string,string>}) 
   </fieldset>
 }
 
-export function FeeForm({view,editor,person,busy,post,close,memory,restored,named,capture,tickets}:FormProps) {
+export function FeeForm({view,editor,person,busy,post,close,memory,restored,named,capture,tickets,onUsePayer}:FormProps) {
   const tr=useStaffCopy()
   const {action}=editor
   const [original,choose]=useState(editor.original??'')
@@ -41,6 +42,7 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
   const [amount,setAmount]=useState(fields?.amount??'')
   const [error,fail]=useState('')
   const [code,pick]=useState(editor.code??'')
+  const [externalCode,setExternalCode]=useState(fields?.code??'')
   const {form,save}=useFeeDraft(capture,memory,view,action,code,original)
   const ticket=isTicket(action), cash=isCash(action)
   const originalRequired=['change','return','withdraw','void'].includes(action)
@@ -94,7 +96,11 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
     }
     if (ticket) {
       if (action==='buy') cmd.order=get('order')
-      if (action!=='return') cmd.payer=get('payer')
+      if (action!=='return') {
+        cmd.payer=get('payer')
+        if (cmd.payer!=='office' && !view.rows.some(r=>r.code===cmd.payer && r.mode!=='pending'))
+          return fail('請核對本場付款人。')
+      }
       const parts=data.getAll('part'), segments=data.getAll('leg')
       cmd.lines=data.getAll('passenger').map((p,i)=>({code:String(p),leg:String(segments[i]) as Line['leg'],amount:Number(parts[i])}))
       if (!validSelection(cmd.lines,eligible,action==='buy')) return fail('請重新核對乘客資格及航段。')
@@ -106,7 +112,12 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
         return fail('已有相關交易，請先核對原始憑證。')
     }
     if (action==='fee') {cmd.code=code; cmd.amount=Number(get('fee')); cmd.other=Number(get('other'))}
-    if (action==='payer') cmd.code=get('code')
+    if (action==='payer') {
+      cmd.code=get('code')
+      if (!/^P-[0-9]{4,8}$/.test(cmd.code) || view.rows.some(r=>r.code===cmd.code) ||
+          !data.has('checkedNames') || !data.has('checkedCodes'))
+        return fail('請先核對本場報名名單與既有外部代號。')
+    }
     if (action==='void') cmd.reason=get('reason') as Command['reason']
     if (action==='notify') cmd.code=code
     if (action==='reopen') cmd.reason='correction'
@@ -127,8 +138,9 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
         {!receipts&&<p role="alert">{tr('無法核對票款明細，請查原帳。')}</p>}
         {invalid&&<p role="alert">{tr('帶入的乘客或航段無法完整核對，請關閉後重新選擇。')}</p>}
         {restored&&<p role="status">{tr('已重新確認權限，恢復未送出的輸入。請核對代號、金額與收退方式。')}</p>}
-        {(ticket||cash||action==='payer')&&<p>{tr('只記錄已核實的事實。使用同工編號，勿輸入姓名、卡號或平台原始編號。')}</p>}
-        {action==='payer'&&<label>{tr('代墊人代號')}<input name="code" defaultValue={fields?.code} required placeholder="P-0001" pattern="P-[0-9]{4,8}"/></label>}
+        {(ticket||cash)&&<p>{tr('請用代號登記已核實的交易。勿將姓名、卡號或平台原始編號寫入帳本。')}</p>}
+        {action==='payer'&&<PayerLookup key={String(named)} rows={view.rows} named={named} person={person}
+          onSelectPayer={busy?undefined:onUsePayer} create={{code:externalCode,setCode:setExternalCode,busy}}/>}
         {action==='fee'&&<>
           <label>{tr('適用對象')}<select required value={code} onChange={e=>pick(e.target.value)}>
             <option value="">{tr('請選擇')}</option>
@@ -166,28 +178,29 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
           onPress={()=>setAmount(String(Math.abs(row.balance)))}>{tr('帶入全部未結金額')}</Button>}
         {cash&&payment}
         {ticket&&receipts&&!invalid&&(!originalRequired||source)&&
-          <TicketFields {...{action,view,person,named,source,initial,eligible,receipts,restored}} amount={Number(amount)} fill={setAmount}
+          <TicketFields {...{action,view,person,named,source,initial,eligible,receipts,restored}} initialPayer={editor.payer} amount={Number(amount)} fill={setAmount}
             order={fields?.order??editor.order??nextCode(view.entries,'O')}>{payment}</TicketFields>}
         {cash&&<label>{tr('收退方式')}<select required name="method">
           <option value="">{tr('請選擇')}</option><option value="cash">{tr(method.cash)}</option><option value="transfer">{tr(method.transfer)}</option>
         </select></label>}
         {action==='publish'&&<ControlTotals view={view} values={fields}/>}
         {['publish','close','reopen','notify','void'].includes(action)&&<label className="fee-confirm"><input required type="checkbox"/>
-          {tr(action==='publish'?'已核對每人差額，確認發布站內通知。無本人收件權者另行人工通知。':
+          {tr(action==='publish'&&view.mail?.enabled===true?'已核對每人差額，確認發布站內通知。系統會自動排程寄送 Email 給符合資格的本人，無法寄送者請另行人工通知。':
+            action==='publish'?'已核對每人差額，確認發布站內通知。本場若已啟用 Email，系統也會自動通知符合資格的本人。其他人請另行人工通知。':
             action==='close'?'已逐一核對通知與收退款，確認結案。':
             action==='reopen'?'已確認須更正帳目。重新發布前暫停本人查閱，保留歷版收退，發布後須重新確認通知。':
             action==='notify'?'已向本筆對象核實通知內容。此操作不會送出訊息。':
             '確認沖銷選定的錯帳。這項更正不會執行實際退款。')}</label>}
         </fieldset>
       </fieldset>
-      <footer>
+      {(action!=='payer'||error)&&<footer>
         {error&&<p role="alert">{tr(error)}</p>}
         {ticket&&tickets&&!invalid&&receipts&&<><small>{tr('限查資料，訂票或帳目變更後需重新填寫。')}</small>
           <Button type="button" variant="secondary" isDisabled={busy}
           onPress={()=>{save();tickets()}}>{tr('暫存並回訂票（5 分鐘）')}</Button></>}
-        <Button type="submit" variant={action==='void'||action==='reopen'?'danger':'primary'} isDisabled={locked}>
-          {tr(busy?'登記中…':['publish','close','reopen','notify','void'].includes(action)?actions[action]:'確認登記')}</Button>
-      </footer>
+        {action!=='payer'&&<Button type="submit" variant={action==='void'||action==='reopen'?'danger':'primary'} isDisabled={locked}>
+          {tr(busy?'登記中…':['publish','close','reopen','notify','void'].includes(action)?actions[action]:'確認登記')}</Button>}
+      </footer>}
     </form>
   </Drawer>
 }

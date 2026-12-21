@@ -10,19 +10,20 @@ import { money, originals, statuses } from './statement'
 import type { Capture } from './draft'
 import { clearFeeDraft,type FeeMemory } from './entry'
 import { FeeForm, type Editor } from './FeeForm'
+import { FeeMail, MailDetails } from './FeeMail'
 import { FeeHistory } from './FeeHistory'
 import { bookable } from './ticketHistory'
 
 type Props={
   memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
-  locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
+  refreshMail?:()=>void; locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
 }
 const columns={person:'人員',fee:'團費及其他',received:'團費實收淨額',advanced:'代墊淨額',share:'均攤',balance:'應退補'}
 type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
 const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','未結清','已結清'] as const
 
-export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
+export function FeePanel({memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
   const tr=useStaffCopy()
   const [restored,reset]=useState(()=>{
     const draft=memory.draft
@@ -32,8 +33,8 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
   const [editor,edit]=useState<(Editor & {version:string})|undefined>(restored?
     {action:restored.action,code:restored.code,original:restored.original,version:view.version}:undefined)
   const [query,search]=useState('')
-  const [named,remember]=useState(!!names)
-  if (named!==!!names) { remember(!!names); search('') }
+  const [named,remember]=useState(!!names?.size)
+  if (named!==!!names?.size) { remember(!!names?.size); search('') }
   const [filter,select]=useState<typeof filters[number]>('全部')
   const [focused,expand]=useState('')
   const table=useRef<HTMLDivElement>(null)
@@ -49,6 +50,11 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
   const ready=!blockers.length && status!=='stale' && !!rows.length
   const showBalance=ready && (!draft||reviewed)
   const unnotified=rows.filter(r=>!r.notified)
+  const mailByCode=new Map(view.mail?.rows.map(item=>[item.code,item]))
+  const manual=new Set(unnotified.filter(row=>{
+    const state=mailByCode.get(row.code)?.state
+    return !row.self || state==='failed' || state==='blocked'
+  }).map(row=>row.code))
   const outstanding=rows.filter(r=>r.balance!==0)
   const canClose=published && ready && !unnotified.length && !outstanding.length
   const step=closed||canClose?4:published?3:reviewed?2:ready?1:0
@@ -61,8 +67,8 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
   const matches=rows.filter(r=>who(r.code).toLowerCase().includes(query.trim().toLowerCase()) && (
     filter==='全部' || filter==='待處理'&&affected.has(r.code) ||
     filter==='待通知'&&published&&!r.notified ||
-    filter==='待人工通知'&&published&&!r.self&&!r.notified ||
-    filter==='待本人確認'&&published&&r.self&&!r.notified ||
+    filter==='待人工通知'&&published&&manual.has(r.code) ||
+    filter==='待本人確認'&&published&&!manual.has(r.code)&&!r.notified ||
     showBalance&&(filter==='應補'&&r.balance>0 || filter==='應退'&&r.balance<0 ||
       filter==='未結清'&&r.balance!==0 || filter==='已結清'&&r.balance===0)))
   const list=sort?sortTableRows(matches,row=>{
@@ -83,7 +89,7 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
       onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
-  const statusText=(row:Row)=>row.notified?tr('已確認'):tr(row.self?'待本人確認':'待人工通知')
+  const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')
   const totalDue=rows.reduce((s,r)=>s+Math.max(0,r.balance),0)
   const totalBack=rows.reduce((s,r)=>s+Math.max(0,-r.balance),0)
   return <>
@@ -110,7 +116,10 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
       </dl>}
       {draft&&<p className="fee-hint">{tr(reviewed?'請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。':
         '一鍵結算只會試算。團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p>}
-      {published&&<p>{tr('待確認通知')} {unnotified.length}（{tr('待人工通知')} {unnotified.filter(r=>!r.self).length}） · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}
+      {published&&<p>{tr('待確認通知')} {unnotified.length}（{tr('待人工通知')} {manual.size}） · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}
+      {published&&view.mail&&!!unnotified.length&&<FeeMail refresh={refreshMail} mail={view.mail} manual={manual.size}
+        showManual={()=>show('待人工通知')} disabled={busy||blocked||!ready||editor?.version===view.version}
+        remind={mayWrite('remind',grants)?()=>void post({action:'remind',confirmed:true}):undefined}/>}
       {published&&ready&&!canClose&&<div className="fee-actions">
         {!!unnotified.length&&<Button variant="secondary" size="sm" onPress={()=>show('待通知')}>{tr('查看待通知')} · {unnotified.length}</Button>}
         {!!outstanding.length&&<Button variant="secondary" size="sm" onPress={()=>show('未結清')}>{tr('查看未結清')} · {outstanding.length}</Button>}
@@ -171,6 +180,7 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
           {open&&<tr><td colSpan={6} className="fee-expanded">
             <dl>{fields.map(([k,v])=><div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl>
             {!draft&&<p>{statusText(row)} · {tr(row.self?'本人可查看本版明細。':'請另行人工通知。')}</p>}
+            {published&&<MailDetails row={mailByCode.get(row.code)}/>}
             <div className="fee-actions">
               {draft&&row.mode!=='pending'&&row.mode!=='payer'&&<>{button('fee',row.code)}{button('deposit',row.code)}</>}
               {!!refundable.length&&<Button variant="secondary" isDisabled={busy||blocked}
@@ -190,6 +200,6 @@ export function FeePanel({memory,capture,tickets,locate,view,names,grants,busy,b
     <AdminSectionCard>
       <FeeHistory key={String(named)} {...history}/>
     </AdminSectionCard>
-    {editor?.version===view.version&&<FeeForm memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
+    {editor?.version===view.version&&<FeeForm key={editor.action} onUsePayer={payer=>openEditor({action:'buy',payer})} memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
   </>
 }

@@ -20,6 +20,14 @@ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 const button=(name:string|RegExp)=>screen.findByRole('button',{name})
 async function click(name:string|RegExp){fireEvent.click(await button(name))}
 function fill(label:string,value:string){fireEvent.change(screen.getByLabelText(label),{target:{value}})}
+async function enterExternalPayer(code:string) {
+  await click('新增代墊人')
+  fill('查本場人員與既有代墊人','另位合成付款人')
+  fireEvent.click(screen.getByText('找不到付款人？核對外部代墊人'))
+  fill('代墊人代號',code)
+  fireEvent.click(screen.getByLabelText(/已核對本場報名名單/))
+  fireEvent.click(screen.getByLabelText(/已核對既有外部代號/))
+}
 function visibility(hidden:boolean){
   vi.spyOn(document,'hidden','get').mockReturnValue(hidden)
   act(()=>{document.dispatchEvent(new Event('visibilitychange'))})
@@ -81,8 +89,7 @@ it.each([false,true])('opens bound fee commands through the desk without general
   expect(screen.queryByText(/敏感聯絡值/)).toBeNull()
   expect(screen.queryByText('下載對帳')).toBeNull()
   const version=view.version
-  await click('新增代墊人')
-  fill('代墊人代號','P-0009')
+  await enterExternalPayer('P-0009')
   await click('確認登記')
   await screen.findByText(/新增代墊人 · 已記錄/)
   expect(decide).toHaveBeenCalledWith({...body,command:{action:'payer',code:'P-0009'},version,operationId:expect.any(String)},expect.anything())
@@ -162,10 +169,11 @@ it('hides an expired name and search without resetting the open editor',async()=
   await click('費用')
   await screen.findByText('合成同工0 · ABCD1234-01')
   fill('查詢人員','合成同工0')
-  await click('新增代墊人')
-  fill('代墊人代號','P-0011')
+  await enterExternalPayer('P-0011')
   await waitFor(()=>expect(screen.queryByText(/合成同工0/)).toBeNull(),{timeout:3000})
   expect(screen.getByLabelText('查詢人員')).toHaveValue('')
+  expect(screen.getByLabelText('查本場人員與既有代墊人')).toHaveValue('')
+  expect(screen.queryByLabelText(/已核對本場報名名單/)).toBeNull()
   expect(screen.getByLabelText('代墊人代號')).toHaveValue('P-0011')
 })
 it('prevents a second challenge until Retry-After elapses without automatic writes',async()=>{
@@ -204,8 +212,7 @@ it('clears a suspended draft when the authenticated account changes',async()=>{
   const {profile,mounted}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
-  await click('新增代墊人')
-  fill('代墊人代號','P-0011')
+  await enterExternalPayer('P-0011')
   visibility(true)
   profile.id=crypto.randomUUID()
   visibility(false)
@@ -219,8 +226,7 @@ it.each([429,403])('removes visible details on a failed monitor, restoring only 
   const {query,decide}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
-  await click('新增代墊人')
-  fill('代墊人代號','P-0011')
+  await enterExternalPayer('P-0011')
   query.mockRejectedValueOnce({name:'OperationsApiError',status,retryAfter:1})
   await screen.findByText(/費用已隱藏/,{},{timeout:6300})
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -291,8 +297,7 @@ it('drops roster names and checks both finance authority and source when the eve
   const {query,decide}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
-  await click('新增代墊人')
-  fill('代墊人代號','P-0011')
+  await enterExternalPayer('P-0011')
   query.mockResolvedValueOnce({rows:[],annualFees:true})
   await screen.findByText(/恢復未送出/,{},{timeout:7000})
   expect(screen.getByLabelText('代墊人代號')).toHaveValue('P-0011')
@@ -437,4 +442,70 @@ it.each(['名單','訂票'])('guards close from %s while a charge is outstanding
   await details.findByText(/款項未退清前/)
   expect(details.queryByText('查證未購票')).toBeNull()
   expect(decide).not.toHaveBeenCalled()
+})
+
+function publishedDesk(assigned=false) {
+  const desk=setup({assigned})
+  const {view,people}=desk
+  view.status='published'
+  view.publication=crypto.randomUUID()
+  view.mail={enabled:true,rows:[
+    {code:people[0],state:'ready',canRemind:true},
+    {code:people[2],state:'blocked',canRemind:false},
+  ],reminders:[]}
+  return desk
+}
+
+it('keeps the reminder available after a manual contact and uses the exact receipt without posting money',async()=>{
+  const {view,decide,office,people}=publishedDesk(true)
+  await screen.findByRole('navigation',{name:'報名作業'},{timeout:3000})
+  await click('費用')
+  await click(/查看待人工通知 · 2/)
+  expect(screen.queryByRole('button',{name:/合成同工0 · ABCD1234-01/,expanded:false})).toBeNull()
+  await click(/合成同工1 · ABCD1234-02/)
+  await click('確認人工通知')
+  const confirm=within(await screen.findByRole('dialog'))
+  fireEvent.click(confirm.getByRole('checkbox'))
+  fireEvent.click(confirm.getByRole('button',{name:'確認人工通知'}))
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  const version=view.version
+  const queuedAt=new Date().toISOString()
+  decide.mockImplementationOnce(async({operationId})=>{
+    view.mail!.reminders=[{operationId:crypto.randomUUID(),count:0,queuedAt},{operationId,count:1,queuedAt}]
+    view.mail!.rows[0]={code:people[0],state:'queued',canRemind:false,lastAt:queuedAt}
+    return structuredClone(view)
+  })
+  await click('提醒未確認者（1）')
+  await screen.findByText('已排入 1 人的提醒，請重新查詢受理狀態。')
+  const {eventId,eventVersion,authorityId,assignmentId}=office
+  expect(decide.mock.calls[1][0]).toEqual({annualSettlement:true,office:true,eventId,eventVersion,authorityId,assignmentId,
+    version,publication:view.publication,command:{action:'remind',confirmed:true},operationId:expect.any(String)})
+  expect(await button('提醒未確認者（0）')).toBeDisabled()
+  expect(view.rows[0].notified).toBe(false)
+  expect(view.version).toBe(version)
+})
+
+it('checks a missing reminder receipt by operation ID after refreshing without sending another reminder',async()=>{
+  const {view,decide}=publishedDesk()
+  await click('費用')
+  decide.mockImplementationOnce(async({operationId})=>{
+    const incomplete=structuredClone(view)
+    view.mail!.reminders.push({operationId,count:0,queuedAt:new Date().toISOString()})
+    return incomplete
+  })
+  await click('提醒未確認者（1）')
+  await screen.findByText('未能確認提醒結果，請重新查詢。')
+  await click('重新查詢')
+  await screen.findByText(/查到上次提醒，已排入 0 人。/)
+  expect(await button('提醒未確認者（1）')).toBeDisabled()
+  await click('已核對紀錄')
+  expect(decide).toHaveBeenCalledTimes(1)
+})
+
+it('does not offer reminders for an older office response',async()=>{
+  const {view}=publishedDesk()
+  delete view.mail
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:/提醒未確認者/})).toBeNull()
 })
