@@ -1,0 +1,520 @@
+name: Isolated balanced verification
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: read
+  packages: read
+env:
+  SOURCE: 64713c9ba954317e0e4610d245703eab67121b51
+  TZ: UTC
+jobs:
+  control:
+    if: github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-balanced-pair' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == '64713c9ba954317e0e4610d245703eab67121b51' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    outputs:
+      reference: ${{ steps.measurement.outputs.result_full }}
+    env:
+      PLAN: control
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 64713c9ba954317e0e4610d245703eab67121b51
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.4'
+          registry-url: https://npm.pkg.github.com
+          package-manager-cache: false
+      - name: Confirm isolated inputs
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -n "$ImageVersion"
+          echo "CPUS=$(nproc)" >> "$GITHUB_ENV"
+          echo "REPORT=$RUNNER_TEMP/report.json" >> "$GITHUB_ENV"
+          echo "CONFIG_ID=$(sha256sum pnpm-lock.yaml package.json vite.config.ts src/test/setup.ts | sha256sum | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          corepack enable
+          corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - run: corepack pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan dependencies
+        if: matrix.mode != '2'
+        run: |
+          trivy_cache="$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$trivy_cache"
+          docker run --rm \
+            -v "$PWD:/workspace:ro" \
+            -v "$trivy_cache:/root/.cache/trivy" \
+            ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
+      - name: Uninstrumented test suite
+        run: |
+          args=()
+          if [[ "$PLAN" == balanced ]]; then
+            test ! -e vitest.pair.config.mjs
+            cat > vitest.pair.config.mjs <<'CONFIG'
+          import base from './vite.config.ts'
+          import {BaseSequencer} from 'vitest/node'
+          import {createHash} from 'node:crypto'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          const first = new Set([0, 2, 3, 5, 7, 9, 10, 11, 13, 15, 16, 20, 23, 24, 25, 26, 27, 28, 29, 35, 36, 37, 39, 42, 43, 45, 49, 50, 54, 55, 56, 59, 60, 64, 65, 66, 68, 69, 71, 74, 75, 76, 77, 78, 81, 82, 85, 87, 89, 92, 93, 95, 103, 104, 107, 108, 110, 113, 114, 116, 118, 119, 122, 123, 125, 126, 127, 132, 133, 134, 135, 138, 140, 143, 147, 151, 152, 153, 156, 157, 158, 159, 160, 167, 168, 171, 173, 174, 175, 178, 180, 181, 186, 190, 191, 192, 196, 201, 204, 205, 206])
+          class Paired extends BaseSequencer {
+            async shard(specs) {
+              const {index,count} = this.ctx.config.shard
+              assert(count === 2 && [1,2].includes(index))
+              const id = s => s.project.name + ':' + path.relative(process.cwd(), s.moduleId)
+              const ids = specs.map(id).sort()
+              assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'), '56926b2607c4ccc81f875f20cac3a81353ac8b1ad2a743ec4960d1859af8873b')
+              return specs.filter(s => first.has(ids.indexOf(id(s))) === (index === 1))
+            }
+          }
+          export default {...base, test:{...base.test,sequence:{sequencer:Paired}}}
+          CONFIG
+            args+=("--config=vitest.pair.config.mjs")
+          fi
+          if [[ "$MODE" != full ]]; then args+=("--shard=$MODE/2"); fi
+          corepack pnpm test:run --reporter=json --outputFile="$REPORT" "${args[@]}"
+      - name: Validate inventory
+        id: measurement
+        run: |
+          node --input-type=module <<'JS'
+          import {createVitest} from 'vitest/node'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const mode = process.env.MODE
+          const ctx = await createVitest('test', {watch:false, run:true, ...(process.env.PLAN==='balanced'?{config:'vitest.pair.config.mjs'}:{})})
+          try {
+            const specs = await ctx.getRelevantTestSpecifications([])
+            const Seq = ctx.config.sequence.sequencer
+            const report = JSON.parse(fs.readFileSync(process.env.REPORT))
+            assert(report.success && report.numTotalTests > 0 && report.numPassedTests === report.numTotalTests)
+            const files = new Map(report.testResults.map(f => [f.name, f]))
+            assert.equal(files.size, report.testResults.length)
+            const names = new Set()
+            const groups = {}
+            let count = 0
+            for (const index of [1,2]) {
+              ctx.config.shard = {index, count:2}
+              const planned = await new Seq(ctx).shard([...specs])
+              assert(planned.length)
+              const rows = []
+              for (const spec of planned) {
+                const id = spec.moduleId
+                assert(!names.has(id))
+                names.add(id)
+                if (mode !== 'full' && mode !== String(index)) continue
+                const suite = files.get(id)
+                assert(suite && suite.status === 'passed' && suite.assertionResults.length)
+                files.delete(id)
+                const cases = suite.assertionResults.map(a => {
+                  assert.equal(a.status, 'passed')
+                  count++
+                  return a.fullName
+                })
+                rows.push(JSON.stringify([spec.project.name, path.relative(process.cwd(), id), cases]))
+              }
+              if (rows.length) groups[index] = createHash('sha256').update(JSON.stringify(rows.sort())).digest('hex')
+            }
+            assert.equal(names.size, specs.length)
+            assert.equal(files.size,0)
+            assert.equal(count,report.numTotalTests)
+            const result = JSON.stringify({groups,count,files:report.testResults.length,env:[
+            process.env.SOURCE,process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,
+            process.env.ImageVersion,process.version,process.arch,process.env.RUNNER_OS,
+            process.env.CPUS,process.env.CONFIG_ID]})
+            assert.deepEqual(groups, {"1": "8a74ed7e18f50ceffe57659bded25ad2094c2a1db9dca5fd4ba4f707ffee6524", "2": "fe2c83654ebce0ccf5e29df4e724f8f217409d8f3c6f87579e92d9ad3b48e45f"})
+          console.log('Validated inventory', result)
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'result_'+mode+'='+result+'\n')
+          } finally { await ctx.close() }
+          JS
+          if [[ $PLAN == balanced ]]; then rm vitest.pair.config.mjs; fi
+      - if: matrix.mode != '2'
+        run: python3 .github/scripts/test-ci-agent-docs.py
+      - if: matrix.mode != '2'
+        run: corepack pnpm lint
+      - if: matrix.mode != '2'
+        run: |
+          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -type f -name '*.map' -print -quit)"
+      - if: matrix.mode != '2'
+        run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
+      - if: matrix.mode != '2'
+        run: ./scripts/test-ci-concurrency.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-pnpm-cache-policy.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-release-policy.sh
+      - if: matrix.mode != '2'
+        run: az bicep build --file infra/main.bicep --stdout >/dev/null
+
+  hashed:
+    if: github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-balanced-pair' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == '64713c9ba954317e0e4610d245703eab67121b51' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      PLAN: hashed
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 64713c9ba954317e0e4610d245703eab67121b51
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.4'
+          registry-url: https://npm.pkg.github.com
+          package-manager-cache: false
+      - name: Confirm isolated inputs
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -n "$ImageVersion"
+          echo "CPUS=$(nproc)" >> "$GITHUB_ENV"
+          echo "REPORT=$RUNNER_TEMP/report.json" >> "$GITHUB_ENV"
+          echo "CONFIG_ID=$(sha256sum pnpm-lock.yaml package.json vite.config.ts src/test/setup.ts | sha256sum | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          corepack enable
+          corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - run: corepack pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan dependencies
+        if: matrix.mode != '2'
+        run: |
+          trivy_cache="$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$trivy_cache"
+          docker run --rm \
+            -v "$PWD:/workspace:ro" \
+            -v "$trivy_cache:/root/.cache/trivy" \
+            ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
+      - name: Uninstrumented test suite
+        run: |
+          args=()
+          if [[ "$PLAN" == balanced ]]; then
+            test ! -e vitest.pair.config.mjs
+            cat > vitest.pair.config.mjs <<'CONFIG'
+          import base from './vite.config.ts'
+          import {BaseSequencer} from 'vitest/node'
+          import {createHash} from 'node:crypto'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          const first = new Set([0, 2, 3, 5, 7, 9, 10, 11, 13, 15, 16, 20, 23, 24, 25, 26, 27, 28, 29, 35, 36, 37, 39, 42, 43, 45, 49, 50, 54, 55, 56, 59, 60, 64, 65, 66, 68, 69, 71, 74, 75, 76, 77, 78, 81, 82, 85, 87, 89, 92, 93, 95, 103, 104, 107, 108, 110, 113, 114, 116, 118, 119, 122, 123, 125, 126, 127, 132, 133, 134, 135, 138, 140, 143, 147, 151, 152, 153, 156, 157, 158, 159, 160, 167, 168, 171, 173, 174, 175, 178, 180, 181, 186, 190, 191, 192, 196, 201, 204, 205, 206])
+          class Paired extends BaseSequencer {
+            async shard(specs) {
+              const {index,count} = this.ctx.config.shard
+              assert(count === 2 && [1,2].includes(index))
+              const id = s => s.project.name + ':' + path.relative(process.cwd(), s.moduleId)
+              const ids = specs.map(id).sort()
+              assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'), '56926b2607c4ccc81f875f20cac3a81353ac8b1ad2a743ec4960d1859af8873b')
+              return specs.filter(s => first.has(ids.indexOf(id(s))) === (index === 1))
+            }
+          }
+          export default {...base, test:{...base.test,sequence:{sequencer:Paired}}}
+          CONFIG
+            args+=("--config=vitest.pair.config.mjs")
+          fi
+          if [[ "$MODE" != full ]]; then args+=("--shard=$MODE/2"); fi
+          corepack pnpm test:run --reporter=json --outputFile="$REPORT" "${args[@]}"
+      - name: Validate inventory
+        id: measurement
+        run: |
+          node --input-type=module <<'JS'
+          import {createVitest} from 'vitest/node'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const mode = process.env.MODE
+          const ctx = await createVitest('test', {watch:false, run:true, ...(process.env.PLAN==='balanced'?{config:'vitest.pair.config.mjs'}:{})})
+          try {
+            const specs = await ctx.getRelevantTestSpecifications([])
+            const Seq = ctx.config.sequence.sequencer
+            const report = JSON.parse(fs.readFileSync(process.env.REPORT))
+            assert(report.success && report.numTotalTests > 0 && report.numPassedTests === report.numTotalTests)
+            const files = new Map(report.testResults.map(f => [f.name, f]))
+            assert.equal(files.size, report.testResults.length)
+            const names = new Set()
+            const groups = {}
+            let count = 0
+            for (const index of [1,2]) {
+              ctx.config.shard = {index, count:2}
+              const planned = await new Seq(ctx).shard([...specs])
+              assert(planned.length)
+              const rows = []
+              for (const spec of planned) {
+                const id = spec.moduleId
+                assert(!names.has(id))
+                names.add(id)
+                if (mode !== 'full' && mode !== String(index)) continue
+                const suite = files.get(id)
+                assert(suite && suite.status === 'passed' && suite.assertionResults.length)
+                files.delete(id)
+                const cases = suite.assertionResults.map(a => {
+                  assert.equal(a.status, 'passed')
+                  count++
+                  return a.fullName
+                })
+                rows.push(JSON.stringify([spec.project.name, path.relative(process.cwd(), id), cases]))
+              }
+              if (rows.length) groups[index] = createHash('sha256').update(JSON.stringify(rows.sort())).digest('hex')
+            }
+            assert.equal(names.size, specs.length)
+            assert.equal(files.size,0)
+            assert.equal(count,report.numTotalTests)
+            const result = JSON.stringify({groups,count,files:report.testResults.length,env:[
+            process.env.SOURCE,process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,
+            process.env.ImageVersion,process.version,process.arch,process.env.RUNNER_OS,
+            process.env.CPUS,process.env.CONFIG_ID]})
+            console.log('Validated inventory', result)
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'result_'+mode+'='+result+'\n')
+          } finally { await ctx.close() }
+          JS
+          if [[ $PLAN == balanced ]]; then rm vitest.pair.config.mjs; fi
+      - if: matrix.mode != '2'
+        run: python3 .github/scripts/test-ci-agent-docs.py
+      - if: matrix.mode != '2'
+        run: corepack pnpm lint
+      - if: matrix.mode != '2'
+        run: |
+          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -type f -name '*.map' -print -quit)"
+      - if: matrix.mode != '2'
+        run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
+      - if: matrix.mode != '2'
+        run: ./scripts/test-ci-concurrency.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-pnpm-cache-policy.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-release-policy.sh
+      - if: matrix.mode != '2'
+        run: az bicep build --file infra/main.bicep --stdout >/dev/null
+
+  check_hashed:
+    needs: hashed
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.hashed.outputs) }}
+    steps:
+      - name: Require complete matching reports
+        run: |
+          python3 - <<'PY'
+          import json,os
+          reports=json.loads(os.environ['INPUTS'])
+          a={"groups": {"1": "8a74ed7e18f50ceffe57659bded25ad2094c2a1db9dca5fd4ba4f707ffee6524", "2": "fe2c83654ebce0ccf5e29df4e724f8f217409d8f3c6f87579e92d9ad3b48e45f"}, "count": 2629, "files": 207}
+          b,c=[json.loads(reports[k]) for k in ['left','right']]
+          assert b['env']==c['env'] and all(b['env'])
+          assert b['env'][:3]==[os.environ[k] for k in ('SOURCE','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')]
+          assert set(b['groups'])=={'1'} and set(c['groups'])=={'2'}
+          assert a['groups']=={**b['groups'],**c['groups']}
+          for key in ['files','count']:
+              assert min(b[key],c[key])>0 and a[key]==b[key]+c[key]
+          print('MATCH',a['files'],a['count'],b['env'][3:8])
+          PY
+  balanced:
+    if: github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-balanced-pair' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == '64713c9ba954317e0e4610d245703eab67121b51' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      PLAN: balanced
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 64713c9ba954317e0e4610d245703eab67121b51
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.4'
+          registry-url: https://npm.pkg.github.com
+          package-manager-cache: false
+      - name: Confirm isolated inputs
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -n "$ImageVersion"
+          echo "CPUS=$(nproc)" >> "$GITHUB_ENV"
+          echo "REPORT=$RUNNER_TEMP/report.json" >> "$GITHUB_ENV"
+          echo "CONFIG_ID=$(sha256sum pnpm-lock.yaml package.json vite.config.ts src/test/setup.ts | sha256sum | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          corepack enable
+          corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - run: corepack pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan dependencies
+        if: matrix.mode != '2'
+        run: |
+          trivy_cache="$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$trivy_cache"
+          docker run --rm \
+            -v "$PWD:/workspace:ro" \
+            -v "$trivy_cache:/root/.cache/trivy" \
+            ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
+      - name: Uninstrumented test suite
+        run: |
+          args=()
+          if [[ "$PLAN" == balanced ]]; then
+            test ! -e vitest.pair.config.mjs
+            cat > vitest.pair.config.mjs <<'CONFIG'
+          import base from './vite.config.ts'
+          import {BaseSequencer} from 'vitest/node'
+          import {createHash} from 'node:crypto'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          const first = new Set([0, 2, 3, 5, 7, 9, 10, 11, 13, 15, 16, 20, 23, 24, 25, 26, 27, 28, 29, 35, 36, 37, 39, 42, 43, 45, 49, 50, 54, 55, 56, 59, 60, 64, 65, 66, 68, 69, 71, 74, 75, 76, 77, 78, 81, 82, 85, 87, 89, 92, 93, 95, 103, 104, 107, 108, 110, 113, 114, 116, 118, 119, 122, 123, 125, 126, 127, 132, 133, 134, 135, 138, 140, 143, 147, 151, 152, 153, 156, 157, 158, 159, 160, 167, 168, 171, 173, 174, 175, 178, 180, 181, 186, 190, 191, 192, 196, 201, 204, 205, 206])
+          class Paired extends BaseSequencer {
+            async shard(specs) {
+              const {index,count} = this.ctx.config.shard
+              assert(count === 2 && [1,2].includes(index))
+              const id = s => s.project.name + ':' + path.relative(process.cwd(), s.moduleId)
+              const ids = specs.map(id).sort()
+              assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'), '56926b2607c4ccc81f875f20cac3a81353ac8b1ad2a743ec4960d1859af8873b')
+              return specs.filter(s => first.has(ids.indexOf(id(s))) === (index === 1))
+            }
+          }
+          export default {...base, test:{...base.test,sequence:{sequencer:Paired}}}
+          CONFIG
+            args+=("--config=vitest.pair.config.mjs")
+          fi
+          if [[ "$MODE" != full ]]; then args+=("--shard=$MODE/2"); fi
+          corepack pnpm test:run --reporter=json --outputFile="$REPORT" "${args[@]}"
+      - name: Validate inventory
+        id: measurement
+        run: |
+          node --input-type=module <<'JS'
+          import {createVitest} from 'vitest/node'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const mode = process.env.MODE
+          const ctx = await createVitest('test', {watch:false, run:true, ...(process.env.PLAN==='balanced'?{config:'vitest.pair.config.mjs'}:{})})
+          try {
+            const specs = await ctx.getRelevantTestSpecifications([])
+            const Seq = ctx.config.sequence.sequencer
+            const report = JSON.parse(fs.readFileSync(process.env.REPORT))
+            assert(report.success && report.numTotalTests > 0 && report.numPassedTests === report.numTotalTests)
+            const files = new Map(report.testResults.map(f => [f.name, f]))
+            assert.equal(files.size, report.testResults.length)
+            const names = new Set()
+            const groups = {}
+            let count = 0
+            for (const index of [1,2]) {
+              ctx.config.shard = {index, count:2}
+              const planned = await new Seq(ctx).shard([...specs])
+              assert(planned.length)
+              const rows = []
+              for (const spec of planned) {
+                const id = spec.moduleId
+                assert(!names.has(id))
+                names.add(id)
+                if (mode !== 'full' && mode !== String(index)) continue
+                const suite = files.get(id)
+                assert(suite && suite.status === 'passed' && suite.assertionResults.length)
+                files.delete(id)
+                const cases = suite.assertionResults.map(a => {
+                  assert.equal(a.status, 'passed')
+                  count++
+                  return a.fullName
+                })
+                rows.push(JSON.stringify([spec.project.name, path.relative(process.cwd(), id), cases]))
+              }
+              if (rows.length) groups[index] = createHash('sha256').update(JSON.stringify(rows.sort())).digest('hex')
+            }
+            assert.equal(names.size, specs.length)
+            assert.equal(files.size,0)
+            assert.equal(count,report.numTotalTests)
+            const result = JSON.stringify({groups,count,files:report.testResults.length,env:[
+            process.env.SOURCE,process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,
+            process.env.ImageVersion,process.version,process.arch,process.env.RUNNER_OS,
+            process.env.CPUS,process.env.CONFIG_ID]})
+            console.log('Validated inventory', result)
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'result_'+mode+'='+result+'\n')
+          } finally { await ctx.close() }
+          JS
+          if [[ $PLAN == balanced ]]; then rm vitest.pair.config.mjs; fi
+      - if: matrix.mode != '2'
+        run: python3 .github/scripts/test-ci-agent-docs.py
+      - if: matrix.mode != '2'
+        run: corepack pnpm lint
+      - if: matrix.mode != '2'
+        run: |
+          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -type f -name '*.map' -print -quit)"
+      - if: matrix.mode != '2'
+        run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
+      - if: matrix.mode != '2'
+        run: ./scripts/test-ci-concurrency.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-pnpm-cache-policy.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-release-policy.sh
+      - if: matrix.mode != '2'
+        run: az bicep build --file infra/main.bicep --stdout >/dev/null
+
+  check_balanced:
+    needs: balanced
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.balanced.outputs) }}
+    steps:
+      - name: Require complete matching reports
+        run: |
+          python3 - <<'PY'
+          import json,os
+          reports=json.loads(os.environ['INPUTS'])
+          a={"groups": {"1": "c2971bc472ffc665ddd721da5c18648f0c1e8b14594116604712b4f835f7a527", "2": "86d9fe3a3097d313d762fcee0d0f45369d664eb202dfac75bebe1b1ff9dd7e7f"}, "count": 2629, "files": 207}
+          b,c=[json.loads(reports[k]) for k in ['left','right']]
+          assert b['env']==c['env'] and all(b['env'])
+          assert b['env'][:3]==[os.environ[k] for k in ('SOURCE','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')]
+          assert set(b['groups'])=={'1'} and set(c['groups'])=={'2'}
+          assert a['groups']=={**b['groups'],**c['groups']}
+          for key in ['files','count']:
+              assert min(b[key],c[key])>0 and a[key]==b[key]+c[key]
+          print('MATCH',a['files'],a['count'],b['env'][3:8])
+          PY
