@@ -1535,13 +1535,19 @@ describe('App', () => {
 
     await userEvent.type(await screen.findByLabelText(/^Notification name/), 'September newsletter')
     await userEvent.type(screen.getByLabelText('Subject'), 'September news')
-    await userEvent.type(screen.getByLabelText('Body'), 'Church updates for September.')
+    await pasteText(screen.getByLabelText('Body'), 'Church updates for September.')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
-    await waitFor(() => expect(create).toHaveBeenCalled())
+    await waitFor(() => expect(create).toHaveBeenCalledOnce())
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      name: 'September newsletter',
+      translations: { 'zh-Hant': { subject: 'September news', body: 'Church updates for September.' } },
+    })
     await userEvent.click(await screen.findByRole('button', { name: 'Send newsletter' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
-    await waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send).not.toHaveBeenCalled()
+    const confirmation = await screen.findByRole('alertdialog')
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Send newsletter' }))
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
   })
 
   it('creates a one-time newsletter schedule', async () => {
