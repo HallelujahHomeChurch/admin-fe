@@ -54,7 +54,7 @@ it.each(['核准取消', '駁回取消'])('requires a whole-entry confirmation b
 
 it.each([undefined, { ...cancellation, people: 0 }, { ...cancellation, people: 101 },
   { ...cancellation, entryVersion: '' }, { ...cancellation, entryId: crypto.randomUUID() }])(
-  'refuses incomplete cancellation scope %j', async value => {
+  'refuses incomplete cancellation scope case %#', async value => {
     await open([{ ...row, cancellation: value }])
     expect(await screen.findByRole('alert')).toHaveTextContent('資料不完整')
     expect(screen.queryByRole('button', { name: /核准|駁回/ })).toBeNull()

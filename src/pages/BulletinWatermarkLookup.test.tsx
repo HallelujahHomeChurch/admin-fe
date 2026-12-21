@@ -92,6 +92,20 @@ it('renders the independent history page with requested and identified issues', 
   expect(screen.queryByRole('link', {name: '帳號詳情'})).not.toBeInTheDocument()
 })
 
+it('explains an inconclusive watermark without linking an account even with user access', async () => {
+  auth(['cms:bulletins:investigate', 'users:read'])
+  list.mockResolvedValue({items: [{
+    id: 'inconclusive', requestedIssue: row.requestedIssue, createdAt: row.createdAt,
+    submittedBy: row.submittedBy, status: 'completed', result: 'inconclusive',
+    reasonCode: 'watermark_inconclusive',
+  }]})
+  render(view())
+
+  expect(await screen.findByText('查核完成 · 無法辨識')).toBeVisible()
+  expect(screen.getByText('浮水印資料不足，無法精確辨識')).toBeVisible()
+  expect(screen.queryByRole('link', {name: '帳號詳情'})).not.toBeInTheDocument()
+})
+
 it('shows only the requested identity fields', async () => {
   list.mockResolvedValue({items: [row]})
   render(view())

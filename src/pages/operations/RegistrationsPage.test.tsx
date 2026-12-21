@@ -195,7 +195,7 @@ it.each([
   { ...archived, published: undefined },
   { ...archived, open: true },
   { ...archived, archived: false },
-])('keeps the same operation when the archive receipt is incomplete or inconsistent %j', async receipt => {
+])('keeps the same operation when the archive receipt is incomplete or inconsistent case %#', async receipt => {
   const api = setup()
   api.queryRegistrationEvents.mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: 90 })
   api.changeRegistrationEvent.mockResolvedValueOnce(receipt).mockResolvedValueOnce(archived)
