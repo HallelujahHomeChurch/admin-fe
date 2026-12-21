@@ -19,10 +19,10 @@ import { registrationId } from './registration-receipts'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { useOfficeAccess } from './useOfficeAccess'
 import { WindowApplication } from './WindowApplication'
-import { failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
+import { documentReady, failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
 import type { WindowProps } from './RegistrationWindows'
 
-const labels = { roster: '報名總表', tickets: '代訂機票', missing: '補件與核對' }
+const labels = { roster: '報名總表', tickets: '代訂機票', missing: '補件與例外' }
 type View = keyof typeof labels
 type Scope = { eventId: string; eventVersion: string }
 type Request = Scope & { proofId: string }
@@ -343,7 +343,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         // Keep only a page number. Never retain a passport or retry a proof.
         clear()
         if (stop(action.action,error)) resumePage.current=page
-        else {resumePage.current=undefined; tell(tr('無法確認核對結果，請重新查詢「補件與核對」。'))}
+        else {resumePage.current=undefined; tell(tr('無法確認核對結果，請重新查詢「補件與例外」。'))}
       }
     } finally {
       if (!signal.aborted) { working(false); current.current=null }
@@ -383,7 +383,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
   const changed=new Set(table?.deliveryChanged)
   const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).map(i => ({
-    key: String(i), label: roster && i === 4 ? tr("補件與核對") : tr(officeHeader(table.headers[i])),
+    key: String(i), label: roster && i === 4 ? tr("護照狀態") : tr(officeHeader(table.headers[i])),
   })) : []
   if (roster && table.stays) columns.push({ key: 'stay', label: tr("住宿") })
   const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.slice(0,1).concat(filters.slice(2,4)):[]
@@ -414,7 +414,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
             const row=table.rows.find(r=>r[0]===code)
             if(row&&registrationId(table.batchId))setBooking({code,name:row[1],state:row[4]})
           }else void run(action,false,undefined,{
-            code,expectedState:table.rows.find(r=>r[0]===code)?.[4]==='已核對'?'可訂票':'已交辦'
+            code,expectedState:documentReady(table.rows.find(r=>r[0]===code)?.[4])?'可訂票':'已交辦'
           })
         }}/>
     </div>
@@ -483,7 +483,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         </fieldset>}
         {(!modern||!booking&&table.view!=='tickets')&&<>
         <h3 tabIndex={-1} ref={listHeading}>{tr("{0} · {1} 筆", tr(labels[table.view]), table.rows.length)}</h3>
-        {table.view==='missing' && table.rows.some(row=>row[6]==='待同工核對') && <p>{tr("「待同工核對」由同工處理。只有缺件或退回補正時，才需請會員提供資料。")}</p>}
+        {table.view==='missing' && table.rows.some(row=>row[6]==='待同工核對') && <p>{tr("同工只需核對例外案件。缺件或退回補正時，再請會員提供資料。")}</p>}
         {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
           <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
             onPress={()=>reveal(()=>{setTask(option);go(1)})}>{tr(option)} {table.rows.filter(row=>matchesFilter(table,row,option)).length}</Button>)}</div>}

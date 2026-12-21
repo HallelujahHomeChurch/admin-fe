@@ -68,7 +68,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(screen.getByText('更多'))
   expect(screen.getByText('匯出名單')).toBeVisible()
-  expect(screen.getByText('補件與核對')).toBeVisible()
+  expect(screen.getByText('補件與例外')).toBeVisible()
   expect(screen.getByText('代訂機票表')).toBeVisible()
   expect(!!screen.queryByText('舊單對齊預覽')).toBe(!assigned)
   expect(api.officeDownload).not.toHaveBeenCalled()
@@ -237,7 +237,7 @@ it('shows the same protected office before public opening and clears it when exi
   expect(screen.queryByLabelText('一次性驗證碼')).toBeNull()
   api.officeView.mockResolvedValueOnce({...event, view: 'missing', until: new Date(Date.now()+60000).toISOString(),
     headers: ['編號','姓名','電話','Email','缺件','補件','核對'], rows: [['1','合成甲','-','-','效期','待補件','未核對']]})
-  await click('補件與核對')
+  await click('補件與例外')
   expect(await screen.findByText('合成甲')).toBeVisible()
   expect(api.challenge).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId,eventVersion:event.eventVersion,action:'missing'},expect.any(AbortSignal))
   expect(api.officeView).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
@@ -308,15 +308,15 @@ it('inspects and confirms only the selected revision with separate proofs', asyn
     Document:body.action==='confirm'?null:{Name:'合成甲',Birthday:'1990-01-02',Gender:'female',Revision:target.snapshotId,
       Passport:{Family:'TEST',Given:'A',Number:'SYNTHETIC',Expiry:'2030-01-01',Nationality:'TW',IssuingCountry:'TW'}}
   }))
-  await click('補件與核對')
-  expect(await screen.findByText('「待同工核對」由同工處理。只有缺件或退回補正時，才需請會員提供資料。')).toBeVisible()
+  await click('補件與例外')
+  expect(await screen.findByText('同工只需核對例外案件。缺件或退回補正時，再請會員提供資料。')).toBeVisible()
   await click('核對護照')
   expect(await screen.findByText(/SYNTHETIC/)).toBeVisible()
   expect(screen.getByRole('region',{name:'核對本場護照'})).toHaveFocus()
   expect(screen.getByRole('button',{name:'確認核對無誤'})).toBeEnabled()
   await click('確認核對無誤')
   expect(await screen.findByText(/已核對這份護照/)).toBeVisible()
-  expect(screen.getByRole('heading',{name:'補件與核對 · 0 筆'})).toHaveFocus()
+  expect(screen.getByRole('heading',{name:'補件與例外 · 0 筆'})).toHaveFocus()
   expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
   expect(api.officeCheck.mock.calls[1][0]).toMatchObject({...target,inspectionId,action:'confirm'})
   expect(api.challenge.mock.calls.map(([body]) => body.action)).toEqual(['missing', 'inspect', 'confirm'])
@@ -333,7 +333,7 @@ it('returns to the authorized row after inspection and keeps only the page after
     headers:['編號','姓名','電話','Email','缺件','補件','核對'], targets:{'21':target},
     rows:Array.from({length:21},(_,i)=>[String(i+1),'合成人員'+(i+1),'-','-','無','已補件','待同工核對'])})
   api.officeCheck.mockImplementationOnce(()=>new Promise(()=>{})).mockRejectedValueOnce({status:429,retryAfter:15})
-  await click('補件與核對')
+  await click('補件與例外')
   await click(/下一頁/)
   await click('核對護照')
   await waitFor(()=>expect(api.officeCheck).toHaveBeenCalledTimes(1))
@@ -348,7 +348,7 @@ it('returns to the authorized row after inspection and keeps only the page after
     rows:[['1','合成總表','已核准','自行安排','不適用',...Array(9).fill('-')]]})
   await click('報名總表')
   expect(await screen.findByText('合成總表')).toBeVisible()
-  fireEvent.click(screen.getByText('補件與核對',{selector:'button'}))
+  fireEvent.click(screen.getByText('補件與例外',{selector:'button'}))
   expect(await screen.findByText('合成人員21')).toBeVisible()
   expect(api.officeCheck).toHaveBeenCalledTimes(2)
 })
@@ -1027,7 +1027,7 @@ it.each(['姓名', '中文姓名'])('shows a neutral name header for %s and keep
   })
   await screen.findByText('合成甲')
   expect(screen.getAllByRole('columnheader').map(h => h.textContent?.replace('↕', ''))).toEqual([
-    '姓名','報名編號','報名狀態','購票方式','補件與核對','住宿','處理',
+    '姓名','報名編號','報名狀態','購票方式','護照狀態','住宿','處理',
   ])
   expect(screen.getByText('資料已齊，待同工核對')).toBeVisible()
   expect(screen.getByText('辦公室代訂')).toBeVisible()
