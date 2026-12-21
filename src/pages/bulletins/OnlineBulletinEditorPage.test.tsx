@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import {target as savedRecoveryTarget} from './simplified-publication-fixtures'
 import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react'
 import type {PropsWithChildren} from 'react'
@@ -226,8 +227,15 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?target:source))
     renderPage();await screen.findByRole('article')
     expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
-    const more=screen.getByText('More actions').closest('details')!;more.open=true;fireEvent(more,new Event('toggle'))
-    await clickReady('Sync from Traditional')
+    const user=userEvent.setup()
+    const summary=screen.getByText('More actions')
+    const more=summary.closest('details')!
+    // Let the native toggle mount the controls and finish the peer read before pressing.
+    await user.click(summary)
+    expect(more.open).toBe(true)
+    const sync=()=>within(more).getByRole('button',{name:'Sync from Traditional'})
+    await waitFor(()=>expect(sync()).toBeEnabled())
+    await user.click(sync())
     expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
     await clickReady('Generate this version','dialog')
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},9,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:false},expect.any(AbortSignal)))
