@@ -662,7 +662,7 @@ describe('App', () => {
 
   it('keeps a published embedded child visible as pending removal', async () => {
     window.history.pushState({}, '', '/content/pages/page-home')
-    render(<App config={{ mockApi: true }} />)
+    await act(async () => { render(<App config={{ mockApi: true }} />) })
 
     await screen.findByRole('link', { name: '為祢而闖' })
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
