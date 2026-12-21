@@ -42,7 +42,7 @@ function Sheet({title,code,close,children}:{title:string;code?:string;close:()=>
   </dialog>
 }
 export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,globalAdmin,inspectAlignment}:Props) {
-  const {edit}=useContext(AnnualWorkspace)
+  const {edit,fees}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
   const [,tick]=useState(0)
@@ -134,6 +134,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   return <div className="annual-desk">
     <div className="annual-nav"><nav aria-label={tr("報名作業")}>
       {(['名單','訂票','住宿'] as const).map(key=><button key={key} aria-current={tab===key?'page':undefined} onClick={()=>choose(key)}>{tr(key)}</button>)}
+      {fees&&<button onClick={()=>verify(()=>fees(table))}>{tr("費用")}</button>}
       {edit&&<button onClick={()=>verify(edit)}>{tr("報名表單")}</button>}
     </nav>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
