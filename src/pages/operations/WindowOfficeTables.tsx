@@ -11,7 +11,7 @@ import './office-sort.css'
 import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
 import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { useAuth } from '../../auth/auth-context'
@@ -372,14 +372,20 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const ticket=modern&&grants.documents&&table?.view==='tickets'&&booking?.state==='可訂票'&&
     table.rows.length===1&&table.rows[0][0]===booking.code&&table.rows[0][12]==='可訂票' ? table.rows[0] : undefined
   const reviewedNew=!!ticket&&expanded?.code===booking?.code&&checkedNew
+  function cell(row: string[], index: number) {
+    const header = table?.headers[index]
+    return table?.view === 'tickets' && (header === '國籍' || header === '核發國')
+      ? passportCountryName(tr.locale, row[index]) : row[index]
+  }
   const term = query.trim().toLowerCase()
   const filtered = query !== search || !table ? [] : table.rows.filter(row => {
     if (!matchesFilter(table, row, task)) return false
     if (!term) return true
     const fields = roster ? [...row.slice(0, 12), rosterValue(table, row, '3'), rosterValue(table, row, 'stay')] : row
-    return fields.some(value => value.toLowerCase().includes(term))
+    return fields.some((value, index) => value.toLowerCase().includes(term) ||
+      (table.view === 'tickets' && cell(row, index).toLowerCase().includes(term)))
   })
-  const matches = sort && table ? sortTableRows(filtered, row => roster ? rosterValue(table, row, sort.key) : row[Number(sort.key)], sort.direction, 'zh-TW') : filtered
+  const matches = sort && table ? sortTableRows(filtered, row => roster ? rosterValue(table, row, sort.key) : cell(row, Number(sort.key)), sort.direction, table.view === 'tickets' ? tr.locale : 'zh-TW') : filtered
   const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
   const changed=new Set(table?.deliveryChanged)
   const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).map(i => ({
@@ -434,7 +440,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         {doc ? <>
           <p>{doc.Name} · {doc.Birthday} · {doc.Gender}</p>
           <p>{tr("護照英文姓 {0} 英文名 {1}", doc.Passport.Family, doc.Passport.Given)}</p>
-          <p>{tr("國籍 {0} 核發國 {1}", doc.Passport.Nationality, doc.Passport.IssuingCountry)}</p>
+          <p>{tr("國籍 {0} 核發國 {1}", passportCountryName(tr.locale, doc.Passport.Nationality), passportCountryName(tr.locale, doc.Passport.IssuingCountry))}</p>
           <p>{tr("護照號碼 {0} 效期 {1}", doc.Passport.Number, doc.Passport.Expiry)}</p>
           <p>{tr("請逐項核對，確認資料與護照相符。")}</p>
         </> : null}
@@ -461,7 +467,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
             {booking.recheck&&<p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次交辦只使用剛查詢的新版。')}</p>}
             {ticket&&<div className="office-details annual-ticket">
               {expanded?.code===booking.code?<><Button variant="secondary" onPress={()=>{confirmNew(false);expand(undefined)}}>{tr('隱藏訂票資料')}</Button>
-                <dl>{ticketFields.map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{ticket[i+2]}</dd></div>)}</dl>
+                <dl>{ticketFields.map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{cell(ticket, i+2)}</dd></div>)}</dl>
                 {booking.recheck&&<label><input type="checkbox" checked={checkedNew} onChange={e=>confirmNew(e.target.checked)}/>
                   {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料無誤。')}</label>}</>
                 :<Button variant="secondary" onPress={()=>reveal(()=>expand({code:booking.code,panel:'details'}))}>{tr('查看此人訂票資料')}</Button>}
@@ -541,7 +547,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                 <tr>
                   {!roster && actions}
                   {columns.map(({key, label}) => <td key={key} data-label={label}>
-                    {roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '12' || table.view === 'missing' && key === '6') ? tr(row[Number(key)]) : row[Number(key)]}
+                    {roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '12' || table.view === 'missing' && key === '6') ? tr(row[Number(key)]) : cell(row, Number(key))}
                   </td>)}
                   {roster && actions}
                 </tr>
