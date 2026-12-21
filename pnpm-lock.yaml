@@ -32,8 +32,8 @@ importers:
         specifier: 1.0.37
         version: 1.0.37
       '@hallelujahhomechurch/ui':
-        specifier: 1.1.80
-        version: 1.1.80(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 1.1.89
+        version: 1.1.89(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@internationalized/date':
         specifier: 3.12.3
         version: 3.12.3
@@ -267,8 +267,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/ui@1.1.80':
-    resolution: {integrity: sha512-3yKGtNmWfNCi45tY2040/whNoRjQEWflJ4lK6lY/UT6+b0pHo2exE4yGVsmoJEHnVzEQoeFMg3Qd86vfOFLjxA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.1.80/8e71c6bcf7645468c2d4a7d514b23e8639ed876b}
+  '@hallelujahhomechurch/ui@1.1.89':
+    resolution: {integrity: sha512-j86qZ7pJxafmZf6YsfwnwpjptaDf7CUUoSKDf7se25YIdJ7ZJcCkw7jDpS7SRqCDBu1MZVIO6lV3T40986Y5hQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.1.89/bd3777f06cc1cadbc8e767dbec376f3f9c3cb1b8}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1101,6 +1101,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  diacritics@1.3.0:
+    resolution: {integrity: sha512-wlwEkqcsaxvPJML+rDh/2iS824jbREk6DUMUKkEaSlxdYHeS43cClJtsWglvw2RfeXGm6ohKDqsXteJ5sP5enA==}
+
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
 
@@ -1161,6 +1164,10 @@ packages:
     resolution: {integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==}
     engines: {node: '>= 6'}
 
+  i18n-iso-countries@7.14.0:
+    resolution: {integrity: sha512-nXHJZYtNrfsi1UQbyRqm3Gou431elgLjKl//CYlnBGt5aTWdRPH1PiS2T/p/n8Q8LnqYqzQJik3Q7mkwvLokeg==}
+    engines: {node: '>= 12'}
+
   indent-string@4.0.0:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
     engines: {node: '>=8'}
@@ -1195,6 +1202,9 @@ packages:
     peerDependenciesMeta:
       canvas:
         optional: true
+
+  libphonenumber-js@1.13.14:
+    resolution: {integrity: sha512-llihgCcx0BFLksecLP+x1J+6JDE1GsXS1RN/LoPF6qcwpeQcnjj0lcvZxY8AzbEpYwyZWPZW/nDuqkqzm3amiw==}
 
   lightningcss-android-arm64@1.32.0:
     resolution: {integrity: sha512-YK7/ClTt4kAK0vo6w3X+Pnm0D2cf2vPHbhOXdoNti1Ga0al1P4TBZhwjATvjNwLEBCnKvjJc2jQgHXH0NEwlAg==}
@@ -1904,11 +1914,13 @@ snapshots:
       react-aria-components: 1.21.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/ui@1.1.80(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@1.1.89(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@internationalized/date': 3.12.3
       hls.js: 1.7.3
+      i18n-iso-countries: 7.14.0
       input-otp: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      libphonenumber-js: 1.13.14
       lucide-react: 1.47.0(react@19.2.7)
       react: 19.2.7
       react-aria-components: 1.21.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -2600,6 +2612,8 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
+  diacritics@1.3.0: {}
+
   dom-accessibility-api@0.5.16: {}
 
   dom-accessibility-api@0.6.3: {}
@@ -2647,6 +2661,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  i18n-iso-countries@7.14.0:
+    dependencies:
+      diacritics: 1.3.0
+
   indent-string@4.0.0: {}
 
   input-otp@1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7):
@@ -2689,6 +2707,8 @@ snapshots:
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - '@noble/hashes'
+
+  libphonenumber-js@1.13.14: {}
 
   lightningcss-android-arm64@1.32.0:
     optional: true
