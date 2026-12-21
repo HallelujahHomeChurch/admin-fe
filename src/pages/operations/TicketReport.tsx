@@ -35,7 +35,7 @@ export function TicketReport({rows,purchases,download,back}:{
     <div className="ticket-footer">
       <Button variant="secondary" onPress={back}>{tr('返回清單')}</Button>
       {lines.length>0&&(ready?<Button onPress={download}>{tr('確認下載本次結果')}</Button>:
-        <Button onPress={()=>prepare(true)}>{tr('準備下載對帳表')}</Button>)}
+        <Button onPress={()=>prepare(true)}>{tr('匯出 Excel')}</Button>)}
     </div>
   </section>
 }

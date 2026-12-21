@@ -1,3 +1,4 @@
+import { createTicketDraftStore, DraftContext } from './ticket-draft'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
@@ -85,6 +86,7 @@ async function readWithDeadline<T>(read: (signal: AbortSignal) => Promise<T>, ow
 
 function RegistrationSession(props: Session) {
   // Navigation and draft state are scoped to the current identity and grants.
+  const [draftStore]=useState(createTicketDraftStore)
   const [memory] = useState(() => new WindowMemory())
   const [cooldowns]=useState({})
   const [feeMemory] = useState<FeeMemory>({})
@@ -111,6 +113,7 @@ function RegistrationSession(props: Session) {
       setHidden(false)
       setRevision(value => value + 1)
     }
+    window.addEventListener('pagehide', draftStore.clear)
     window.addEventListener('pagehide', suspend)
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', resume)
@@ -120,15 +123,17 @@ function RegistrationSession(props: Session) {
       feeMemory.location=undefined
       memory.clearDraft()
       memory.pending.clear()
+      draftStore.clear()
+      window.removeEventListener('pagehide', draftStore.clear)
       window.removeEventListener('pagehide', suspend)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [memory,feeMemory])
+  }, [memory,feeMemory,draftStore])
   if (hidden) return null
-  return <OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  return <DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
-    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider>
+    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider>
 }
 
 function Workspace({ memory, route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {

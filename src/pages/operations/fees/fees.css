@@ -171,3 +171,15 @@
   .fee-form .fee-line button, .annual-fees .fee-actions button,
   .fee-form :is(input:not([type="checkbox"]),select) { min-height:44px; }
 }
+.annual-fees .fee-tools{display:flex;flex-wrap:wrap;align-items:start;gap:.5rem 1.5rem;border-top:1px solid var(--admin-border);padding-top:.35rem}
+.annual-fees .fee-tools details{min-width:0;max-width:100%}
+.annual-fees .fee-tools summary{font-weight:550;cursor:pointer;padding-block:.55rem}
+.annual-fees .fee-tools details:last-child{margin-left:auto;color:var(--hhc-text-muted)}
+.annual-fees .fee-tools details[open]{flex-basis:100%}
+.annual-fees .fee-stats dd{font-variant-numeric:tabular-nums}
+.annual-fees .admin-section-card+.admin-section-card{margin-top:.8rem}
+@media(max-width:720px){
+ .annual-fees .fee-tools{gap:.1rem}
+ .annual-fees .fee-tools details{flex:1 1 45%}
+ .annual-fees .fee-tools summary{min-height:44px}
+}

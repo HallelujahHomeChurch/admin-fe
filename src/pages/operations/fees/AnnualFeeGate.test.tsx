@@ -76,7 +76,7 @@ it('keeps post-event access independent of any roster and hides grant-sensitive 
   expect(scopes.mock.calls[0]).toEqual([{annualSettlement:true},expect.anything()])
   expect(query.mock.calls[0]).toEqual([scope.eventId,{eventVersion:scope.eventVersion,annualSettlement:true},expect.anything()])
   expect(screen.queryByRole('button',{name:/下載對帳|登記購票|新增代墊人|設定團費|團費已退/})).toBeNull()
-  await click('一鍵結算')
+  await click('試算費用')
   expect(await screen.findByText('退 1,000')).toBeVisible()
   expect(screen.queryByText('發布站內通知')).toBeNull()
 })
@@ -85,7 +85,7 @@ it('requires exact totals, a fresh preview, explicit publication and separate ve
   const {save,view,people}=await setup()
   expect(screen.queryByText('下載對帳')).toBeNull()
   expect(screen.queryByText('退 1,000')).toBeNull()
-  await click('一鍵結算')
+  await click('試算費用')
   await click('發布站內通知')
   const panel=within(await screen.findByRole('dialog'))
   expect(panel.getByLabelText('代訂成行人數')).toHaveValue('')
@@ -197,7 +197,7 @@ it('does not retain an old statement across failed or incompatible refreshes',as
 
 it('keeps exceptions out of preview balances and clears stale or conflicting writes',async()=>{
   const {save}=await setup({blockers:['待審未決']})
-  await click('一鍵結算')
+  await click('試算費用')
   await screen.findByText('尚有例外，請先處理。')
   expect(screen.queryByText('發布站內通知')).toBeNull()
   expect(screen.queryByText('退 1,000')).toBeNull()
@@ -214,7 +214,7 @@ it('keeps exceptions out of preview balances and clears stale or conflicting wri
 it('only exposes reopening when a published source changed', async()=>{
   await setup({status:'stale',blockers:['資料有異動']})
   expect(await find('重新開帳')).toBeVisible()
-  expect(screen.queryByText('一鍵結算')).toBeNull()
+  expect(screen.queryByText('試算費用')).toBeNull()
   expect(screen.queryByRole('button',{name:'確認結案'})).toBeNull()
 })
 
@@ -246,7 +246,7 @@ it('rechecks the server immediately before an export and hides obsolete balances
 it('does not publish a new source or ledger version implicitly during a preview',async()=>{
   const {query,view}=await setup()
   query.mockResolvedValueOnce({...view,version:crypto.randomUUID()})
-  await click('一鍵結算')
+  await click('試算費用')
   expect(await screen.findByText(/名單或帳目已更新/)).toBeVisible()
   expect(screen.queryByRole('button',{name:'發布站內通知'})).toBeNull()
 })
@@ -254,7 +254,7 @@ it('does not publish a new source or ledger version implicitly during a preview'
 it('sorts by signed balance after preview only, without changing any posting',async()=>{
   const {save}=await setup()
   expect(screen.queryByRole('button',{name:/應退補/})).toBeNull()
-  await click('一鍵結算')
+  await click('試算費用')
   await click(/應退補/)
   expect(screen.getAllByRole('rowheader')[0]).toHaveTextContent('ABCD1234-01')
   await click(/應退補/)

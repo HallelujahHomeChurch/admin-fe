@@ -15,7 +15,7 @@ export function ticketOnly(event:AnnualEvent){
   return !event.globalAdmin&&!event.eventAdmin&&'ticketOperator' in event&&event.ticketOperator===true
 }
 
-// SpreadsheetML explicit string cells retain leading zeros and never create formulas.
+// Keep identifiers as text and only the amount numeric for spreadsheet totals.
 export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
   const byCode=new Map(people.map(r=>[r.code,r]))
   const rows=[['姓名','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票票號','訂位代號','交易碼','內部訂單','交易日','付款人','報名編號','航段'],
@@ -27,7 +27,10 @@ export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
         r?.englishName,p.purchaseDate??p.date,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode,
         p.ref,p.order,p.date,p.payer,l.code,legs[l.leg]]
     }))]
-  const content=rows.map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="String">'+(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>').join('')+'</Row>').join('')
+  const content=rows.map((row,index)=>'<Row>'+row.map((v,column)=>{
+    const type=index>0&&column===5&&/^\d+$/.test(v??'')?'Number':'String'
+    return '<Cell><Data ss:Type="'+type+'">'+(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>'
+  }).join('')+'</Row>').join('')
   return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="票務對帳"><Table>'+content+'</Table></Worksheet></Workbook>'
 }
 export function downloadTickets(items:Purchase[],people:Passenger[],until:string){

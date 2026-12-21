@@ -8,16 +8,16 @@ export function affiliation(groups:Group[]=[]){
 export function minor(age?:number){
   return age!==undefined&&Number.isInteger(age)&&age>=0&&age<18?age+' 歲':''
 }
-export function useAffiliation(groups:Group[],verify:(fn:()=>void)=>void,reset:()=>void){
+export function useAffiliation(groups:Group[],verify:(fn:()=>void)=>void,reset:()=>void,initial?:{family:string;home:string}){
   const tr=useStaffCopy()
-  const [family,setFamily]=useState('')
-  const [home,setHome]=useState('')
+  const [family,setFamily]=useState(initial?.family??'')
+  const [home,setHome]=useState(initial?.home??'')
   function choices(names:string[]){
     return [...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-TW')).map(n=><option key={n}>{n}</option>)
   }
   function clear(){setFamily('');setHome('')}
   return {
-    clear,active:!!family||!!home,
+    clear,family,home,active:!!family||!!home,
     matches:(items:Group[]=[])=>!family&&!home||items.some(g=>(!family||g.family===family)&&(!home||g.home===home)),
     fields:<>
       <select aria-label={tr('家族')} value={family} onChange={e=>{const v=e.target.value;verify(()=>{setFamily(v);setHome('');reset()})}}>

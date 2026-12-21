@@ -101,7 +101,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
       actions={<div className="fee-actions">
         {draft&&button('buy',undefined,!ready)}
         {draft&&<Button variant={ready&&!reviewed?'primary':'secondary'} isDisabled={busy||blocked} onPress={check}>
-          <Calculator size={16} aria-hidden/>{tr('一鍵結算')}</Button>}
+          <Calculator size={16} aria-hidden/>{tr('試算費用')}</Button>}
         {ready&&reviewed&&draft&&button('publish',undefined,true)}
         {canClose&&button('close',undefined,true)}
         {!draft&&button('reopen')}
@@ -109,17 +109,21 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
       <ol className="fee-steps">{stages.map((stage,i)=><li key={stage}
         aria-current={status!=='stale'&&i===step?'step':undefined}
         className={status!=='stale'&&(i<step||closed)?'is-past':''}><span>{i+1}</span>{tr(stage)}</li>)}</ol>
-      {draft&&<div className="fee-actions">
-        {(['fee','deposit','withdraw','payer','change','return','void'] as const).map(a=>button(a))}
-      </div>}
+
       {status!=='stale'&&<dl className="fee-stats">
         <div><dt>{tr('代訂成行')}</dt><dd>{totals.office} <small>/ {totals.people} {tr('人')}</small></dd></div>
         <div><dt>{tr('平台扣款淨額')}</dt><dd>{money(totals.gross-totals.returned)}</dd></div>
         <div><dt>{tr('應補合計')}</dt><dd>{showBalance?money(totalDue):'—'}</dd></div>
         <div><dt>{tr('應退合計')}</dt><dd>{showBalance?money(totalBack):'—'}</dd></div>
       </dl>}
-      {draft&&<p className="fee-hint">{tr(reviewed?'請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。':
-        '一鍵結算只會試算。團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p>}
+      {draft&&<div className="fee-tools">
+        {([['團費與收退',['fee','deposit','withdraw']],['代墊與票款',['payer','change','return']],['更正',['void']]] as const).map(([label,keys])=>
+          keys.some(key=>mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
+            <div className="fee-actions">{keys.map(key=>button(key))}</div>
+          </details>)}
+        <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p></details>
+      </div>}
+      {draft&&reviewed&&<p className="fee-hint">{tr('請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。')}</p>}
       {published&&<p>{tr('待確認通知')} {unnotified.length}（{tr('待人工通知')} {manual.size}） · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}
       {published&&view.mail&&!!unnotified.length&&<FeeMail refresh={refreshMail} mail={view.mail} manual={manual.size}
         showManual={()=>show('待人工通知')} disabled={busy||blocked||!ready||editor?.version===view.version}
@@ -146,7 +150,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
         </ul>
       </details>}
     </AdminSectionCard>
-    {status!=='stale'&&<AdminSectionCard title={tr('逐人明細')} description={names?.size?tr('依本場已授權名單比對，請核對代號。'):tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
+    {status!=='stale'&&<AdminSectionCard title={tr('逐人明細')} description={names?.size?undefined:tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
       <div className="fee-find" ref={table}>
         <input type="search" aria-label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onChange={e=>search(e.target.value)}/>
         <select aria-label={tr('篩選費用狀態')} value={filter} onChange={e=>select(e.target.value as typeof filter)}>

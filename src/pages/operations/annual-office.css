@@ -239,3 +239,89 @@
 .ticket-work .annual-line>label small{grid-column:2}
 .ticket-work .annual-line>label input{margin:0}
 .ticket-work .annual-line>span small:empty{display:none}
+
+.annual-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-block:.8rem}
+.annual-guide{color:var(--hhc-text-muted);font-size:.875rem;margin-inline-start:auto}
+.annual-guide summary{padding:.45rem 0;text-align:right}
+.annual-guide[open]{flex-basis:100%}
+.annual-desk>.annual-query,.ticket-work>.annual-query{margin:.65rem 0}
+.annual-grid,.ticket-grid{border:1px solid var(--admin-border);background:var(--admin-surface);border-radius:var(--admin-radius-lg,12px);font-variant-numeric:tabular-nums}
+:is(.annual-grid,.ticket-grid) .annual-line{padding:.65rem 1rem;gap:.6rem;font-size:.94rem}
+:is(.annual-grid,.ticket-grid) .annual-head{border-top:0;background:var(--admin-surface-well);font-size:.84rem;color:var(--hhc-text-muted);border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.annual-grid .annual-head>:last-child{text-align:center}
+.annual-grid .annual-name small{font-family:inherit}
+.annual-grid .annual-action{width:100%;padding-inline:.25rem}
+.annual-grid .annual-line .annual-view{color:var(--admin-primary-text);font-weight:500}
+.annual-grid .annual-chip{margin-inline:0}
+@media(min-width:721px){
+ .annual-grid.with-org .annual-line{grid-template-columns:minmax(7rem,1fr) 1.22fr 1fr 1.25fr 1fr 6.2rem}
+ .annual-grid .annual-head{position:sticky;top:0;z-index:1}
+}
+@media(max-width:720px){
+ .annual-grid .annual-line,.ticket-grid .annual-line{padding:.85rem;gap:.25rem .6rem}
+ .annual-grid .annual-line .annual-action{min-width:5.75rem}
+ .annual-grid .annual-line [data-label]{padding-inline-start:6rem}
+ .annual-grid .annual-line [data-label]::before{max-width:5.8rem}
+ .annual-desk>.annual-query,.ticket-work>.annual-query{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ :is(.annual-desk,.ticket-work)>.annual-query>input[type=search]{grid-column:1/-1;width:100%}
+ :is(.annual-desk,.ticket-work)>.annual-query>select{width:100%;text-overflow:ellipsis;padding-inline:.35rem}
+ .ticket-work>.annual-query>select:last-child{grid-column:1/-1}
+ .annual-nav{flex-wrap:wrap;gap:0}
+ .annual-nav nav{gap:0;justify-content:space-between;flex:1 0 auto;max-width:100%}
+ .annual-nav nav button{font-size:.91rem;padding-inline:.25rem}
+ .annual-nav details{margin-inline-start:auto}
+ .annual-tools{margin:.4rem 0}
+ .annual-query select{min-height:44px}
+}
+.ticket-desk .ticket-work .ticket-grid .annual-line>label{font-weight:600}
+.ticket-work .ticket-grid .annual-head{background:var(--admin-surface-well)}
+.ticket-work .ticket-grid .ticket-actions{align-items:center}
+.ticket-work .ticket-grid .ticket-actions>details{padding:0}
+.ticket-work .ticket-grid .ticket-actions details[open]{text-align:right}
+.ticket-work .ticket-grid .ticket-actions details[open] button{display:block;margin-left:auto}
+.ticket-work .ticket-grid .ticket-actions .ticket-secondary{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.25rem}
+.ticket-desk .ticket-purchase .ticket-footer{position:static}
+.ticket-desk .ticket-purchase input,.ticket-desk .ticket-purchase select{scroll-margin-block:6rem}
+.ticket-work .ticket-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin-bottom:.6rem}
+.ticket-bar .annual-shortcuts{margin:0 auto 0 0}
+.ticket-work .ticket-setup>summary{cursor:pointer;padding:.55rem 0;font-size:.92rem}
+.ticket-work .ticket-setup{padding:0;margin:0 0 .65rem}
+.ticket-flight{font-size:.875rem;color:var(--hhc-text-muted);margin:.4rem 0}
+@container(max-width:48rem){
+ .ticket-work .ticket-grid .annual-line{grid-template-columns:1fr auto;align-items:start;gap:.45rem}
+ .ticket-work .ticket-grid .annual-line>div:nth-child(3){grid-column:2;grid-row:1;text-align:right}
+ .ticket-work .ticket-grid .annual-line>span:nth-child(4){text-align:right}
+ .ticket-work .ticket-grid .ticket-actions{justify-content:flex-end}
+ .ticket-work .ticket-grid .annual-line>span{font-size:.84rem;color:var(--hhc-text-muted)}
+ .ticket-work .ticket-grid .annual-line>div:nth-child(3) small{text-align:left}
+ .ticket-work .ticket-grid .annual-line>div:nth-child(3){max-width:9rem}
+}
+.ticket-flight,.ticket-operator,.room-lookup,.room-stats{display:flex;gap:.6rem 1.25rem;align-items:center;flex-wrap:wrap}
+.ticket-operator{justify-content:space-between;overflow-wrap:anywhere;border-bottom:1px solid var(--admin-border)}
+.ticket-operator summary{font-weight:600}
+.ticket-operator details{min-width:0;flex:1}
+.ticket-setup .annual-query{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));align-items:end;gap:.7rem}
+.ticket-setup .annual-query label{display:grid;gap:.25rem;font-size:.9rem;margin:0}
+.ticket-setup .annual-query button{min-height:44px}
+.annual-plan .room-lookup{align-items:end;gap:.55rem;margin-bottom:.85rem}
+.annual-plan .room-lookup label{margin:0;flex:1;min-width:min(100%,10rem);font-size:.91rem}
+.annual-plan .room-lookup button{min-height:44px}
+.annual-plan :is(input:not([type=checkbox]),select){font:inherit;border:1px solid var(--admin-control-border);background:var(--admin-surface);border-radius:var(--admin-radius-md);min-height:44px;padding:.5rem}
+.annual-plan .room-stats{padding:.8rem;background:var(--admin-surface-well);border-radius:var(--admin-radius-md);font-size:.92rem;gap:.25rem 1rem}
+.annual-plan .room-stats p{margin:0}
+.annual-plan .annual-night-list{border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-surface)}
+.annual-plan .annual-night-list>div{padding:.65rem .8rem;display:grid;gap:.1rem}
+.annual-night-list strong{font-size:.94rem}
+.annual-night-list :is(span,p){font-size:.85rem;color:var(--hhc-text-muted)}
+.annual-plan summary{cursor:pointer;padding:.65rem 0}
+.annual-tools:empty{display:none}
+.annual-shortcuts .annual-guide{padding-inline:.3rem}
+@media(max-width:720px){
+ .annual-desk>.annual-query>select:last-child:nth-child(even){grid-column:1/-1}
+ .ticket-flight{gap:.2rem}
+}
+.ticket-resume{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.75rem}
+.ticket-desk:has(.ticket-purchase,.ticket-confirm) .ticket-resume{display:none}
+.ticket-work .ticket-detail dl{grid-template-columns:max-content minmax(0,1fr);gap:.5rem 1rem}
+.ticket-detail dl>div{display:contents}
+.ticket-detail dd{margin:0;font-variant-numeric:tabular-nums}
