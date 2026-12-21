@@ -232,3 +232,31 @@ it('copies only the exact opened text on demand, handles denial and blocks late 
     else Reflect.deleteProperty(navigator,'clipboard')
   }
 })
+
+it('keeps search before results and hides irrelevant controls on a single page', async () => {
+  const page = vi.fn().mockResolvedValue({rows:[],hasMore:false})
+  render(<Receiver api={{page,inbox:vi.fn(),count:vi.fn(),claim:vi.fn()}}/>)
+  await screen.findByText('目前沒有訊息。')
+  const input = screen.getByLabelText('訊息短編號')
+  expect(screen.getByRole('heading',{name:'加密訊息'}).compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(screen.queryByRole('button',{name:'下一頁'})).toBeNull()
+  expect(screen.queryByRole('button',{name:'清除查詢'})).toBeNull()
+  await userEvent.type(input,'#')
+  expect(input).toHaveAttribute('aria-invalid','true')
+  await userEvent.type(input,'12345678')
+  await userEvent.click(screen.getByRole('button',{name:'查詢'}))
+  await screen.findByText('找不到符合此編號的訊息。')
+  await userEvent.click(screen.getByRole('button',{name:'清除查詢'}))
+  expect(input).toHaveValue('')
+  expect(input).toHaveFocus()
+  await screen.findByText('目前沒有訊息。')
+})
+
+it('keeps a way back from an empty last page', async () => {
+  const page = vi.fn().mockResolvedValueOnce({rows:[],hasMore:true}).mockResolvedValue({rows:[],hasMore:false})
+  render(<Receiver api={{page,inbox:vi.fn(),count:vi.fn(),claim:vi.fn()}}/>)
+  await userEvent.click(await screen.findByRole('button',{name:'下一頁'}))
+  await screen.findByText('第 2 頁')
+  await userEvent.click(screen.getByRole('button',{name:'上一頁'}))
+  expect(page.mock.lastCall?.[0].page).toBe(0)
+})

@@ -55,6 +55,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。": "The inbox is temporarily unavailable. We’ll try again automatically. If the problem continues, check your receiving permissions.",
   "加密訊息": "Encrypted messages",
   "訊息（{0}）": "Messages ({0})",
+  "訊息分頁": "Message pages",
+  "找不到符合此編號的訊息。": "No messages match this code.",
   "目前沒有訊息。": "No messages.",
   "目前沒有尚未開啟的訊息。": "No unopened messages.",
   "開啟狀態": "Message status",

@@ -5,7 +5,7 @@ import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, Clock, Copy, LockKeyhole } from 'lucide-react'
+import { Check, Clock, Copy, LockKeyhole, X } from 'lucide-react'
 import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
@@ -60,12 +60,15 @@ function Workspace({api}: {api:Api}) {
   return <div className="page-stack">
     {notice && <p role="status">{tr(notice)}</p>}
     {failed && <p role="alert">{tr("收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。")}</p>}
-    {!data && !failed && <p role="status">{tr("讀取收件匣中…")}</p>}
-    {api.page && <InboxControls query={query} update={setQuery} more={!!result?.hasMore}/>}
-    {data && <TransferInbox filtered={api.page ? query.unopened : undefined} rows={data} connected onClaim={id => {
-      setNotice('')
-      setSelected(data.find(row => row.id === id && row.expiresAt > Date.now()))
-    }}/>}
+    <TransferInbox filtered={api.page ? query.unopened : undefined} searched={!!query.code}
+      rows={data ?? []} connected={!!data} loading={!data && !failed} onClaim={id => {
+        setNotice('')
+        setSelected(data?.find(row => row.id === id && row.expiresAt > Date.now()))
+      }}>
+      {api.page && <InboxControls query={query} update={setQuery}/>}
+    </TransferInbox>
+    {api.page && result && (query.page > 0 || result.hasMore) &&
+      <InboxPages query={query} update={setQuery} more={result.hasMore}/>}
     {data && selected && <OpenMessage api={api} row={selected} pending={result?.active === selected.id || data.some(row => row.id === selected.id)} finish={finish}/>}
   </div>
 }
@@ -179,30 +182,46 @@ function OpenMessage({api,row,pending,finish}: {
   </Dialog>
 }
 
-function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuery)=>void;more:boolean}) {
+type Controls = {query:InboxQuery;update:(q:InboxQuery)=>void}
+
+function InboxControls({query,update}:Controls) {
   const tr = useStaffCopy()
   const [draft,setDraft] = useState(query.code)
   const code = draft.trim().replace(/^#/,'').toLowerCase()
-  const valid = !code || /^[0-9a-f]{8}$/.test(code)
-  return <div>
-    <form className="transfer-filters" onSubmit={event => {
+  const input = useRef<HTMLInputElement>(null)
+  const valid = !draft.trim() || /^[0-9a-f]{8}$/.test(code)
+  return <div className="transfer-controls">
+    <form className="transfer-search" onSubmit={event => {
       event.preventDefault()
       if (valid) update({...query,page:0,code})
     }}>
-      <input className="transfer-input" aria-label={tr('訊息短編號')} placeholder={tr('8 碼訊息編號')} autoComplete="off"
-        value={draft} onChange={event => setDraft(event.target.value)}/>
+      <div className="transfer-code">
+        <input ref={input} aria-invalid={!valid} aria-describedby={valid ? undefined : 'transfer-code-error'} className="transfer-input" aria-label={tr('訊息短編號')} placeholder={tr('8 碼訊息編號')} autoComplete="off"
+          value={draft} onChange={event => setDraft(event.target.value)}/>
+        {(draft || query.code) && <Button type="button" variant="ghost" aria-label={tr('清除查詢')} onPress={() => {
+          setDraft('')
+          if (query.code) update({...query,page:0,code:''})
+          input.current?.focus()
+        }}><X size={18} aria-hidden/></Button>}
+      </div>
       <Button type="submit" isDisabled={!valid}>{tr('查詢')}</Button>
-      <Button variant="secondary" onPress={() => { setDraft(''); update({...query,page:0,code:''}) }}>{tr('清除查詢')}</Button>
-      {!valid && <span>{tr('請輸入 8 碼編號（0–9、A–F）')}</span>}
+      {!valid && <span id="transfer-code-error">{tr('請輸入 8 碼編號（0–9、A–F）')}</span>}
+      {query.code && <span role="status">{tr('查詢')} #{query.code.toUpperCase()}</span>}
     </form>
     <div className="transfer-filters" role="group" aria-label={tr('開啟狀態')}>
       <button type="button" aria-pressed={!query.unopened} onClick={() => update({...query,page:0,unopened:false})}>{tr('全部')}</button>
       <button type="button" aria-pressed={query.unopened} onClick={() => update({...query,page:0,unopened:true})}>{tr('尚無開啟紀錄')}</button>
-      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>{tr('上一頁')}</Button>
-      <span role="status">{query.code && '#'+query.code.toUpperCase()+' · '}{tr('第 {0} 頁',query.page+1)}</span>
-      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>{tr('下一頁')}</Button>
     </div>
   </div>
+}
+
+function InboxPages({query,update,more}:Controls & {more:boolean}) {
+  const tr = useStaffCopy()
+  return <nav className="transfer-pages" aria-label={tr('訊息分頁')}>
+      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>{tr('上一頁')}</Button>
+      <span role="status">{tr('第 {0} 頁',query.page+1)}</span>
+      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>{tr('下一頁')}</Button>
+  </nav>
 }
 function MessageText({text, deadline}: {text:string; deadline:number}) {
   const tr = useStaffCopy()
