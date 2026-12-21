@@ -215,3 +215,20 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(4))
   expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',ticketRevision,codes:[code]})
 })
+
+it.each([
+  ['assigned','已交辦 · 需處理'],
+  ['issued','已出票 · 需處理'],
+  [undefined,'需處理']
+] as const)('preserves %s progress in blocked rows and reconciliation without enabling writes',async(bookingState,label)=>{
+  const api=await setup()
+  const row={code,name:'合成甲',mine:true,state:'blocked' as const,bookingState}
+  api.officeView.mockResolvedValueOnce({...desk,rows:[row]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  expect(await screen.findByText(label,{selector:'span'})).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  expect(document.body.textContent).not.toMatch(/認領並交辦|查閱乘客資料|核實出票|查詢原交易|登記購票/)
+  const xml=ticketSheet([{ref:'T-0001',order:'O-0001',date:'2026-01-01',payer:'office',amount:100,
+    lines:[{code,leg:'both',amount:100}]}],[row])
+  expect(xml).toContain('>'+label+'</Data>')
+})

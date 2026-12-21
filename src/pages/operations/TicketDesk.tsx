@@ -1,5 +1,5 @@
 import { legs } from './fees/ledger'
-import { downloadTickets, states, type Passenger } from './ticket-tools'
+import { downloadTickets, states, ticketProgress, type Passenger } from './ticket-tools'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -190,7 +190,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
   const submit=(command:Command)=>{ask(undefined);run(command)}
   if(confirm)return <>
     <h3>{tr(({claim:'確認認領並正式交辦',issue:'已向平台核實出票',transfer:'確認轉派',addOperator:'確認新增票務同工',removeOperator:'確認撤銷票務同工'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
-    {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {tr(states[r.state])}</p>)}
+    {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)}</p>)}
     {confirm.accountId&&<p>{confirm.accountId}</p>}
     {confirm.action==='claim'&&<p>{tr('請停用舊 Excel。全員交辦成功後才能查閱乘客資料與下單。')}</p>}
     <Button onPress={()=>ask(undefined)}>{tr('返回核對')}</Button>
@@ -285,7 +285,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
         onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/> {r.name} <small>{r.code} {minor(r.age)}</small>
         {r.englishName&&<small>{r.englishName}</small>}</label>
       <span>{affiliation(r.groups)||tr('無組織資料')}</span>
-      <span>{tr(states[r.state])} {r.paid&&tr('已扣款')}
+      <span>{ticketProgress(r,tr)} {r.paid&&tr('已扣款')}
         {r.state==='blocked'&&r.changed&&<small>{tr(manager?'請回名單核對最新版，正式交辦後再轉派。':'交管理員核對最新資料後交辦')}</small>}</span>
       <span>{r.mine?tr('本人承辦'):r.handler||'—'}
         <small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small></span>

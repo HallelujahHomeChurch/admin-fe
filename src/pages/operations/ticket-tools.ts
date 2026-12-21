@@ -1,9 +1,16 @@
 import { legs } from './fees/ledger'
 import type { Group } from './Affiliation'
 export const states={ready:'待認領',assigned:'已交辦',issued:'已出票',blocked:'需處理'}
-export type Passenger={code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
+export type Passenger={code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { AnnualEvent } from './EditDeadline'
 import type { Purchase } from './TicketPurchase'
+// Historical booking progress is display-only. The current state controls actions.
+export function ticketProgress(row:Passenger,tr:(s:string)=>string=s=>s){
+  const status=tr(states[row.state])
+  if(row.state!=='blocked'||(row.bookingState!=='assigned'&&row.bookingState!=='issued'))return status
+  return tr(states[row.bookingState])+' · '+status
+}
+
 export function ticketOnly(event:AnnualEvent){
   return !event.globalAdmin&&!event.eventAdmin&&'ticketOperator' in event&&event.ticketOperator===true
 }
@@ -16,7 +23,7 @@ export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
       const r=byCode.get(l.code)
       const groups=r?.groups??[]
       return [r?.name,groups.map(g=>g.family||'—').join('、'),groups.map(g=>g.home||'—').join('、'),
-        r?.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',r?states[r.state]:'未知',String(l.amount),
+        r?.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',r?ticketProgress(r):'未知',String(l.amount),
         r?.englishName,p.purchaseDate??p.date,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode,
         p.ref,p.order,p.date,p.payer,l.code,legs[l.leg]]
     }))]
