@@ -585,3 +585,17 @@ it('aborts a live original read and ignores a late result after leaving the appl
   expect(failed).not.toHaveBeenCalled()
   expect(done).not.toHaveBeenCalled()
 })
+
+it('clears both affiliation filters when returning to the entire roster',async()=>{
+  const data=roster()
+  data.affiliations={[code]:[{family:'測試家族',home:'測試家園'}]}
+  await desk(data)
+  await click('訂票')
+  fireEvent.change(screen.getByLabelText('家族'),{target:{value:'測試家族'}})
+  fireEvent.change(screen.getByLabelText('家園'),{target:{value:'測試家園'}})
+  fireEvent.change(screen.getByLabelText('搜尋姓名、編號、購票方式、房號或組別'),{target:{value:'找不到'}})
+  await click('查全場名單')
+  await waitFor(()=>expect(screen.getByLabelText('家族')).toHaveValue(''))
+  expect(screen.getByLabelText('家園')).toHaveValue('')
+  expect(await screen.findByText('合成同名')).toBeVisible()
+})

@@ -81,8 +81,10 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
     return row[sort.key]
   },sort.direction,tr.locale):matches
   function openEditor(request:Editor) {
-    if(request.action==='buy'&&deskEvent&&tickets){tickets();return}
     if (busy || blocked || !mayWrite(request.action,grants)) return
+    // Only the general shortcut opens the ticket desk. Preserve the ledger
+    // editor's passenger, payer and original segments for contextual entries.
+    if(request.action==='buy'&&deskEvent&&tickets&&!request.code&&!request.payer&&!request.order&&!request.passengers){tickets();return}
     reset(undefined)
     edit({...request,version:view.version})
   }
@@ -90,7 +92,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
-      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(actions[action])}</Button>
+      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&code&&deskEvent?'登記票款':actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')

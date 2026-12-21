@@ -88,6 +88,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "訂正保留原文與原權限。": " Corrections preserve the original text and access.",
   "儲存備註": "Save note",
   "備註內容": "Note",
+  "登記票款": "Record ticket payment",
+  "已扣款，請管理員核對": "Charged. Ask a manager to review.",
   "同工備註": "Staff notes",
   "票務同工與共用航班": "Ticket operators and shared flights",
   "代訂清單與票務同工": "Ticket requests and operators",

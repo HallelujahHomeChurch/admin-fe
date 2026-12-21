@@ -257,7 +257,7 @@ function Queue({resumeActions,operationScope,start,position,remember,restore,dra
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))).sort((a,b)=>values(a).localeCompare(values(b),'zh-TW')||a.code.localeCompare(b.code))
   const selected=results.filter(r=>codes.includes(r.code))
-  const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(canRecord)
+  const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(r=>canRecord(r)&&(!r.paid||byCode.has(r.code)))
   const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
     const anchor=command.codes?.[0]??codes[0]??position?.anchor
@@ -386,13 +386,13 @@ function Queue({resumeActions,operationScope,start,position,remember,restore,dra
           <small>{tr('交易碼')} {p.ref} · {p.order}</small>
           <small>{tr('付款人')} {p.payer==='office'?tr('辦公室'):p.payer}</small>
         </details>)}
-        {r.paid&&!byCode.has(r.code)&&<small>{tr('已扣款')}</small>}
+        {r.paid&&!byCode.has(r.code)&&<small>{tr('已扣款，請管理員核對')}</small>}
         {r.state==='blocked'&&r.changed&&<small>{tr(manager?'請回名單核對最新資料後再開始訂票。':'請管理員核對最新資料後再開始訂票。')}</small>}</div>
       <span>{r.handler||(r.mine?tr('本人承辦'):'—')}
         <small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small></span>
       <div className="ticket-actions">
         {!codes.length&&r.state==='ready'&&<Button variant="secondary" onPress={()=>{select([r.code]);ask({action:'claim',codes:[r.code]})}}>{tr('開始訂票')}</Button>}
-        {!codes.length&&canRecord(r)&&!byCode.has(r.code)&&<Button variant="primary" onPress={()=>run({action:'charges',codes:[r.code]},null)}>{tr('登記購票')}</Button>}
+        {!codes.length&&canRecord(r)&&!r.paid&&!byCode.has(r.code)&&<Button variant="primary" onPress={()=>run({action:'charges',codes:[r.code]},null)}>{tr('登記購票')}</Button>}
         {!codes.length&&r.state==='assigned'&&r.paid&&byCode.has(r.code)&&(manager||r.mine)&&
           <Button onPress={()=>{select([r.code]);ask({action:'issue',codes:[r.code]})}}>{tr('完成訂票')}</Button>}
         {canRecord(r)&&(!codes.length||checked)&&byCode.get(r.code)?.map(({purchase:p,line:l},i)=><div key={p.ref+'-'+i}>

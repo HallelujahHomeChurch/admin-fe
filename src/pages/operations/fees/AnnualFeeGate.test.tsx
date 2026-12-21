@@ -1,3 +1,4 @@
+import { FeePanel } from './FeePanel'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
@@ -291,4 +292,19 @@ it('keeps original tickets for approved switches to independent travel and exclu
   expect(panel.queryByRole('button',{name:new RegExp(people[1])})).toBeNull()
   expect(panel.getByRole('button',{name:/FFAA0003-01 .*已取消/})).toBeEnabled()
   expect(panel.getByText(/未退金額列入個人費用/)).toBeVisible()
+})
+
+it('preserves the original ledger order while the general shortcut opens the ticket desk',async()=>{
+  const {view,scope}=fixture()
+  const tickets=vi.fn()
+  const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect'])
+  render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
+    tickets={tickets} memory={{}} capture={{current:null}} view={view} grants={grants}
+    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
+  await click('登記購票')
+  expect(tickets).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByText(/^歷次登記/))
+  fireEvent.click(await screen.findByText('同訂單再登一筆'))
+  expect(await screen.findByLabelText('訂單碼')).toHaveValue('O-0001')
+  expect(tickets).toHaveBeenCalledTimes(1)
 })

@@ -676,10 +676,9 @@ For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual
 Check the flight and current assignment before entering passenger details.
 Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
 charge including past purchases. Check original transactions before adding
-another charge. 更新交易資料與票號 updates an existing purchase. A charge,
-confirmed issuance and participant payments are separate actions.
+another charge. 更新交易資料與票號 updates an existing purchase. 登記並完成訂票 posts the purchase and completes booking atomically. Participant payments remain separate.
 Unknown results must be checked against the original operation and order.
-The restricted reconciliation file is Excel XML with explicit text cells.
+The restricted reconciliation file is Excel XML with numeric amounts and text identifiers.
 Office notes are distinct from participant requests and excluded from exports.
 
 ### Annual workspace and assisted review
@@ -773,8 +772,7 @@ records a single real charge in the same journal as 費用. Check the order,
 payer, legs and per-passenger amounts before posting. Use 新增代墊人 first
 for an external payer. 歷次票款 links changes, returns and reversals to the
 original receipt. A second charge on the same order reuses passengers and
-legs but requires its own payer, amount and confirmation. Recording money
-does not confirm issuance. Confirm the ticket separately on the order.
+legs but requires its own payer, amount and confirmation. Contextual ledger entries record money only. Use the ticket desk for a new purchase that completes booking.
 
 Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
 For up to five minutes the same tab can keep unsent codes, dates, leg
