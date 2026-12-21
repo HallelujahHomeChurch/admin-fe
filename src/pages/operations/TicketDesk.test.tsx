@@ -37,6 +37,9 @@ it('opens a ticket-only session without registration permissions and never fetch
   fireEvent.change(screen.getByLabelText('家園'),{target:{value:'二園'}})
   await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
   expect(screen.getByText('合成乙')).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成乙/}))
+  expect(screen.getByText('查詢原交易')).toBeEnabled()
+  expect(screen.queryByText('核實出票')).toBeNull()
   act(()=>window.dispatchEvent(new Event('pagehide')))
   expect(screen.queryByText('合成乙')).toBeNull()
 })
@@ -234,7 +237,7 @@ it.each([
   expect(xml).toContain('>'+label+'</Data>')
 })
 
-it.each(['manager','owner','other'])('includes issued follow-ups in both filters and scopes transaction access for %s',async role=>{
+it.each(['manager','owner','other'])('includes issued follow-ups in both filters and shares transaction access with %s',async role=>{
   const manager=role==='manager'
   const summary={...event,globalAdmin:manager,ticketOperator:!manager,assignmentId:manager?undefined:event.assignmentId}
   const row={code,name:'合成甲',mine:role==='owner',state:'blocked',bookingState:'issued'}
@@ -253,11 +256,7 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
     expect(screen.queryByText('合成乙')).toBeNull()
   }
   const select=screen.getByRole('checkbox',{name:/合成甲/})
-  if(role==='other'){
-    expect(select).toBeDisabled()
-    expect(screen.queryByText('查詢原交易')).toBeNull()
-    return
-  }
+  expect(select).toBeEnabled()
   fireEvent.click(select)
   fireEvent.click(screen.getByText('查詢原交易'))
   fireEvent.click(await screen.findByText('更新交易資料與票號'))

@@ -175,7 +175,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
   const query=term.trim().toLowerCase()
   const mine=new Set(desk.rows.filter(r=>r.mine).map(r=>r.code))
   const purchases=desk.purchases
-  const authorized=desk.selectedPurchases?.filter(p=>p.lines.every(l=>selectedCodes.includes(l.code)&&(manager||mine.has(l.code))))
+  const authorized=desk.selectedPurchases?.filter(p=>p.lines.every(l=>selectedCodes.includes(l.code)))
   const checked=authorized&&selectedCodes.length>0&&selectedCodes.length===codes.length&&codes.every(c=>selectedCodes.includes(c))
   const byCode=new Map<string,{purchase:Purchase;line:Purchase['lines'][number]}[]>()
   for(const purchase of purchases??[])for(const line of purchase.lines){
@@ -188,7 +188,8 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))).sort((a,b)=>values(a).localeCompare(values(b),'zh-TW')||a.code.localeCompare(b.code))
   const selected=results.filter(r=>codes.includes(r.code))
-  const owned=selected.length>0&&selected.every(r=>(manager||r.mine)&&(r.state==='assigned'||issued(r)))
+  const canRecord=(r:Passenger)=>r.state==='assigned'||issued(r)
+  const canRecordSelection=selected.length>0&&selected.every(canRecord)
   const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   const submit=(command:Command)=>{ask(undefined);run(command)}
   if(confirm)return <>
@@ -267,7 +268,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
     <p>{tr('符合 {0} 人，已選 {1} 人',results.length,codes.length)} · {tr('歲數依去程當日計算。扣款、出票與會員繳費分開核對。')}</p>
     <div className="toolbar-actions">
       {selected.length>0&&selected.every(r=>r.state==='ready')&&<Button onPress={()=>ask({action:'claim',codes})}>{tr('認領並交辦')}</Button>}
-      {owned&&<>
+      {canRecordSelection&&<>
         <Button onPress={()=>submit({action:'charges',codes})}>{tr('查詢原交易')}</Button>
         {checked?
           <Button onPress={()=>edit(null)}>{tr('登記購票')}</Button>:<small>{tr('登記購票前，請先查詢原交易。')}</small>}
@@ -284,7 +285,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
     {checked&&!authorized.length&&<p>{tr('查無可更新交易，請先核對同單乘客是否全部選取。')}</p>}
     <div className="annual-line annual-head">{['姓名／編號','家族／家園','目前進度','承辦人','操作'].map(k=><span key={k}>{tr(k)}</span>)}</div>
     {results.map(r=><div className="annual-line" key={r.code}>
-      <label><input type="checkbox" checked={codes.includes(r.code)} disabled={(!manager&&!r.mine&&r.state!=='ready')||(codes.length>=100&&!codes.includes(r.code))}
+      <label><input type="checkbox" checked={codes.includes(r.code)} disabled={(!manager&&!canRecord(r)&&r.state!=='ready')||(codes.length>=100&&!codes.includes(r.code))}
         onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/> {r.name} <small>{r.code} {minor(r.age)}</small>
         {r.englishName&&<small>{r.englishName}</small>}</label>
       <span>{affiliation(r.groups)||tr('無組織資料')}</span>
