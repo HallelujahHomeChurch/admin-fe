@@ -139,11 +139,10 @@
 .ticket-work dd{margin:0}
 .ticket-desk{container-type:inline-size}
 .ticket-actions{display:flex;flex-wrap:wrap;gap:.35rem;justify-content:flex-end}
-.ticket-work .annual-line{grid-template-columns:1fr 1fr 1fr .75fr minmax(9rem,2fr);gap:.65rem}
-.ticket-purchase .annual-query{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));align-items:end;gap:.75rem}
+.ticket-work .annual-line{grid-template-columns:1.15fr 1fr 1fr .8fr minmax(14rem,1.25fr);gap:.65rem}
+.ticket-purchase .annual-query{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr));align-items:end;gap:.75rem}
 .ticket-purchase input,.ticket-purchase select{width:100%}
 .ticket-purchase input[type=checkbox]{width:auto;margin-inline-end:.5rem}
-.ticket-purchase .annual-action{margin-top:1rem}
 .ticket-purchase strong{align-self:center}
 @container(max-width:48rem){
   .ticket-work .annual-line{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -158,3 +157,44 @@
 .ticket-transaction{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;align-items:center;gap:.5rem;background:var(--admin-surface-well);border-radius:var(--admin-radius-md);padding:.65rem;font-variant-numeric:tabular-nums;font-size:.9rem}
 @container(max-width:58rem){.ticket-transaction{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(max-width:34rem){.ticket-transaction{grid-template-columns:repeat(2,minmax(0,1fr))}.ticket-transaction button{grid-column:1/-1}}
+
+.ticket-tools,.ticket-batch,.ticket-footer,.ticket-passengers{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.ticket-tools{margin-block-end:.75rem;padding-bottom:.65rem;border-bottom:1px solid var(--admin-border-subtle)}
+.ticket-tools>:first-child{margin-inline-end:auto}
+.ticket-desk:has(.ticket-purchase,.ticket-footer) .ticket-tools button:not(:last-child){display:none}
+.ticket-desk:has(.ticket-purchase,.ticket-footer) .ticket-tools{justify-content:flex-end;border:0;margin:0;padding:0}
+.ticket-work .annual-line:has(input:checked){background:var(--admin-teal-soft)}
+.ticket-work .annual-line label{cursor:pointer}
+.ticket-actions:empty{display:none}
+.ticket-work .ticket-actions button{white-space:nowrap;min-height:44px;padding-inline:.625rem}
+.ticket-work .ticket-actions{gap:.125rem}
+.ticket-work .ticket-actions button:first-child{margin-inline-end:.25rem}
+.ticket-footer,.ticket-batch{position:sticky;bottom:0;z-index:2;justify-content:flex-end;padding:.8rem .9rem calc(.8rem + env(safe-area-inset-bottom));border-top:1px solid var(--admin-control-border);background:var(--admin-surface)}
+.ticket-batch strong{margin-inline-end:auto}
+.ticket-batch select{min-height:44px;border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);padding:.4rem;background:var(--admin-surface);max-width:100%}
+.ticket-purchase{background:var(--admin-surface);border:1px solid var(--admin-border-subtle);border-radius:var(--admin-radius-md);margin:0 auto;max-width:65rem}
+.ticket-purchase>.ticket-heading,.ticket-purchase>.annual-query,.ticket-extra,.ticket-passengers,.ticket-purchase>p,.ticket-purchase>div:not([class]){margin:0;padding:1rem 1.25rem}
+.ticket-purchase>.ticket-heading,.ticket-passengers{border-bottom:1px solid var(--admin-border-subtle)}
+.ticket-purchase h3{margin:0;font-size:1.25rem}
+.ticket-purchase>.ticket-heading small,.ticket-extra summary{color:var(--color-muted)}
+.ticket-passengers{justify-content:space-between;background:var(--admin-surface-well);border-top:1px solid var(--admin-border-subtle);padding-block:.65rem}
+.ticket-purchase .annual-query>*{min-width:0;overflow-wrap:anywhere}
+.ticket-extra{padding-block:.1rem .9rem}
+.ticket-extra summary{font-size:.925rem}
+.ticket-footer button,.ticket-batch button,.ticket-tools button{min-height:44px}
+@container(max-width:48rem){
+  .ticket-work .ticket-actions{justify-content:flex-start}
+  .ticket-work .ticket-actions button{padding-inline:.45rem}
+  .ticket-batch,.ticket-footer{padding-inline:.4rem}
+  .ticket-footer button{flex:1}
+  .ticket-purchase>.annual-query,.ticket-purchase>.ticket-heading,.ticket-extra,.ticket-passengers{padding-inline:.875rem}
+  .ticket-purchase .annual-query{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ticket-purchase .annual-query strong,.ticket-purchase .annual-query>:last-child:nth-child(odd){grid-column:1/-1}
+}
+@container(max-width:22rem){.ticket-purchase .annual-query{grid-template-columns:minmax(0,1fr)}}
+.ticket-actions details{min-width:6rem}
+.ticket-actions summary{padding:.55rem .35rem;min-height:44px;text-align:center}
+.ticket-actions details[open]{flex-basis:100%;text-align:end}
+.ticket-actions details[open] summary{text-align:end}
+.ticket-work .annual-line:has(details[open]){align-items:start}
+.ticket-work .annual-line:has(details[open]) .ticket-actions{justify-content:flex-end}

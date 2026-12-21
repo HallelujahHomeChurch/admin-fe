@@ -1,5 +1,16 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "交易或乘客資料已變更，請重新核對。": "Transaction or passenger details have changed. Check again.",
+  "請分開選取待認領及已交辦的乘客。": "Select unclaimed and assigned passengers separately.",
+  "只記錄已購買的機票，不會向平台下單。": "Record an existing purchase. This does not place an order.",
+  "認領": "Claim",
+  "更新票號": "Update ticket number",
+  "乘客與票號": "Passengers and ticket numbers",
+  "更多設定": "More settings",
+  "轉派案件": "Reassign",
+  "取消選取": "Clear selection",
+  "更多操作": "More actions",
+  "已選 {0} 人": "{0} selected",
   "整組 {0} 人，本次符合 {1} 人": "{0} people in this group, {1} match the filters",
   "整組 {0} 人，當晚實配 {1} 人": "{0} people in this group, {1} assigned a room that night",
   "同房意願整組 {0} 人": "Roommate preference group of {0}",

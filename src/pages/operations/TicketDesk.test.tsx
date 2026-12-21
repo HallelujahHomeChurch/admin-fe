@@ -267,3 +267,44 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
   fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2025-12-01'}})
   expect(screen.getByLabelText('購票日')).toHaveValue('2025-12-01')
 })
+
+it('checks an assigned passenger before opening a single charge and keeps dates together by default',async()=>{
+  const api=await setup()
+  const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
+  api.officeView.mockResolvedValue(current)
+  fireEvent.click(screen.getByText('登記購票'))
+  await screen.findByLabelText('實扣總額')
+  expect(api.officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
+  expect(screen.queryByText('平分本筆')).toBeNull()
+  expect(screen.queryByLabelText('分攤金額')).toBeNull()
+  expect(screen.getByLabelText('交易編號')).not.toBeVisible()
+  fireEvent.change(screen.getByLabelText('購票日'),{target:{value:'2025-11-03'}})
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'12629'}})
+  fireEvent.click(screen.getByText('確認登記實扣'))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  expect(api.officeView.mock.calls[2][0].ticketDesk.purchase).toMatchObject({date:'2025-11-03',purchaseDate:'2025-11-03',amount:12629,lines:[{code:other,amount:12629}]})
+})
+
+it('does not open a new charge when another operator has just recorded one',async()=>{
+  const api=await setup()
+  const purchase={ref:'T-0001',order:'O-0001',payer:'office',amount:100,date:'2025-01-01',
+    revision:crypto.randomUUID(),lines:[{code:other,amount:100,leg:'both'}]}
+  api.officeView.mockResolvedValueOnce({...desk,purchases:[purchase],selectedPurchases:[purchase]})
+  fireEvent.click(screen.getByText('登記購票'))
+  expect(await screen.findByText('交易或乘客資料已變更，請重新核對。')).toBeVisible()
+  expect(screen.queryByText('確認登記實扣')).toBeNull()
+  expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+
+it('rechecks the full order before opening a ticket number update',async()=>{
+  const api=await setup()
+  const order={order:'O-0001',payer:'office',amount:100,date:'2025-01-01'}
+  const purchases=[code,other].map((c,i)=>({...order,ref:'T-000'+(i+1),revision:crypto.randomUUID(),lines:[{code:c,amount:100,leg:'both'}]}))
+  const result={...desk,rows:desk.rows.map(r=>({...r,state:'issued'})),purchases}
+  api.officeView.mockResolvedValueOnce(result).mockResolvedValueOnce({...result,selectedPurchases:purchases})
+  fireEvent.click(screen.getByText('重新查詢'))
+  fireEvent.click((await screen.findAllByText('更新票號'))[0])
+  expect(await screen.findByLabelText('電子機票票號')).toBeEnabled()
+  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'charges',codes:[code,other]})
+  expect(screen.getByLabelText('實扣總額')).toHaveAttribute('readonly')
+})
