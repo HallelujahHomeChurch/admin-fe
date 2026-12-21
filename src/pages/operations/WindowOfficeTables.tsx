@@ -22,7 +22,7 @@ import { WindowApplication } from './WindowApplication'
 import { failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
 import type { WindowProps } from './RegistrationWindows'
 
-const labels = { roster: '報名總表', tickets: '代訂機票', missing: '待補件' }
+const labels = { roster: '報名總表', tickets: '代訂機票', missing: '補件與核對' }
 type View = keyof typeof labels
 type Scope = { eventId: string; eventVersion: string }
 type Request = Scope & { proofId: string }
@@ -343,7 +343,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         // Keep only a page number. Never retain a passport or retry a proof.
         clear()
         if (stop(action.action,error)) resumePage.current=page
-        else {resumePage.current=undefined; tell(tr('無法確認核對結果，請重新查詢待補件表。'))}
+        else {resumePage.current=undefined; tell(tr('無法確認核對結果，請重新查詢「補件與核對」。'))}
       }
     } finally {
       if (!signal.aborted) { working(false); current.current=null }
@@ -448,7 +448,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         {modern?<>{!table&&!busy&&fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}
           {!table&&!busy&&<Button isDisabled={!!waiting('roster')} onPress={()=>run('roster')}>{tr("查詢工作名單")}</Button>}</>:<>
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
-          <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled || !!waiting(view)} onPress={() => run(view)}>{view==='missing' && table?.view!=='tickets' && table?tr("補件與核對"):tr(labels[view])}</Button>)}
+          <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled || !!waiting(view)} onPress={() => run(view)}>{tr(labels[view])}</Button>)}
         {download && <Button variant="primary" isDisabled={disabled || !!waiting('download')} onPress={() => run('download')}>{tr("下載完整 Excel（全場，含可訂票者護照）")}</Button>}</>}
         {(table || busy) && <Button variant="ghost" onPress={clear}>{tr("隱藏名單")}</Button>}</>}
       </div>
@@ -483,6 +483,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         </fieldset>}
         {(!modern||!booking&&table.view!=='tickets')&&<>
         <h3 tabIndex={-1} ref={listHeading}>{tr("{0} · {1} 筆", tr(labels[table.view]), table.rows.length)}</h3>
+        {table.view==='missing' && table.rows.some(row=>row[6]==='待同工核對') && <p>{tr("「待同工核對」由同工處理。只有缺件或退回補正時，才需請會員提供資料。")}</p>}
         {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
           <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
             onPress={()=>reveal(()=>{setTask(option);go(1)})}>{tr(option)} {table.rows.filter(row=>matchesFilter(table,row,option)).length}</Button>)}</div>}

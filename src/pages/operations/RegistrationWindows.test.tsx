@@ -237,7 +237,7 @@ it('shows the same protected office before public opening and clears it when exi
   expect(screen.queryByLabelText('一次性驗證碼')).toBeNull()
   api.officeView.mockResolvedValueOnce({...event, view: 'missing', until: new Date(Date.now()+60000).toISOString(),
     headers: ['編號','姓名','電話','Email','缺件','補件','核對'], rows: [['1','合成甲','-','-','效期','待補件','未核對']]})
-  await click('待補件')
+  await click('補件與核對')
   expect(await screen.findByText('合成甲')).toBeVisible()
   expect(api.challenge).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId,eventVersion:event.eventVersion,action:'missing'},expect.any(AbortSignal))
   expect(api.officeView).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
@@ -308,14 +308,15 @@ it('inspects and confirms only the selected revision with separate proofs', asyn
     Document:body.action==='confirm'?null:{Name:'合成甲',Birthday:'1990-01-02',Gender:'female',Revision:target.snapshotId,
       Passport:{Family:'TEST',Given:'A',Number:'SYNTHETIC',Expiry:'2030-01-01',Nationality:'TW',IssuingCountry:'TW'}}
   }))
-  await click('待補件')
+  await click('補件與核對')
+  expect(await screen.findByText('「待同工核對」由同工處理。只有缺件或退回補正時，才需請會員提供資料。')).toBeVisible()
   await click('核對護照')
   expect(await screen.findByText(/SYNTHETIC/)).toBeVisible()
   expect(screen.getByRole('region',{name:'核對本場護照'})).toHaveFocus()
   expect(screen.getByRole('button',{name:'確認核對無誤'})).toBeEnabled()
   await click('確認核對無誤')
   expect(await screen.findByText(/已核對這份護照/)).toBeVisible()
-  expect(screen.getByRole('heading',{name:'待補件 · 0 筆'})).toHaveFocus()
+  expect(screen.getByRole('heading',{name:'補件與核對 · 0 筆'})).toHaveFocus()
   expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
   expect(api.officeCheck.mock.calls[1][0]).toMatchObject({...target,inspectionId,action:'confirm'})
   expect(api.challenge.mock.calls.map(([body]) => body.action)).toEqual(['missing', 'inspect', 'confirm'])
@@ -332,7 +333,7 @@ it('returns to the authorized row after inspection and keeps only the page after
     headers:['編號','姓名','電話','Email','缺件','補件','核對'], targets:{'21':target},
     rows:Array.from({length:21},(_,i)=>[String(i+1),'合成人員'+(i+1),'-','-','無','已補件','待同工核對'])})
   api.officeCheck.mockImplementationOnce(()=>new Promise(()=>{})).mockRejectedValueOnce({status:429,retryAfter:15})
-  await click('待補件')
+  await click('補件與核對')
   await click(/下一頁/)
   await click('核對護照')
   await waitFor(()=>expect(api.officeCheck).toHaveBeenCalledTimes(1))
