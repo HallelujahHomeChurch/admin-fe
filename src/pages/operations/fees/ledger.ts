@@ -1,0 +1,129 @@
+import type { Client, registrationGrants } from '../registration-finance'
+import type { WindowProps } from '../RegistrationWindows'
+import { registrationId } from '../registration-receipts'
+
+export type FeeGrants = ReturnType<typeof registrationGrants>
+export type Scope = {eventId:string; eventVersion:string; title:string; expiresAt:string}
+export const modes = {office:'代訂', independent:'自行購票', cancelled:'已取消', pending:'待釐清', payer:'代墊人'}
+export const bookingLabels = {none:'未交辦', assigned:'已交辦', issued:'已核實出票'}
+export const legs = {both:'全程', out:'去程', back:'回程'}
+export const actions = {
+  fee:'設定團費', payer:'新增代墊人', buy:'登記購票', change:'改票加價', return:'平台實退',
+  deposit:'團費已收', withdraw:'團費已退', void:'沖銷錯帳', publish:'發布站內通知',
+  notify:'確認人工通知', read:'本人已查看', collect:'補款已收', refund:'退款已付',
+  reopen:'重新開帳', close:'確認結案',
+}
+export const totalsLabels = {
+  people:'總人數（含代墊人）', office:'代訂成行人數', orders:'訂單數', charges:'扣款筆數（含改票）', refunds:'平台退款筆數',
+  gross:'平台扣款總額', returned:'平台實退總額', fees:'應收團費', other:'其他費合計', received:'團費實收淨額',
+}
+export const totalKeys = Object.keys(totalsLabels) as (keyof typeof totalsLabels)[]
+export type Totals = Record<keyof typeof totalsLabels, number>
+export type Action = keyof typeof actions
+export type Line = {code:string; leg:keyof typeof legs; amount:number}
+export type Command = {
+  action:Action; code?:string; amount?:number; other?:number; payer?:string; ref?:string
+  original?:string; order?:string; date?:string; lines?:Line[]; method?:'cash'|'transfer'
+  reason?:'mistake'|'duplicate'|'correction'; confirmed?:true; totals?:Totals
+}
+export type Row = {
+  code:string; mode:keyof typeof modes; booking:keyof typeof bookingLabels; self:boolean
+  fee:number|null; other:number; received:number; share:number; personal:number
+  advanced:number; collected:number; refunded:number; balance:number; notified:boolean
+}
+export type View = {
+  status:'draft'|'published'|'closed'|'stale'; publication?:string; publishedAt?:string
+  rows:Row[]; totals:Totals; blockers:string[]; entries:Command[]
+  version:string; expiresAt:string; operationIds:string[]; canExport?:boolean
+}
+
+export function mayWrite(action:Action, grants:FeeGrants) {
+  if (!grants.finance || action==='read') return false
+  if (['withdraw','return','refund','void'].includes(action)) return grants.refund
+  return grants.collect && (!['notify','publish'].includes(action) || grants.notify)
+}
+
+export const active = (deadline:string) => typeof deadline==='string' && Date.parse(deadline)>Date.now()
+const positive = (n:unknown) => Number.isSafeInteger(n) && Number(n)>=0
+const code = (value:string) => typeof value==='string' && /^(?:[A-F0-9]{8}-(?:0[1-9]|[1-9][0-9]|100)|P-[0-9]{4,8})$/.test(value)
+function validRow(row:Row) {
+  return row && code(row.code) && Object.hasOwn(modes,row.mode) && Object.hasOwn(bookingLabels,row.booking) &&
+    typeof row.self==='boolean' && typeof row.notified==='boolean' && (row.fee===null || positive(row.fee)) &&
+    [row.other,row.received,row.share,row.personal,row.advanced,row.collected,row.refunded].every(positive) &&
+    Number.isSafeInteger(row.balance)
+}
+function validEntry(item:Command) {
+  return item && Object.hasOwn(actions,item.action) &&
+    (item.amount===undefined || positive(item.amount)) && (item.other===undefined || positive(item.other)) &&
+    (item.code===undefined || item.code==='all' || code(item.code)) &&
+    (item.payer===undefined || item.payer==='office' || code(item.payer)) &&
+    (item.order===undefined || /^O-\d{4,8}$/.test(item.order)) &&
+    [item.ref,item.original].every(v=>v===undefined || /^T-\d{4,8}$/.test(v)) &&
+    (item.date===undefined || /^\d{4}-\d{2}-\d{2}$/.test(item.date)) &&
+    (item.method===undefined || item.method==='cash' || item.method==='transfer') &&
+    (item.reason===undefined || ['mistake','duplicate','correction'].includes(item.reason)) &&
+    (item.lines==null || Array.isArray(item.lines) && item.lines.every(l=>code(l.code) && Object.hasOwn(legs,l.leg) && positive(l.amount))) &&
+    (item.totals==null || totalKeys.every(k=>positive(item.totals?.[k])))
+}
+function checkedView(raw:unknown, scope:Scope):View {
+  const value = raw as View
+  const array = <T,>(items:T[])=>items===null?[]:items
+  const rows=array(value.rows), entries=array(value.entries), blockers=array(value.blockers), operationIds=array(value.operationIds)
+  if (!registrationId(value.version) || !active(value.expiresAt) ||
+      Date.parse(value.expiresAt)!==Date.parse(scope.expiresAt) ||
+      !['draft','published','closed','stale'].includes(value.status) ||
+      (value.publication!==undefined && !registrationId(value.publication)) ||
+      (value.publishedAt!==undefined && !Number.isFinite(Date.parse(value.publishedAt))) ||
+      !Array.isArray(rows) || !rows.every(validRow) || new Set(rows.map(row=>row.code)).size!==rows.length ||
+      !Array.isArray(entries) || !entries.every(validEntry) ||
+      !Array.isArray(operationIds) || !operationIds.every(registrationId) ||
+      new Set(operationIds).size!==entries.length || operationIds.length!==entries.length ||
+      !Array.isArray(blockers) || !blockers.every(b=>typeof b==='string' && !!b.trim()) ||
+      !totalKeys.every(key=>positive(value.totals?.[key]))) throw Error('Invalid annual fee statement')
+  return {...value,rows,entries,operationIds,blockers}
+}
+
+// The installed SDK forwards JSON and owns auth, aborts, transport and error handling.
+// Its generated declarations only describe the older, single-person fee branch.
+// Keep that compatibility boundary here and check the new response before rendering.
+const annual = {annualSettlement:true} as const
+export async function readScopes(api:WindowProps['api'], signal:AbortSignal):Promise<Scope[]> {
+  const request = api.query as unknown as (body:typeof annual, signal:AbortSignal)=>Promise<{items:Scope[]|null}>
+  const {items} = await request(annual, signal)
+  signal.throwIfAborted()
+  if (items===null) return []
+  if (!Array.isArray(items) || !items.every(s=>registrationId(s?.eventId) && registrationId(s.eventVersion) &&
+    typeof s.title==='string' && s.title.trim() && active(s.expiresAt)) ||
+    new Set(items.map(s=>s.eventId)).size!==items.length) throw Error('Invalid annual fee scopes')
+  return items
+}
+
+function sameReceipt(entry:Command, sent:Command) {
+  if (!entry) return false
+  const {lines,totals,...fields}=sent
+  if (Object.entries(fields).some(([key,value])=>entry[key as keyof Command]!==value)) return false
+  if (totals && !totalKeys.every(key=>totals[key]===entry.totals?.[key])) return false
+  return !lines || entry.lines?.length===lines.length && lines.every(({code,leg,amount},i)=>{
+    const part=entry.lines![i]
+    return part.code===code && part.leg===leg && part.amount===amount
+  })
+}
+
+type Write = {command:Command; operationId:string; version:string}
+type FeeRequest = (eventId:string, body: typeof annual & {eventVersion:string} & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
+export async function ledger(client:Client, scope:Scope, signal:AbortSignal, write?:Write) {
+  const action=write?.command.action
+  const request = (!action ? client.queryRegistrationFees :
+    ['deposit','collect'].includes(action) ? client.collectRegistrationFees :
+    ['withdraw','return','refund','void'].includes(action) ? client.reverseRegistrationFees :
+      client.assessRegistrationFees) as unknown as FeeRequest
+  const result = await request(scope.eventId, {...annual,eventVersion:scope.eventVersion,...write},signal)
+  signal.throwIfAborted()
+  const view=checkedView(result,scope)
+  if (write) {
+    const entry=view.entries[view.operationIds.indexOf(write.operationId)]
+    if (write.version===view.version || !sameReceipt(entry,write.command))
+      throw Error('Unverified annual fee receipt')
+  }
+  return view
+}

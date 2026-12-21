@@ -708,3 +708,29 @@ The form editor requires a compatible published Operations client and current
 global authority. Supplemental questions and versioned answers are independent
 of admission. Protected events support drafts only. Templates contain question
 definitions only. Deploy the service and edge contract before enabling the SDK.
+
+### Annual expenses
+
+Open 年會費用 from the registration overview or schedule list, or 費用
+from the authorized annual roster. The independent list remains available
+until the existing purge deadline, including after the event. Only the
+active roster can supply temporary names for a matching event and version.
+The journal and exported CSV use codes. Hiding the page discards financial
+details. A pending operation ID is retained in memory in the same session
+to reconcile an interrupted update against the journal before another entry.
+
+Use separate internal references for a purchase order (O-0001), each charge
+or receipt (T-0001), and an external payer (P-0001). Record actual integer
+TWD amounts, passengers, legs and payer. Link changes and returns to the
+original transaction. Verify issuance separately in 訂票. The purchase form
+does not charge a card, issue a ticket or refund anyone.
+
+一鍵結算 previews amounts only. Resolve all exceptions and compare the
+counts and amounts against independent records before publishing the
+in-site notices. Confirm manual delivery separately for recipients
+without personal access. Record completed collections and refunds.
+Close only when every balance is zero and every notice is acknowledged.
+Corrections require reopening and a new publication. Prior cash entries
+stay in the journal. These actions require the corresponding explicit
+finance, collection, refund, notification and export permissions in
+addition to current event authority.

@@ -9,7 +9,8 @@ import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { useEffect, useRef, useState } from 'react'
+import { FeeEntry } from './fees/entry'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
@@ -37,6 +38,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
 }) {
   const tr = useStaffCopy()
 
+  const fees = useContext(FeeEntry)
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const [editing,setEditing]=useState(false)
@@ -173,6 +175,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
     actions={<>
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => back()}>{tr("返回排程")}</Button>}
+      {annual && fees && grants.finance && (!office || !modern) && !studio && !action && <Button isDisabled={busy} onPress={()=>fees(event)}>{tr("費用")}</Button>}
       {modern&&<div className="annual-export" ref={setTarget}/>}
       {!action&&!error&&!studio&&edit&&(!modern||!office)&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
       {modern&&!action&&!error&&!studio&&<Button aria-label={tr("場次設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
@@ -197,7 +200,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,edit}}>
+      <AnnualWorkspace.Provider value={{target,edit,fees:modern && fees && grants.finance ? table=>fees(event,table) : undefined}}>
       {studio ? <>
         <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>setEditing(false)}>返回名單</Button><strong>報名表單</strong></nav>
         <Studio api={api} event={event}/>

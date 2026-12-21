@@ -3,9 +3,10 @@ import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations
 import type { WindowProps } from './RegistrationWindows'
 import type { OfficeTable } from './office-rows'
 
+type RosterScope = Pick<OfficeTable,'eventId'|'eventVersion'|'until'>
 type Binding = { authorityId: string; assignmentId?: string }
 
-function stillReadable(row: RegistrationWindowSummary, table: OfficeTable, binding: Binding) {
+function stillReadable(row: RegistrationWindowSummary, table: RosterScope, binding: Binding) {
   if (row.eventVersion !== table.eventVersion || row.authorityId !== binding.authorityId ||
       row.paused !== false || row.officeTables !== true || !(row.liveCount > 0)) return false
   // A global manager may also be assigned. Operations binds the global
@@ -16,7 +17,7 @@ function stillReadable(row: RegistrationWindowSummary, table: OfficeTable, bindi
 
 // Monitor only a visible protected result. Summary checks do not issue an
 // office proof or read a roster. A new interaction never reuses an older check.
-export function useOfficeAccess(api: WindowProps['api'], table: OfficeTable | undefined,
+export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | undefined,
   binding: Binding, denied: () => void) {
   return useSummaryAccess(api, table, row => !!table && Date.parse(table.until) > Date.now() &&
     stillReadable(row, table, binding), denied)

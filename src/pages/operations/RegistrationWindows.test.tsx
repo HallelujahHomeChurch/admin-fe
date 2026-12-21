@@ -8,6 +8,7 @@ import { RegistrationsPage } from './RegistrationsPage'
 import type { RegistrationGuestType } from './registration-guest-policy'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import annual from './annual.json'
+import { fixture } from './fees/fixture.test-data'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 const event = {
@@ -1640,4 +1641,40 @@ it.each([{maxPerEntry:0},{maxPerEntry:2},{rule:'ageBased'}])('rejects a weakened
   await click('家屬代報設定')
   await screen.findByText(/無法讀取本場設定/)
   expect(screen.queryByText('預覽家屬設定')).toBeNull()
+})
+
+it('opens 費用 from the verified annual roster with code-matched aliases, never carrying a passport or contact fields',async()=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true}
+  const api=await setup(['logistics','finance'],false,summary)
+  const {scope,view,people}=fixture()
+  const feeRead=vi.fn().mockResolvedValue(view)
+  const auth=vi.mocked(useAuth).mock.results.at(-1)!.value
+  auth.operationsApi.registrations.queryRegistrationFees=feeRead
+  api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[[people[0],'合成甲','已核准','自行安排','不適用',...Array(9).fill('不應顯示的聯絡值')]]})
+  const nav=await screen.findByRole('navigation',{name:'報名作業'})
+  const link=within(nav).getByRole('button',{name:'費用'})
+  const current={...summary,authorityId:officeAuthority}
+  api.query.mockImplementation(async body=>body.annualSettlement?{
+    items:[{...scope,eventId:event.eventId,eventVersion:event.eventVersion}]}:{rows:[current]})
+  fireEvent.click(link)
+  expect(await screen.findByText('合成甲 · ABCD1234-01')).toBeVisible()
+  expect(screen.queryByText(/不應顯示的聯絡值/)).toBeNull()
+  expect(api.officeView.mock.calls.every(([body])=>body.view==='roster')).toBe(true)
+  expect(feeRead.mock.calls[0][1]).toEqual({annualSettlement:true,eventVersion:event.eventVersion})
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+  await click('返回年會費用')
+  await click('費用')
+  expect(await screen.findByText('逐人明細')).toBeVisible()
+  expect(screen.queryByText(/合成甲/)).toBeNull()
+})
+
+it('keeps the finance-only event index independent of ended rosters and fails closed against a legacy server',async()=>{
+  const api=await setup(['finance'])
+  api.query.mockResolvedValue({rows:[]})
+  await click('年會費用')
+  expect(await screen.findByText(/無法確認費用場次/)).toBeVisible()
+  expect(api.query).toHaveBeenCalledWith({annualSettlement:true},expect.anything())
+  expect(api.desk).not.toHaveBeenCalled()
+  expect(api.officeView).not.toHaveBeenCalled()
 })

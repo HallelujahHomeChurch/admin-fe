@@ -2,7 +2,8 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
 import { Button } from '@hallelujahhomechurch/ui'
-import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
+import { FeeEntry } from './fees/entry'
+import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { Client, registrationGrants } from './registration-finance'
@@ -57,6 +58,7 @@ function RoutedWindows(props: WindowProps) {
 function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const tr = useStaffCopy()
 
+  const fees = useContext(FeeEntry)
   const { api, client, memory, directory, directoryAllowed, verify, back, assigned, route } = props
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [list, load] = useState<Summary[]>()
@@ -164,6 +166,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
     actions={!assigned && <>
       {!memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
+      {fees && props.grants.finance && !target && !pending && !memory?.draft && <Button onPress={()=>fees()}>{tr("年會費用")}</Button>}
       {list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
     {notice && <p role="status">{tr(notice)}</p>}
