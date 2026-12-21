@@ -178,7 +178,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[]) {
     const link=target&&'subjectId' in target?target:undefined
     const expectedState=target&&'expectedState' in target?target.expectedState:undefined
     const targetCode=expectedState?target?.code:undefined
@@ -267,6 +267,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       if (followUp&&'confirmed' in followUp) tell(tr(followUp.outcome==='verifiedIssued'?'已核實出票，請繼續追蹤資料異動。':'已解除原交辦，未執行扣款或退款。'))
       else if (followUp) tell(tr("已儲存本次結果，未變更訂票狀態或傳送通知。"))
       else if (command) tell(tr("已更新這位參加者的訂票紀錄，未傳送通知。"))
+      else if (canceled) {
+        const confirmed=canceled.every(code=>result.rows.some(r=>r[0]===code && r[2]==='已取消'))
+        if(!confirmed) tell(tr('取消已核准，名冊狀態有異動，請重新核對。'))
+        else tell([
+          tr('已取消報名：{0}。',canceled.join('、')),
+          modern && grants.documents ? tr('如已交辦或出票，請到訂票的異動追蹤核對，並通知財務確認收退。') : tr('如已訂票，請通知票務及財務同工核對。'),
+          modern && event?.roomsEnabled ? tr('如住宿已鎖定，請到住宿逐晚核對房號及保留空位。') : tr('如已配房，請核對最新住宿名單。'),
+        ].join(' '))
+      }
       else if (preserve) tell(tr("已更新原單。"))
     } catch(error) {
       if (!signal.aborted) {
@@ -434,7 +443,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         returnTo.current = 'office-original-'+entry.code
         open(undefined)
       })}
-        failed={message=>{clear();tell(message)}} done={()=>{onDecided();void run('roster',true)}}/> : <>
+        failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/> : <>
       {selected && <div ref={passportRegion} tabIndex={-1} className="grid gap-2" role="region" aria-label={tr("核對本場護照")}>
         <h3>{tr("核對本場護照 · {0}", selected.label)}</h3>
         {doc ? <>

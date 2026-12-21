@@ -1,5 +1,13 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "核准只取消報名，不會自動退票或退款。請核對訂票與住宿安排。": "Approval cancels registration only. Check tickets and accommodation. No ticket cancellation or refund is automatic.",
+  "拒絕後仍保留原報名及名額。": "Declining keeps the original registration and places.",
+  "取消已核准，名冊狀態有異動，請重新核對。": "Cancellation approved. The roster has changed. Check it again.",
+  "已取消報名：{0}。": "Registration canceled for {0}.",
+  "如已交辦或出票，請到訂票的異動追蹤核對，並通知財務確認收退。": "For assigned or issued tickets, review changes in ticketing and ask finance to verify payments and refunds.",
+  "如已訂票，請通知票務及財務同工核對。": "For booked tickets, ask ticketing and finance staff to follow up.",
+  "如住宿已鎖定，請到住宿逐晚核對房號及保留空位。": "If rooms are locked, check each night’s room numbers and reserved vacancies in accommodation.",
+  "如已配房，請核對最新住宿名單。": "For assigned rooms, check the latest accommodation list.",
   "現場報到": "On-site check-in",
   "掃描報到碼": "Scan check-in code",
   "請對準一人的報到碼，辨識成功就會直接報到。": "Point the camera at one person’s code. Scanning it checks them in immediately.",
