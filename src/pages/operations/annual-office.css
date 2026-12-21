@@ -43,6 +43,7 @@
 .annual-edit-deadline>button{justify-self:start}
 @media(max-width:720px){
  .annual-nav nav{gap:.25rem}
+ .annual-nav nav button{white-space:nowrap;flex:none;min-width:44px}
  .annual-query{flex-wrap:wrap}
  .annual-query input{flex-basis:100%}
  .annual-query select{flex:auto}
@@ -116,4 +117,9 @@
  .annual-shortcuts button,.annual-nav summary{min-height:44px}
  .annual-sheet{padding-inline:1rem}
  .annual-sheet dl{grid-template-columns:minmax(4.5rem,.8fr) minmax(0,1.5fr)}
+}
+
+@media(max-width:390px){
+ .annual-nav,.annual-nav nav{gap:0}
+ .annual-nav nav button,.annual-nav summary{padding-inline:.2rem;font-size:.92rem}
 }

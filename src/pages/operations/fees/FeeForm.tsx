@@ -1,3 +1,5 @@
+import { useFeeDraft,type Capture } from './draft'
+import type { FeeInput, FeeMemory } from './entry'
 import { useState, type FormEvent } from 'react'
 import { Button, Drawer } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
@@ -6,7 +8,7 @@ import { method, money, originals, reasons, today, unassessed } from './statemen
 
 export type Editor = {action:Action; code?:string; original?:string}
 type FormProps = {
-  view:View; busy:boolean; editor:Editor; person:(code:string)=>string
+  view:View; busy:boolean; editor:Editor; memory:FeeMemory; capture:Capture; tickets?:()=>void; restored?:FeeInput; named:boolean; person:(code:string)=>string
   post:(command:Command)=>Promise<void>; close:()=>void
 }
 const keys = Object.keys(legs) as Line['leg'][]
@@ -14,13 +16,15 @@ const isTicket=(action:Action)=>['buy','change','return'].includes(action)
 const isCash=(action:Action)=>['withdraw','collect','refund','deposit'].includes(action)
 const numeric='[0-9]{1,8}'
 
-function TripLines({view,person,source,amount,action}:Pick<FormProps,'view'|'person'> & {
+function TripLines({view,person,source,amount,action,restored,named}:Pick<FormProps,'view'|'person'|'restored'|'named'> & {
   source?:Command; amount:number; action:Action
 }) {
   const tr=useStaffCopy()
   const [segment,choose]=useState<Line['leg']>('both')
   const [query,search]=useState('')
-  const [selected,select]=useState<Line[]>([])
+  const [hadNames,remember]=useState(named)
+  if (hadNames!==named) {remember(named); search('')}
+  const [selected,select]=useState<Line[]>(restored?.parts??[])
   const choices=action==='buy'?view.rows.filter(row=>
     row.mode==='office' && row.booking!=='none' || row.mode==='cancelled' ||
     row.mode==='independent' && row.booking==='issued'
@@ -82,14 +86,14 @@ function TripLines({view,person,source,amount,action}:Pick<FormProps,'view'|'per
   </fieldset>
 }
 
-function ControlTotals({view}:{view:View}) {
+function ControlTotals({view,values}:{view:View;values?:Record<string,string>}) {
   const tr=useStaffCopy()
-  const [input,fill]=useState<Partial<Record<keyof Totals,string>>>({})
+  const [input,fill]=useState<Partial<Record<keyof Totals,string>>>(values??{})
   return <fieldset className="fee-controls">
     <legend>{tr('依原始憑證逐項輸入')}</legend>
     <p>{tr('請獨立核對人數、筆數與金額。無此項目仍須輸入 0。')}</p>
     {totalKeys.map(k=><label key={k} className="fee-line"><span>{tr(totalsLabels[k])}</span>
-      <input name={k} required inputMode="numeric" pattern="[0-9]{1,12}" aria-label={tr(totalsLabels[k])}
+      <input name={k} defaultValue={values?.[k]} required inputMode="numeric" pattern="[0-9]{1,12}" aria-label={tr(totalsLabels[k])}
         onChange={e=>fill({...input,[k]:e.target.value})}/>
       {!!input[k]&&<small className={Number(input[k])===view.totals[k]?'':'fee-warning'}>
         {tr(Number(input[k])===view.totals[k]?'相符':'不符')}</small>}
@@ -97,13 +101,15 @@ function ControlTotals({view}:{view:View}) {
   </fieldset>
 }
 
-export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
+export function FeeForm({view,editor,person,busy,post,close,memory,restored,named,capture,tickets}:FormProps) {
   const tr=useStaffCopy()
   const {action}=editor
+  const fields=restored?.fields
   const [original,choose]=useState(editor.original??'')
-  const [amount,setAmount]=useState('')
+  const [amount,setAmount]=useState(fields?.amount??'')
   const [error,fail]=useState('')
   const [code,pick]=useState(editor.code??'')
+  const {form,save}=useFeeDraft(capture,memory,view,action,code,original)
   const ticket=isTicket(action), cash=isCash(action)
   const originalRequired=['change','return','withdraw','void'].includes(action)
   const options=originalRequired?originals(view.entries,action):[]
@@ -157,10 +163,11 @@ export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
   }
   return <Drawer isOpen fullScreenOnMobile placement="right" title={tr(actions[action])} closeLabel={tr('關閉')}
     isDismissable={!busy} onOpenChange={open=>{if(!busy&&!open)close()}}>
-    <form className="fee-form" autoComplete="off" onSubmit={submit}>
+    <form ref={form} className="fee-form sentry-block" data-sentry-block="" autoComplete="off" onSubmit={submit}>
       <fieldset disabled={busy}>
+        {restored&&<p role="status">{tr('已重新確認權限，恢復未送出的輸入。請核對代號、金額與收退方式。')}</p>}
         {(ticket||cash||action==='payer')&&<p>{tr('只記錄已核實的事實。使用同工編號，勿輸入姓名、卡號或平台原始編號。')}</p>}
-        {action==='payer'&&<label>{tr('代墊人代號')}<input name="code" required placeholder="P-0001" pattern="P-[0-9]{4,8}"/></label>}
+        {action==='payer'&&<label>{tr('代墊人代號')}<input name="code" defaultValue={fields?.code} required placeholder="P-0001" pattern="P-[0-9]{4,8}"/></label>}
         {action==='fee'&&<>
           <label>{tr('適用對象')}<select required value={code} onChange={e=>pick(e.target.value)}>
             <option value="">{tr('請選擇')}</option>
@@ -168,8 +175,8 @@ export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
             {view.rows.filter(r=>r.mode!=='payer' && r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
           </select></label>
           <div key={code} className="fee-pair">
-            <label>{tr('團費')}<input name="fee" required inputMode="numeric" pattern={numeric} defaultValue={row?.fee??''}/></label>
-            <label>{tr('其他費')}<input name="other" required inputMode="numeric" pattern={numeric} defaultValue={row?.other??0}/></label>
+            <label>{tr('團費')}<input name="fee" required inputMode="numeric" pattern={numeric} defaultValue={code===restored?.code&&fields?.fee || row?.fee || (row?.fee===0?0:'')}/></label>
+            <label>{tr('其他費')}<input name="other" required inputMode="numeric" pattern={numeric} defaultValue={code===restored?.code&&fields?.other || row?.other || 0}/></label>
           </div>
           <small>{tr('每人新台幣整元，免收請填 0。批次設定會略過已核費者。')}</small>
         </>}
@@ -184,20 +191,22 @@ export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
         </>}
         {action==='void'&&<label>{tr('沖銷原因')}<select required name="reason"><option value="">{tr('請選擇')}</option>
           <option value="mistake">{tr(reasons.mistake)}</option><option value="duplicate">{tr(reasons.duplicate)}</option></select></label>}
-        {action==='buy'&&<label>{tr('訂單碼')}<input required name="order" pattern="O-[0-9]{4,8}" placeholder="O-0001"/></label>}
+        {action==='buy'&&<label>{tr('訂單碼')}<input required name="order" defaultValue={fields?.order} pattern="O-[0-9]{4,8}" placeholder="O-0001"/></label>}
         {action==='deposit'&&<label>{tr('團費歸屬人')}<select required value={code} onChange={e=>pick(e.target.value)}>
           <option value="">{tr('請選擇')}</option>
           {view.rows.filter(r=>r.mode!=='payer'&&r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
         </select></label>}
         {action==='collect'||action==='refund'||action==='notify'?<strong>{person(code)} · {tr('尚待結清')} {money(Math.abs(row?.balance??0))}</strong>:null}
-        {ticket&&action!=='return'&&<label>{tr('付款人')}<select required name="payer">
+        {(action==='collect'||action==='refund')&&row&&<Button size="sm" variant="secondary"
+          onPress={()=>setAmount(String(Math.abs(row.balance)))}>{tr('帶入全部未結金額')}</Button>}
+        {ticket&&action!=='return'&&<label>{tr('付款人')}<select required name="payer" defaultValue={fields?.payer}>
           <option value="">{tr('請選擇')}</option><option value="office">{tr('辦公室')}</option>
           {view.rows.filter(r=>r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
         </select></label>}
         {(ticket||cash)&&<>
           <div className="fee-pair">
-            <label>{tr('交易碼')}<input required name="ref" pattern="T-[0-9]{4,8}" placeholder="T-0001"/></label>
-            <label>{tr('交易日（台灣）')}<input required name="date" type="date" defaultValue={today()} max={today()} min={source?.date}/></label>
+            <label>{tr('交易碼')}<input required name="ref" defaultValue={fields?.ref} pattern="T-[0-9]{4,8}" placeholder="T-0001"/></label>
+            <label>{tr('交易日（台灣）')}<input required name="date" type="date" defaultValue={fields?.date??today()} max={today()} min={source?.date}/></label>
           </div>
           <label>{tr('本筆金額（元）')}<input required pattern={numeric} name="amount" inputMode="numeric" value={amount}
             onChange={e=>{if(/^\d{0,8}$/.test(e.target.value))setAmount(e.target.value)}}/></label>
@@ -205,8 +214,8 @@ export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
         {cash&&<label>{tr('收退方式')}<select required name="method">
           <option value="">{tr('請選擇')}</option><option value="cash">{tr(method.cash)}</option><option value="transfer">{tr(method.transfer)}</option>
         </select></label>}
-        {ticket&&<TripLines key={original} {...{view,person,source,action}} amount={Number(amount)}/>}
-        {action==='publish'&&<ControlTotals view={view}/>}
+        {ticket&&<TripLines key={original} restored={original===(restored?.original??'')?restored:undefined} {...{view,person,source,action,named}} amount={Number(amount)}/>}
+        {action==='publish'&&<ControlTotals view={view} values={fields}/>}
         {['publish','close','reopen','notify','void'].includes(action)&&<label className="fee-confirm"><input required type="checkbox"/>
           {tr(action==='publish'?'已核對每人差額，確認發布站內通知。無本人收件權者另行人工通知。':
             action==='close'?'已逐一核對通知與收退款，確認結案。':
@@ -216,6 +225,9 @@ export function FeeForm({view,editor,person,busy,post,close}:FormProps) {
       </fieldset>
       <footer>
         {error&&<p role="alert">{tr(error)}</p>}
+        {ticket&&tickets&&<><small>{tr('限查資料，訂票或帳目變更後需重新填寫。')}</small>
+          <Button type="button" variant="secondary" isDisabled={busy}
+          onPress={()=>{save();tickets()}}>{tr('暫存並回訂票（5 分鐘）')}</Button></>}
         <Button type="submit" variant={action==='void'||action==='reopen'?'danger':'primary'} isDisabled={locked}>
           {tr(busy?'登記中…':['publish','close','reopen','notify','void'].includes(action)?actions[action]:'確認登記')}</Button>
       </footer>

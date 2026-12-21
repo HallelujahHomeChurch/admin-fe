@@ -342,7 +342,12 @@ it('returns to the authorized row after inspection and keeps only the page after
   await click('核對護照')
   await screen.findByText(/15 秒後再試/)
   expect(screen.queryByText('合成人員21')).toBeNull()
-  await click('待補件')
+  api.officeView.mockResolvedValueOnce({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),
+    rows:[['1','合成總表','已核准','自行安排','不適用',...Array(9).fill('-')]]})
+  await click('報名總表')
+  expect(await screen.findByText('合成總表')).toBeVisible()
+  fireEvent.click(screen.getByText('補件與核對',{selector:'button'}))
   expect(await screen.findByText('合成人員21')).toBeVisible()
   expect(api.officeCheck).toHaveBeenCalledTimes(2)
 })

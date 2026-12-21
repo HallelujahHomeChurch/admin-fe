@@ -9,7 +9,8 @@ import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { FeeEntry } from './fees/entry'
+import { AnnualTabs } from './AnnualTabs'
+import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
@@ -31,7 +32,9 @@ function answer(label: string, value: string) {
 const size = 10
 const mode = 'live'
 
-export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
+export function WindowDesk({ api, event, back, grants, assigned, openRoster, annualFees,legacyFees }: {
+  legacyFees?:boolean
+  annualFees?: boolean
   assigned?: boolean
   openRoster?: boolean
   api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
@@ -41,7 +44,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   const fees = useContext(FeeEntry)
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
-  const [editing,setEditing]=useState(false)
+  const destination=useContext(FeeReturn)
+  const initial=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
+    destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId ? destination.tab : '名單'
+  const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'?'名單':initial)
+  const [editing,setEditing]=useState(initial==='報名表單')
   const [deadline,setDeadline]=useState('')
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
@@ -165,6 +172,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
     resetRows(); go(1); setBasicOnly(basic); refresh(n=>n+1)
   }
   const edit=hasStudio(api)&&eligible(event)?()=>setEditing(true):undefined
+  const showFees=annual && fees && (annualFees || legacyFees && grants.finance) ? fees : undefined
   const studio=editing && !!edit && !action && !error
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
@@ -175,7 +183,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
     actions={<>
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => back()}>{tr("返回排程")}</Button>}
-      {annual && fees && grants.finance && (!office || !modern) && !studio && !action && <Button isDisabled={busy} onPress={()=>fees(event)}>{tr("費用")}</Button>}
+      {showFees && (!modern || (!office && !!data)) && !studio && !action && <Button isDisabled={busy} onPress={()=>showFees(event,undefined,annualFees)}>{tr("費用")}</Button>}
       {modern&&<div className="annual-export" ref={setTarget}/>}
       {!action&&!error&&!studio&&edit&&(!modern||!office)&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
       {modern&&!action&&!error&&!studio&&<Button aria-label={tr("場次設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
@@ -200,9 +208,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,edit,fees:modern && fees && grants.finance ? table=>fees(event,table) : undefined}}>
+      <AnnualWorkspace.Provider value={{target,edit,initialTab:tab,onTab:choose,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {studio ? <>
-        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>setEditing(false)}>返回名單</Button><strong>報名表單</strong></nav>
+        {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>{choose(next);setEditing(false)}}
+          fees={showFees?()=>showFees(event,undefined,true):undefined}/></div> :
+        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>setEditing(false)}>返回名單</Button><strong>報名表單</strong></nav>}
         <Studio api={api} event={event}/>
       </> : <>
       <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../../../auth/auth-context'
@@ -7,26 +7,66 @@ import { useStaffCopy } from '../../../preferences/staff-copy'
 import { registrationGrants, type Client } from '../registration-finance'
 import { registrationFailureStatus } from '../registration-receipts'
 import { taipei } from '../registration-time'
-import { useOfficeAccess } from '../useOfficeAccess'
+import { useOfficeCooldown } from '../useOfficeCooldown'
+import { stillReadable, useOfficeAccess } from '../useOfficeAccess'
 import type { WindowProps } from '../RegistrationWindows'
-import { FeeEntry, type FeeMemory, type RosterNames } from './entry'
-import { active, actions, ledger, mayWrite, readScopes, type Command, type FeeGrants, type Scope, type View } from './ledger'
+import { WindowManagers } from '../WindowManagers'
+import { AnnualTabs } from '../AnnualTabs'
+import { eligible, hasStudio } from '../StudioApi'
+import { clearFeeDraft, FeeEntry, FeeReturn, type DeskTab, type Destination, type FeeLocation, type FeeMemory, type RosterNames } from './entry'
+import { active, actions, ledger, mayWrite, readScopes, sameAccess, type Command, type FeeGrants, type Scope, type View } from './ledger'
 import { FeePanel } from './FeePanel'
 import { downloadLedger } from './statement'
 import './fees.css'
 
-type Selection = {id?:string; names?:RosterNames}
+type Selection = {id?:string; names?:RosterNames; office?:boolean; source?:FeeLocation; studio?:boolean; endsAt?:string}
 type Props = {client:Client; memory:FeeMemory}
-type Access = Props & {api:WindowProps['api']; grants:FeeGrants; back:()=>void}
+type Access = Props & {api:WindowProps['api']; grants:FeeGrants; back:(destination?:Destination)=>void}
+
+// The overview has no window data. Discover the advertised mode before
+// showing an entry, without probing the legacy fee API on any failure.
+export function AnnualFeeLink({api,legacy}:{api:WindowProps['api'];legacy:boolean}) {
+  const tr=useStaffCopy()
+  const open=useContext(FeeEntry)
+  const [mode,setMode]=useState<'office'|'legacy'>()
+  useEffect(()=>{
+    const owner=new AbortController()
+    const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(5000)])
+    api.query({},signal).then(summary=>{
+      if (signal.aborted || document.hidden || !Array.isArray(summary.rows)) return
+      if ('annualFees' in summary) {
+        if (summary.annualFees===true) setMode('office')
+      } else if (legacy) setMode('legacy')
+    }).catch(()=>{ /* The schedule has its own retry and authority check. */ })
+    return ()=>owner.abort()
+  },[api,legacy])
+  return open && mode ? <Button onPress={()=>open(undefined,undefined,mode==='office')}>{tr('年會費用')}</Button> : null
+}
 
 export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode}) {
   const {profile,operationsApi}=useAuth()
   const grants=registrationGrants(profile?.permissions??[])
   const api='windows' in operationsApi && operationsApi.windows
-  const [current,select]=useState<Selection | undefined>(()=>props.memory.interrupted ? {id:props.memory.interrupted.eventId} : undefined)
-  if (!grants.finance || !api) return children
-  if (current) return <FeeWorkspace {...props} api={api} grants={grants} selected={current} back={()=>select(undefined)}/>
-  return <FeeEntry.Provider value={(event,table)=>{
+  const {memory}=props
+  const [destination,navigate]=useState<Destination>()
+  const [current,select]=useState<Selection | undefined>(()=>{
+    const source=memory.location
+    if (source) return {id:source.eventId,office:source.office,source,studio:source.studio,endsAt:source.endsAt}
+    if (memory.interrupted) return {id:memory.interrupted.eventId,office:memory.interrupted.office}
+  })
+  if (!api) return children
+  if (current && (current.office || grants.finance)) {
+    const capabilities=current.office ? {...grants,finance:true,collect:true,refund:true,notify:true} : grants
+    return <FeeWorkspace {...props} api={api} grants={capabilities} selected={current} back={next=>{
+      memory.location=undefined
+      if (!next) clearFeeDraft(memory)
+      navigate(next); select(undefined)
+    }}/>
+  }
+  return <FeeReturn.Provider value={destination}><FeeEntry.Provider value={(event,table,office=false)=>{
+    if (!office && !grants.finance) return
+    const source=office && event ? {office,eventId:event.eventId,eventVersion:event.eventVersion,
+      authorityId:event.authorityId,assignmentId:event.assignmentId} : undefined
     let names:RosterNames|undefined
     if (event?.authorityId && table?.view==='roster' && active(table.until) &&
       event.eventId===table.eventId && event.eventVersion===table.eventVersion) {
@@ -36,51 +76,70 @@ export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode})
         authorityId:event.authorityId, assignmentId:event.assignmentId,
       }
     }
-    select({id:event?.eventId,names})
-  }}>{children}</FeeEntry.Provider>
+    select({id:event?.eventId,names,office,source,studio:event && eligible(event) && hasStudio(api),
+      endsAt:event?.endsAt})
+  }}>{children}</FeeEntry.Provider></FeeReturn.Provider>
 }
 
 export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}) {
   const {api,back,memory}=access
+  const {office=false,source}=selected
   const tr=useStaffCopy()
   const [names,setNames]=useState(selected.names)
   const [id,pick]=useState(selected.id??memory.interrupted?.eventId)
   const [events,show]=useState<Scope[]>()
   const [revision,refresh]=useState(0)
+  const [ended,end]=useState(false)
+  const {waiting,stop}=useOfficeCooldown()
+  const delay=waiting('fees')
   const [error,fail]=useState('')
+  const cooling=useEffectEvent(()=>waiting('fees'))
+  const limited=useEffectEvent((error:unknown)=>stop('fees',error))
   const removeNames=useCallback(()=>{
     selected.names?.names.clear()
     setNames(undefined)
   },[selected])
-  useOfficeAccess(api,names,names??{authorityId:''},removeNames)
+  useOfficeAccess(api,office?undefined:names,names??{authorityId:''},removeNames)
   useEffect(()=>{
     if (!names) return
     const timer=setTimeout(removeNames,Math.max(0,Date.parse(names.until)-Date.now()))
     return ()=>clearTimeout(timer)
   },[names,removeNames])
   useLayoutEffect(()=>{
+    if (cooling()) {fail('查詢次數較多，請稍後再試。'); return}
     const owner=new AbortController()
     const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(15000)])
-    readScopes(api,signal).then(items=>{
+    readScopes(api,signal,office).then(items=>{
       if (signal.aborted || document.hidden) return
+      if (source && office && !items.some(s=>sameAccess(source,s))) {
+        removeNames(); clearFeeDraft(memory)
+        fail('原場次或管理權限已變更，請返回報名管理重新確認。')
+        return
+      }
       show(items)
     }).catch(reason=>{
       if (owner.signal.aborted) return
+      removeNames()
+      if ([400,401,403,404,409,410,422].includes(registrationFailureStatus(reason))) clearFeeDraft(memory)
+      limited(reason)
       fail([401,403].includes(registrationFailureStatus(reason))
         ? '目前沒有本場費用權限。' : '無法確認費用場次，請重新查詢或確認服務已支援年會費用。')
     })
     return ()=>owner.abort()
-  },[api,revision])
+  },[api,revision,office,source,removeNames,memory])
   function reload() {
     show(undefined); fail(''); refresh(n=>n+1)
   }
   const scope=events?.find(s=>s.eventId===id)
-  if (scope) return <LedgerSession {...access} scope={scope} key={scope.eventId}
-    names={names?.eventId===scope.eventId && names.eventVersion===scope.eventVersion && active(names.until)?names.names:undefined}
-    back={()=>{removeNames(); pick(undefined); reload()}}/>
+  const jump=!ended && office && source && selected.endsAt && active(selected.endsAt) && source.authorityId
+    ? (tab:DeskTab)=>{removeNames();back({...source,authorityId:source.authorityId!,tab})} : undefined
+  if (scope) return <LedgerSession {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
+    recheck={()=>{end(true);reload()}} backToDesk={(!source || !jump)&&office?()=>back():undefined} endsAt={selected.endsAt} removeNames={removeNames}
+    aliases={names?.eventId===scope.eventId && names.eventVersion===scope.eventVersion && active(names.until)?names:undefined}
+    back={()=>{removeNames(); memory.location=undefined; clearFeeDraft(memory); pick(undefined); reload()}}/>
   return <AdminEditorPageLayout title={tr('年會費用')} description={tr('活動結束後仍可在保存期限內對帳，期限以台灣時間顯示。')}
-    actions={<Button onPress={back}>{tr('返回報名管理')}</Button>}>
-    {error?<AdminSectionCard><p role="alert">{tr(error)}</p><Button onPress={reload}>{tr('重新查詢')}</Button></AdminSectionCard>
+    actions={<Button onPress={()=>back()}>{tr('返回報名管理')}</Button>}>
+    {error?<AdminSectionCard><p role="alert">{delay?tr('查詢次數較多，請{0} 秒後再試。',String(delay)):tr(error)}</p><Button isDisabled={!!delay} onPress={reload}>{tr('重新查詢')}</Button></AdminSectionCard>
       :!events?<p role="status">{tr('正在核對費用權限…')}</p>:<>
         {id&&<p role="alert">{tr('原場次已過期或權限已變更，請確認場次。')}</p>}
         {!events.length&&<p>{tr('目前沒有可查詢的年會費用。')}</p>}
@@ -93,49 +152,97 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   </AdminEditorPageLayout>
 }
 
-function LedgerSession({client,api,scope,grants,memory,back,names}:Access & {scope:Scope;names?:Map<string,string>}) {
+function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,office,jump,studio,endsAt,backToDesk,recheck}:Access & {
+  scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab)=>void;studio?:boolean
+}) {
   const tr=useStaffCopy()
   const [view,setView]=useState<View>()
+  const capture=useRef<(()=>void)|null>(null)
+  const [denied,restrict]=useState(false)
+  const names=aliases?.names
   const [busy,setBusy]=useState(false)
+  const {waiting,stop}=useOfficeCooldown()
+  const delay=waiting('fees')
   const [error,fail]=useState('')
+  const limited=useEffectEvent((error:unknown)=>stop('fees',error))
   const [message,tell]=useState('')
   const [revision,refresh]=useState(0)
   const [reviewed,review]=useState(false)
   const owner=useRef<AbortController|null>(null)
   const pending=memory.interrupted?.eventId===scope.eventId?memory.interrupted:undefined
-  const lost=()=>{
+  const lost=useCallback((temporary=false)=>{
+    if (temporary) capture.current?.()
+    else clearFeeDraft(memory)
+    restrict(true)
+    removeNames()
     owner.current?.abort()
     setView(undefined); review(false); setBusy(false); tell('')
     fail('費用已隱藏，請重新確認場次、期限與權限。')
-  }
+  },[memory,removeNames])
+  const managers=!denied && office && !!scope.authorityId && !scope.assignmentId && typeof api.managers==='function'
   // A summary refresh checks access without retaining a roster, even after the event.
   const poll=useEffectEvent(async (signal:AbortSignal)=>{
     try {
-      const items=await readScopes(api,AbortSignal.any([signal,AbortSignal.timeout(5000)]))
-      if (!signal.aborted && !items.some(s=>s.eventId===scope.eventId && s.eventVersion===scope.eventVersion &&
+      const check=AbortSignal.any([signal,AbortSignal.timeout(5000)])
+      if (office && aliases) {
+        const result=await api.query({},check)
+        check.throwIfAborted()
+        const matches=result.rows.filter(row=>row.eventId===scope.eventId)
+        if(!('annualFees' in result) || result.annualFees!==true) return lost()
+        if(!matches.length) {
+          // The live desk closes before the finance window. Drop aliases and
+          // compare fresh authority and journal versions before restoring.
+          capture.current?.()
+          removeNames()
+          recheck()
+          return
+        }
+        if(matches.length!==1 || !sameAccess(matches[0],scope) || matches[0].paused) return lost()
+        if (!stillReadable(matches[0],aliases,aliases)) removeNames()
+        return
+      }
+      const items=await readScopes(api,check,office)
+      if (!signal.aborted && !items.some(s=>sameAccess(s,scope) &&
         Date.parse(s.expiresAt)===Date.parse(scope.expiresAt))) lost()
-    } catch { if (!signal.aborted) lost() }
+    } catch(reason) { if (!signal.aborted) {limited(reason); lost(![401,403,404,409,410].includes(registrationFailureStatus(reason)))} }
   })
   useEffect(()=>{
-    if (!view) return
+    if (!view && !managers) return
     const controller=new AbortController()
-    const monitor=setInterval(()=>void poll(controller.signal),10000)
-    const expires=Date.parse(view.expiresAt)-Date.now()
-    const timer=expires<2147483647?setTimeout(lost,Math.max(0,expires)):undefined
+    // The authorized office summary also checks the roster binding. Don't
+    // request a second summary while this binding is being monitored.
+    const monitor=setInterval(()=>void poll(controller.signal),managers || names && office?5000:10000)
+    const expires=Date.parse(scope.expiresAt)-Date.now()
+    const timer=expires<2147483647?setTimeout(()=>lost(),Math.max(0,expires)):undefined
     return ()=>{ controller.abort(); clearInterval(monitor); clearTimeout(timer) }
-  },[view])
+  },[view,office,names,managers,lost,scope.expiresAt])
   useLayoutEffect(()=>{
     const controller=new AbortController()
     owner.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
-    ledger(client,scope,signal).then(result=>{
-      if (!signal.aborted && !document.hidden) setView(result)
+    ledger(client,scope,signal,undefined,office?api:undefined).then(result=>{
+      if (signal.aborted || document.hidden) return
+      const {eventId,eventVersion,authorityId,assignmentId}=scope
+      const draft=memory.draft
+      if (draft && (!office || !sameAccess(draft.source,scope) || draft.version!==result.version ||
+        draft.expires<=Date.now() || memory.interrupted)) {
+        clearFeeDraft(memory)
+        tell('場次、授權、帳目或時間已變更，未恢復上次輸入。')
+      }
+      memory.location={eventId,eventVersion,authorityId,assignmentId,office,studio,endsAt}
+      if (memory.draft?.input.action==='publish' && !result.blockers.length && result.status==='draft') review(true)
+      restrict(false);setView(result)
     }).catch(reason=>{
       if (controller.signal.aborted) return
+      const status=registrationFailureStatus(reason)
+      if ([400,401,403,404,409,410,422].includes(status)) clearFeeDraft(memory)
+      restrict(status!==409 && status!==422)
+      removeNames()
+      limited(reason)
       fail([401,403,404,410].includes(registrationFailureStatus(reason))?'目前沒有本場費用權限。':'無法核對最新費用，請重新查詢。')
     }).finally(()=>{if (owner.current===controller) owner.current=null})
     return ()=>{controller.abort();owner.current?.abort()}
-  },[client,scope,revision])
+  },[client,scope,revision,api,office,memory,studio,endsAt,removeNames])
 
   function reload() {
     owner.current?.abort()
@@ -143,17 +250,20 @@ function LedgerSession({client,api,scope,grants,memory,back,names}:Access & {sco
   }
 
   async function run(action:'check'|'download'|Command) {
-    if (!view || busy || owner.current || document.hidden || memory.interrupted) return
+    if (!view || delay || busy || owner.current || document.hidden || memory.interrupted) return
     const write=typeof action!=='string' ? action : undefined
     if (!active(view.expiresAt) || (write && !mayWrite(write.action,grants))) return lost()
     const controller=new AbortController()
     owner.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])
     const operationId=crypto.randomUUID()
-    if (write) memory.interrupted={eventId:scope.eventId,action:write.action,operationId}
+    if (write) {
+      clearFeeDraft(memory)
+      memory.interrupted={eventId:scope.eventId,action:write.action,operationId,office}
+    }
     setBusy(true); fail(''); tell('')
     try {
-      const result=await ledger(client,scope,signal,write?{command:write,version:view.version,operationId}:undefined)
+      const result=await ledger(client,scope,signal,write?{command:write,version:view.version,operationId}:undefined,office?api:undefined)
       if (signal.aborted || document.hidden) return
       if (write) {
         memory.interrupted=undefined
@@ -172,11 +282,14 @@ function LedgerSession({client,api,scope,grants,memory,back,names}:Access & {sco
       if (write) review(false)
     } catch (reason) {
       if (controller.signal.aborted || document.hidden) return
+      stop('fees',reason)
       const status=registrationFailureStatus(reason)
       if (write && [400,401,403,404,409,410,422].includes(status)) memory.interrupted=undefined
       if (status===422 && reason instanceof Error && 'code' in reason && reason.code==='invalid_settlement') {
         throw Error(reason.message)
       }
+      removeNames()
+      restrict(status!==409 && status!==422)
       setView(undefined); review(false)
       fail(status===409?'名單或帳目已變更，請重新查詢後核對。':
         [401,403,404,410].includes(status)?'目前沒有本場費用權限。':
@@ -186,14 +299,19 @@ function LedgerSession({client,api,scope,grants,memory,back,names}:Access & {sco
     }
   }
 
-  return <AdminEditorPageLayout className="annual-fees" title={scope.title+' · '+tr('費用')}
-    beforeTitle={<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={back} isDisabled={busy}><ArrowLeft size={19}/></Button>}
+  return <AdminEditorPageLayout className="annual-fees sentry-block" title={scope.title+' · '+tr('費用')}
+    beforeTitle={<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={()=>back()} isDisabled={busy}><ArrowLeft size={19}/></Button>}
     description={tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
     actions={<>
+      {backToDesk&&<Button variant="ghost" isDisabled={busy} onPress={backToDesk}>{tr('返回報名管理')}</Button>}
       {view && grants.export && view.canExport===true && !memory.interrupted &&
         <Button variant="secondary" isDisabled={busy} onPress={()=>void run('download')}>{tr('下載對帳')}</Button>}
-      <Button variant="secondary" isDisabled={busy} onPress={reload}>{tr('重新查詢')}</Button>
+      <Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>
     </>}>
+    {jump&&<div className="annual-nav"><AnnualTabs tab="費用" choose={jump} disabled={busy}
+      edit={studio?()=>jump('報名表單'):undefined}/></div>}
+    {managers&&<WindowManagers api={api} feeScope={scope} discard={()=>lost()}/>}
+    {!!delay&&<p role="status">{tr('查詢次數較多，請{0} 秒後再試。',String(delay))}</p>}
     {error?<p role="alert">{tr(error)}</p>:!view?<p role="status">{tr('正在核對最新費用…')}</p>:<>
       {message&&<p role="status" className="fee-message">{message}</p>}
       {pending && !busy && <AdminSectionCard title={tr('上次操作待核對')}>
@@ -203,7 +321,7 @@ function LedgerSession({client,api,scope,grants,memory,back,names}:Access & {sco
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
       </AdminSectionCard>}
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
-      <FeePanel key={[view.status,!!names,!!view.blockers.length].join('/')} view={view} names={names} grants={grants} busy={busy}
+      <FeePanel key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
         check={()=>void run('check')} post={command=>run(command)}/>
     </>}

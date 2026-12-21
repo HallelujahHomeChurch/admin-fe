@@ -6,7 +6,7 @@ import type { OfficeTable } from './office-rows'
 type RosterScope = Pick<OfficeTable,'eventId'|'eventVersion'|'until'>
 type Binding = { authorityId: string; assignmentId?: string }
 
-function stillReadable(row: RegistrationWindowSummary, table: RosterScope, binding: Binding) {
+export function stillReadable(row: RegistrationWindowSummary, table: RosterScope, binding: Binding) {
   if (row.eventVersion !== table.eventVersion || row.authorityId !== binding.authorityId ||
       row.paused !== false || row.officeTables !== true || !(row.liveCount > 0)) return false
   // A global manager may also be assigned. Operations binds the global
@@ -101,7 +101,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
   }
 
   const poll = useEffectEvent(() => {
-    if (!monitor.current) void check()
+    if (!monitor.current && !interaction.current) void check()
   })
   useEffect(() => {
     if (!scope) return
