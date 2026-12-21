@@ -220,15 +220,51 @@ it.each([
   ['assigned','已交辦 · 需處理'],
   ['issued','已出票 · 需處理'],
   [undefined,'需處理']
-] as const)('preserves %s progress in blocked rows and reconciliation without enabling writes',async(bookingState,label)=>{
+] as const)('preserves %s progress in blocked rows and reconciliation without enabling booking or issuance',async(bookingState,label)=>{
   const api=await setup()
   const row={code,name:'合成甲',mine:true,state:'blocked' as const,bookingState}
   api.officeView.mockResolvedValueOnce({...desk,rows:[row]})
   fireEvent.click(screen.getByText('重新查詢'))
   expect(await screen.findByText(label,{selector:'span'})).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  expect(document.body.textContent).not.toMatch(/認領並交辦|查閱乘客資料|核實出票|查詢原交易|登記購票/)
+  expect(document.body.textContent).not.toMatch(/認領並交辦|查閱乘客資料|核實出票/)
+  expect(!!screen.queryByText('查詢原交易')).toBe(bookingState==='issued')
   const xml=ticketSheet([{ref:'T-0001',order:'O-0001',date:'2026-01-01',payer:'office',amount:100,
     lines:[{code,leg:'both',amount:100}]}],[row])
   expect(xml).toContain('>'+label+'</Data>')
+})
+
+it.each(['manager','owner','other'])('includes issued follow-ups in both filters and scopes transaction access for %s',async role=>{
+  const manager=role==='manager'
+  const summary={...event,globalAdmin:manager,ticketOperator:!manager,assignmentId:manager?undefined:event.assignmentId}
+  const row={code,name:'合成甲',mine:role==='owner',state:'blocked',bookingState:'issued'}
+  const purchase={ref:'T-0001',order:'O-0001',date:'2026-01-01',payer:'office',amount:100,
+    revision:crypto.randomUUID(),lines:[{code,leg:'both',amount:100}]}
+  const result={...desk,rows:[row,desk.rows[1]],purchases:[purchase],ticketRevision:crypto.randomUUID()}
+  const officeView=vi.fn().mockResolvedValueOnce(result).mockResolvedValueOnce({...result,selectedPurchases:[purchase]})
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[summary]})}
+  vi.mocked(useAuth).mockReturnValue({profile:{id:crypto.randomUUID()},api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  render(<TicketDesk api={api as never} event={summary as never} back={vi.fn()}/>)
+  fireEvent.click(screen.getByText('查詢代訂清單'))
+  await screen.findByText('已出票 · 需處理')
+  for(const name of [/需處理 1/,/已出票 1/]){
+    fireEvent.click(screen.getByRole('button',{name}))
+    expect(screen.getByText('已出票 · 需處理')).toBeVisible()
+    expect(screen.queryByText('合成乙')).toBeNull()
+  }
+  const select=screen.getByRole('checkbox',{name:/合成甲/})
+  if(role==='other'){
+    expect(select).toBeDisabled()
+    expect(screen.queryByText('查詢原交易')).toBeNull()
+    return
+  }
+  fireEvent.click(select)
+  fireEvent.click(screen.getByText('查詢原交易'))
+  fireEvent.click(await screen.findByText('更新交易資料與票號'))
+  expect(screen.getByLabelText('電子機票票號')).toBeEnabled()
+  expect(screen.getByLabelText('交易日')).toHaveAttribute('readonly')
+  fireEvent.click(screen.getByText('返回核對'))
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2025-12-01'}})
+  expect(screen.getByLabelText('購票日')).toHaveValue('2025-12-01')
 })

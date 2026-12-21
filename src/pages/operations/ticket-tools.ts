@@ -4,7 +4,7 @@ export const states={ready:'待認領',assigned:'已交辦',issued:'已出票',b
 export type Passenger={code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { AnnualEvent } from './EditDeadline'
 import type { Purchase } from './TicketPurchase'
-// Historical booking progress is display-only. The current state controls actions.
+// Keep the follow-up flag visible alongside the recorded booking progress.
 export function ticketProgress(row:Passenger,tr:(s:string)=>string=s=>s){
   const status=tr(states[row.state])
   if(row.state!=='blocked'||(row.bookingState!=='assigned'&&row.bookingState!=='issued'))return status

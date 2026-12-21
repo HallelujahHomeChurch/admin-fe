@@ -24,6 +24,9 @@ type Command={action:Action;codes?:string[];operationId?:string;accountId?:strin
 type Props={api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;person?:string}
 const flightFields={outRoute:'去程航線',outDate:'去程日期',outTime:'去程時間',outFlight:'去程航班',backRoute:'回程航線',backDate:'回程日期',backTime:'回程時間',backFlight:'回程航班'}
 const columns=['報名編號','姓名','護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email','進度']
+function issued(row:Passenger){
+  return row.state==='issued'||row.state==='blocked'&&row.bookingState==='issued'
+}
 const reads=new Set<Action>(['list','detail','charges','reconcile','status'])
 // Persist only an opaque operation ID. A hidden tab discards all desk data.
 function savedOperation(key:string){
@@ -166,7 +169,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
   const org=useAffiliation(desk.rows.flatMap(r=>r.groups??[]),verify,reset)
   const filters:Record<string,(r:Passenger)=>boolean>={
     '全部':()=>true,'待認領':r=>r.state==='ready','我的案件':r=>r.mine,'已扣款待出票':r=>!!r.paid&&r.state==='assigned',
-    '已出票':r=>r.state==='issued','需處理':r=>r.state==='blocked'
+    '已出票':issued,'需處理':r=>r.state==='blocked'
   }
   const values=(r:Passenger)=>sort==='姓名'?r.name:sort==='家族／家園'?affiliation(r.groups):r.code
   const query=term.trim().toLowerCase()
@@ -185,7 +188,7 @@ function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExp
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))).sort((a,b)=>values(a).localeCompare(values(b),'zh-TW')||a.code.localeCompare(b.code))
   const selected=results.filter(r=>codes.includes(r.code))
-  const owned=selected.length>0&&selected.every(r=>(manager||r.mine)&&['assigned','issued'].includes(r.state))
+  const owned=selected.length>0&&selected.every(r=>(manager||r.mine)&&(r.state==='assigned'||issued(r)))
   const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   const submit=(command:Command)=>{ask(undefined);run(command)}
   if(confirm)return <>
