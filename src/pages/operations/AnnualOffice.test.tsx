@@ -189,7 +189,7 @@ function ticketData(){
   const data=roster([person(code,undefined,'已核對')])
   data.rows[0].splice(7,4,'合成手機','test@example.invalid','測試性別','合成生日')
   const ticket=[code,'合成同名','合成姓','合成名','合成生日','測試性別','合成國籍','合成護照甲','核發地','合成效期','合成手機','test@example.invalid','可訂票']
-  const batch={...data,view:'tickets',headers:['報名編號','中文姓名','護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email','訂票狀態'],
+  const batch={...data,view:'tickets',headers:['報名編號','姓名','護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email','訂票狀態'],
     rows:[ticket,ticket.map((v,i)=>i===0?'AAAAAAAA-02':i===7?'合成護照乙':v)]}
   return {data,batch}
 }

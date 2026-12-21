@@ -43,6 +43,8 @@ const size = 20
 
 // The workbook also contains two historical form answers (12 and 13).
 // Neither is a reliable signal of missing documents or staff verification.
+// Older office responses use a language-specific label for the participant name.
+const officeHeader = (label: string) => label === '中文姓名' ? '姓名' : label
 const rosterColumns = [1, 0, 2, 3, 4]
 const detailColumns = [5, 6, 7, 8, 9, 10, 11]
 const ticketFields=['護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email']
@@ -381,7 +383,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
   const changed=new Set(table?.deliveryChanged)
   const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).map(i => ({
-    key: String(i), label: roster && i === 4 ? tr("補件與核對") : tr(table.headers[i]),
+    key: String(i), label: roster && i === 4 ? tr("補件與核對") : tr(officeHeader(table.headers[i])),
   })) : []
   if (roster && table.stays) columns.push({ key: 'stay', label: tr("住宿") })
   const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.slice(0,1).concat(filters.slice(2,4)):[]
@@ -546,7 +548,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                   {panel === 'needs' ? <p>{table.needs?.[code]}</p> : <dl>
                     {table.emergencyContacts?.[code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[code].name}</dd></div>
                       <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[code].phone}</dd></div></>}
-                    {detailColumns.map(i => <div key={i}><dt>{tr(table.headers[i])}</dt><dd>{row[i] || '—'}</dd></div>)}
+                    {detailColumns.map(i => <div key={i}><dt>{tr(officeHeader(table.headers[i]))}</dt><dd>{row[i] || '—'}</dd></div>)}
                   </dl>}
                 </td></tr>}
               </Fragment>
