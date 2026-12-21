@@ -199,12 +199,12 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
       </>}</>
       : !list || target ? <p role="status">{tr("讀取排程中…")}</p> : <>
         {cleanup?.map(c=><p key={c.eventId}>
-          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt,tr.locale)} · {tr({scheduled:'預計清理，請確認未結交辦並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status])}
+          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt,tr.locale)} · {tr({scheduled:'預計清理，請確認未結訂票並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status])}
           {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&
             typeof c.entryCount === 'number' && Number.isSafeInteger(c.entryCount) && c.entryCount >= 0 &&
             typeof c.confirmedCount === 'number' && Number.isSafeInteger(c.confirmedCount) && c.confirmedCount >= 0 &&
             <> {tr("· 正式報名")} {c.entryCount} {tr("筆，核准")} {c.confirmedCount} {tr("人")}</>}
-          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結交辦")} {String(c.pendingBookings)} {tr("人")}</>}
+          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結訂票")} {String(c.pendingBookings)} {tr("人")}</>}
         </p>)}
         {!pending && !list.length && <p>{tr(annualFees?"本場名單已關閉，可在保存期限內繼續核對年會費用。":"尚無排程。")}</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}

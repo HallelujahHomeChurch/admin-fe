@@ -96,7 +96,7 @@ export function TicketPurchase({headingRef,cancel,codes,existing,save,nextOrder,
       <label><input type="checkbox" required name="confirmDuplicate"/>{tr('同一航段另有扣款，已核實為不同交易')}</label></div>}
     <div className="ticket-footer">
       {cancel&&<Button variant="secondary" type="button" onPress={cancel}>{tr('返回核對')}</Button>}
-      <Button type="submit">{tr(existing?'儲存變更':'確認登記實扣')}</Button>
+      <Button type="submit">{tr(existing?'儲存變更':'登記並完成訂票')}</Button>
     </div>
   </form>
 }

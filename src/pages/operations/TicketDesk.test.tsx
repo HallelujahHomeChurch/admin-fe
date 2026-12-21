@@ -65,7 +65,7 @@ it('uses the same form for historical purchases and splits the charge across pas
   fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
   expect(screen.getByLabelText('購票日')).toHaveValue('2026-12-01')
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
-  fireEvent.click(screen.getByText('確認登記實扣'))
+  fireEvent.click(screen.getByText('登記並完成訂票'))
   const purchase=save.mock.calls[0][0]
   expect(purchase).toMatchObject({ref:'T-0001',order:'O-0001',payer:'office',purchaseDate:'2026-12-01',amount:201,
     lines:[{code,amount:101,ticketNumber:''},{code:other,amount:100,ticketNumber:''}]})
@@ -82,7 +82,7 @@ it('checks the exact visible charge revisions and clears confirmation on segment
     history={[{revision,ref:'T-0001',order:'O-0001',payer:'office',date:'2026-11-01',amount:200,lines:[{code,leg:'out',amount:200}]}]}/>)
   fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
-  fireEvent.click(screen.getByText('確認登記實扣'))
+  fireEvent.click(screen.getByText('登記並完成訂票'))
   expect(save).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.change(screen.getByLabelText('航段'),{target:{value:'back'}})
@@ -90,7 +90,7 @@ it('checks the exact visible charge revisions and clears confirmation on segment
   fireEvent.change(screen.getByLabelText('航段'),{target:{value:'out'}})
   expect(screen.getByRole('checkbox')).not.toBeChecked()
   fireEvent.click(screen.getByRole('checkbox'))
-  fireEvent.click(screen.getByText('確認登記實扣'))
+  fireEvent.click(screen.getByText('登記並完成訂票'))
   expect(save.mock.calls[0][0]).toMatchObject({confirmDuplicate:true,reviewedRevisions:[revision]})
 })
 
@@ -126,9 +126,12 @@ it('lists all ticket segments, protects administrative notes, and sends changed 
       {...purchase,ref:'T-0003',lines:[{code:other,leg:'out',amount:123,ticketNumber:'0004323'}]}]})
   fireEvent.click(screen.getByText('重新查詢'))
   expect(await screen.findByText('CHEN TEST')).toBeVisible()
-  expect(screen.getByText('0004321')).toBeVisible()
-  expect(screen.getByText('0004322')).toBeVisible()
-  expect(screen.getByText('0004323')).toBeVisible()
+  const segments=screen.getAllByText(/NT\$/,{selector:'summary'})
+  expect(segments).toHaveLength(3)
+  for(const segment of segments)fireEvent.click(segment)
+  expect(screen.getByText(/0004321/)).toBeVisible()
+  expect(screen.getByText(/0004322/)).toBeVisible()
+  expect(screen.getByText(/0004323/)).toBeVisible()
   expect(screen.getByText('CHANG TEST')).toBeVisible()
   expect(screen.getByText('同工可見')).toBeVisible()
   expect(screen.queryByText('更新交易資料與票號')).toBeNull()
@@ -194,8 +197,12 @@ it('binds operator removal to the current ticket revision and limits downloads t
   fireEvent.click(screen.getByText('確認送出'))
   await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
   expect(officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'removeOperator',ticketRevision,accountId})
-  fireEvent.click(await screen.findByText('預覽全場票務對帳'))
+  await screen.findByText('預覽全場票務對帳')
+  officeView.mockResolvedValueOnce({...desk,purchases:[{ref:'T-0001',order:'O-0001',payer:'office',date:'2026-01-01',amount:500,lines:[{code,leg:'both',amount:500}]}]})
+  fireEvent.click(screen.getByText('預覽全場票務對帳'))
   expect(await screen.findByText('準備下載對帳表')).toBeVisible()
+  expect(screen.getByRole('table')).toHaveTextContent('500')
+  expect(screen.queryByLabelText('搜尋代訂')).toBeNull()
 })
 
 it.each([crypto.randomUUID(),undefined])('requires the current flight revision %s when recording a charge',async ticketRevision=>{
@@ -209,14 +216,14 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
   fireEvent.click(screen.getByText('查詢原交易'))
   fireEvent.click(await screen.findByText('登記購票'))
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'500'}})
-  fireEvent.click(screen.getByText('確認登記實扣'))
+  fireEvent.click(screen.getByText('登記並完成訂票'))
   if(!ticketRevision){
     expect(await screen.findByText('票務版本已失效，請重新查詢。')).toBeVisible()
     expect(api.officeView).toHaveBeenCalledTimes(3)
     return
   }
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(4))
-  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',ticketRevision,codes:[code]})
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',completeBooking:true,ticketRevision,codes:[code]})
 })
 
 it.each([
@@ -280,7 +287,10 @@ it('checks an assigned passenger before opening a single charge and keeps dates 
   expect(screen.getByLabelText('交易編號')).not.toBeVisible()
   fireEvent.change(screen.getByLabelText('購票日'),{target:{value:'2025-11-03'}})
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'12629'}})
-  fireEvent.click(screen.getByText('確認登記實扣'))
+  api.officeView.mockResolvedValueOnce({...current,rows:current.rows.map(r=>r.code===other?{...r,state:'issued',paid:true}:r)})
+  fireEvent.click(screen.getByText('登記並完成訂票'))
+  expect(await screen.findByText('已登記購票，訂票完成')).toBeVisible()
+  expect(screen.queryByRole('button',{name:'完成訂票'})).toBeNull()
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
   expect(api.officeView.mock.calls[2][0].ticketDesk.purchase).toMatchObject({date:'2025-11-03',purchaseDate:'2025-11-03',amount:12629,lines:[{code:other,amount:12629}]})
 })
@@ -292,7 +302,7 @@ it('does not open a new charge when another operator has just recorded one',asyn
   api.officeView.mockResolvedValueOnce({...desk,purchases:[purchase],selectedPurchases:[purchase]})
   fireEvent.click(screen.getByText('登記購票'))
   expect(await screen.findByText('交易或乘客資料已變更，請重新核對。')).toBeVisible()
-  expect(screen.queryByText('確認登記實扣')).toBeNull()
+  expect(screen.queryByText('登記並完成訂票')).toBeNull()
   expect(api.officeView).toHaveBeenCalledTimes(2)
 })
 

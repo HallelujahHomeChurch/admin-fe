@@ -86,7 +86,7 @@ export function WindowManagers({ api, event, feeScope, discard }:Props) {
       {!data.managerIds.length&&<p>{tr('目前沒有單場管理員。')}</p>}
       {confirm ? <>
         <p>{tr("確定{0} {1}？", confirm.action==='add' ? tr("加入") : tr("移除"), confirm.label)}</p>
-        <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦、費用收退及結案。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
+        <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票、費用收退及結案。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
         <Button isDisabled={busy} onPress={()=>run('update')}>{tr("確認{0}", confirm.action==='add' ? tr("加入") : tr("移除"))}</Button>
         <Button isDisabled={busy} variant="secondary" onPress={()=>feeScope?choose(undefined):access.verify(()=>choose(undefined))}>{tr("取消")}</Button>
       </> : <>
