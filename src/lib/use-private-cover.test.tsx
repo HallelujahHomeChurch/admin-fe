@@ -15,6 +15,27 @@ function Cover({load,revision='v1',expiresAt=until}:{load:(signal:AbortSignal)=>
 }
 beforeEach(()=>{vi.stubGlobal('indexedDB',new IDBFactory());vi.spyOn(URL,'createObjectURL').mockImplementation(()=>`blob:${crypto.randomUUID()}`);vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+it('keeps the current account cover when an earlier account finishes preparing late', async () => {
+  const cache = new PrivateCoverCache();
+  const load = vi.fn(async () => jpeg());
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const prepare = vi.spyOn(cache, 'setAccount').mockReturnValueOnce(pending);
+  const view = render(<PrivateCoverProvider accountId="alice" cache={cache}><Cover load={load}/></PrivateCoverProvider>);
+  expect(prepare).toHaveBeenCalledWith('alice');
+  expect(load).not.toHaveBeenCalled();
+
+  view.rerender(<PrivateCoverProvider accountId="bob" cache={cache}><Cover load={load}/></PrivateCoverProvider>);
+  const url = (await screen.findByRole('img')).getAttribute('src');
+  expect(cache.active('bob')).toBe(true);
+  await act(async () => {
+    finish();
+    await pending;
+  });
+  expect(screen.getByRole('img')).toHaveAttribute('src', url);
+  expect(load).toHaveBeenCalledOnce();
+});
+
 it('shows an already loaded cover on remount without another download',async()=>{
  const cache=new PrivateCoverCache(),load=vi.fn(async()=>jpeg());
  const view=render(<PrivateCoverProvider accountId="alice" cache={cache}><Cover load={load}/></PrivateCoverProvider>);
