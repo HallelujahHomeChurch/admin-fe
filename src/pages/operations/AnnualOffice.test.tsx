@@ -443,6 +443,8 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   }
   await screen.findByText('讀取原單中…')
   expect(screen.queryByText(/只供檢視|同單家屬/)).toBeNull()
+  await waitFor(()=>expect(original).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText(/只供檢視|同單家屬/)).toBeNull()
   expect(original.mock.calls[0][0]).toMatchObject({eventId:event.eventId,entryId:target.entryId,mode:'live'})
   resolve({total:1,rows:[{entryId:target.entryId,entryVersion:crypto.randomUUID(),name:'合成報名人',mode:'live',state:'confirmed',
     participants:mode==='absent'?undefined:[
