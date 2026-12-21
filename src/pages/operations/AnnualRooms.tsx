@@ -12,7 +12,7 @@ type Occupant=Plan['people'][number]
 type Command={action:'rooms'} | ({action:'roomAdd'} & Room) |
  {action:'roomPublish'|'roomDraft';codes:string[];name:string;requiresAccessible:boolean}
 
-export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:WindowProps['api'];table:OfficeTable;reload:()=>void}) {
+export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;api:WindowProps['api'];table:OfficeTable;reload:()=>void;onBusy?:(value:boolean)=>void}) {
   const tr = useStaffCopy()
 
   const [night,date]=useState('')
@@ -22,6 +22,9 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
   const [accessible,requireAccess]=useState(false)
   const [busy,working]=useState(false)
   const [error,fail]=useState('')
+  const [saved,receipt]=useState('')
+  const result=useRef<HTMLParagraphElement>(null)
+  useEffect(()=>{if(saved&&!busy&&!document.hidden)result.current?.focus()},[saved,busy])
   const [confirm,ask]=useState(false)
   const [term,search]=useState('')
   const active=useRef<AbortController|null>(null)
@@ -34,11 +37,13 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
   // Never merge missing roommate IDs, or display internal party references.
   const members=new Map<string,string[]>()
   const blockedGroups=new Set<string>()
+  const placedGroups=new Set<string>()
   for(const p of plan?.people??[]) {
     if(p.vacancy)continue
     if(!members.has(p.groupId))members.set(p.groupId,[])
     members.get(p.groupId)!.push(p.code)
     if(!p.eligible)blockedGroups.add(p.groupId)
+    if(p.room||p.draftRoom)placedGroups.add(p.groupId)
   }
   function reason(p:Occupant) {
     if (p.vacancy) return tr('保留空位')
@@ -58,19 +63,24 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
   function selectGroup(id:string) {
     choose(id);ask(false);pick('');requireAccess(false)
   }
+  function validate(next:Plan) {
+    if(!registrationId(next.revision)||next.night!==night||typeof next.locked!=='boolean'||
+      !Array.isArray(next.rooms)||new Set(next.rooms.map(r=>r.name)).size!==next.rooms.length||
+      next.rooms.some(r=>!r.name||!Number.isSafeInteger(r.capacity)||r.capacity<1||typeof r.accessible!=='boolean')||
+      !Array.isArray(next.people)||new Set(next.people.map(p=>p.code)).size!==next.people.length||
+      next.people.some(p=>!p.groupId||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||!byCode.has(p.code)&&!p.vacancy))throw Error()
+  }
   async function send(command:Command) {
     if(document.hidden||active.current||!event.roomsEnabled||!night||!event.authorityId)return
     const controller=new AbortController()
     active.current=controller
-    working(true);fail('');ask(false)
+    working(true);onBusy?.(true);fail('');ask(false);receipt('')
     try {
       const scope={eventId:event.eventId,eventVersion:event.eventVersion,authorityId:event.authorityId,assignmentId:event.assignmentId,night}
       if(command.action!=='rooms'&&!plan)throw Error()
-      const next=await api.rooms(command.action==='rooms'?{...scope,...command}:{...scope,...command,revision:plan!.revision},controller.signal)
+      let next=await api.rooms(command.action==='rooms'?{...scope,...command}:{...scope,...command,revision:plan!.revision},controller.signal)
       if(controller.signal.aborted||document.hidden)return
-      if(!registrationId(next.revision)||next.night!==night||typeof next.locked!=='boolean'||
-        !Array.isArray(next.rooms)||!Array.isArray(next.people)||new Set(next.people.map(p=>p.code)).size!==next.people.length||
-        next.people.some(p=>!p.groupId||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||!byCode.has(p.code)&&!p.vacancy))throw Error()
+      validate(next)
       if(command.action!=='rooms'&&next.revision===plan?.revision)throw Error()
       if(command.action==='roomPublish'||command.action==='roomDraft'){
         const updated=new Map(next.people.map(p=>[p.code,p]))
@@ -79,10 +89,32 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
           return !person || (command.action==='roomPublish' ? person.room!==command.name || !!person.draftRoom : (person.draftRoom??'')!==command.name)
         }))throw Error()
       }
+      if(command.action==='roomPublish'){
+        // The command receipt is final. Refresh only the night here and
+        // refresh the full roster once when the operator leaves the room desk.
+        receipt([night,command.name,command.codes.map(personLabel).join('、')].join(' · '))
+        search('')
+        next=await api.rooms({...scope,action:'rooms'},controller.signal)
+        if(controller.signal.aborted||document.hidden)return
+        validate(next)
+        const fresh=new Map(next.people.map(p=>[p.code,p]))
+        if (next.revision===plan?.revision || command.codes.some(code=>{
+          const occupant=fresh.get(code)
+          return occupant?.room!==command.name || !!occupant?.draftRoom || occupant.vacancy
+        })) throw Error()
+      }
       load(next);selectGroup('')
-      if(command.action==='roomPublish')reload()
-    }catch{if(!controller.signal.aborted){load(undefined);fail(tr("無法確認最新房況，請重新查詢並核對名單。"))}}
-    finally{active.current=null;if(!controller.signal.aborted)working(false)}
+    }catch{
+      if(!controller.signal.aborted){
+        load(undefined);selectGroup('');fail(tr("無法確認最新房況，請重新查詢並核對名單。"))
+      }
+    }finally{
+      active.current=null
+      if(!controller.signal.aborted){
+        if(command.action==='roomPublish')reload()
+        working(false);onBusy?.(false)
+      }
+    }
   }
   const selected=plan?.people.filter(p=>p.groupId===group&&!p.vacancy)??[]
   const blocked=selected.some(p=>!p.eligible)
@@ -92,10 +124,13 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
     const free=r.capacity-other
     return {...r,free,ok:free>=codes.length&&(!accessible||r.accessible)}
   }).sort((a,b)=>Number(b.ok)-Number(a.ok)||Number(b.lowFloor)+Number(b.nearElevator)-Number(a.lowFloor)-Number(a.nearElevator))??[]
+  const nextGroup=plan&&!plan.locked&&[...members.keys()].find(id=>
+    !blockedGroups.has(id)&&!placedGroups.has(id))
   const canSave=!blocked&&codes.length>0&&rooms.some(r=>r.name===name&&r.ok)
   return <fieldset disabled={busy} className="annual-plan">
-    <label>{tr("住宿日期（每晚分開安排）")}<input type="date" value={night} onChange={e=>{date(e.target.value);load(undefined);selectGroup('');search('');fail('')}}/></label>
+    <label>{tr("住宿日期（每晚分開安排）")}<input type="date" value={night} onChange={e=>{date(e.target.value);load(undefined);selectGroup('');search('');fail('');receipt('')}}/></label>
     <Button isDisabled={!night||busy} onPress={()=>send({action:'rooms'})}>{tr("查詢房況")}</Button>
+    {saved&&<p ref={result} tabIndex={-1} role="status">{tr('已儲存')} · {tr('正式配房')} · {saved}</p>}
     {error&&<p role="alert">{tr(error)}</p>}
     {plan&&<>
       <p>{tr("{0} · {1} 間 · 保留空位 {2} 位", plan.locked ? tr("已鎖房") : tr("可調整"), plan.rooms.length, plan.people.filter(p=>p.vacancy&&p.room).length)}</p>
@@ -111,6 +146,9 @@ export function AnnualRooms({event,api,table,reload}:{event:AnnualEvent;api:Wind
           <label><input type="checkbox" name="low"/> {tr("低樓層")}</label>
           <button className="annual-action" type="submit">{tr("儲存房間")}</button>
         </form></details>}
+      {saved&&!group&&!term&&nextGroup&&<Button variant="secondary" onPress={()=>selectGroup(nextGroup)}>
+        {tr('待配房')} · {members.get(nextGroup)?.map(personLabel).join('、')}
+      </Button>}
       <label>{tr("搜尋姓名、編號、房號或組別")}<input type="search" autoComplete="off" value={term} onChange={e=>{search(e.target.value);selectGroup('')}}/></label>
       <div className="annual-night-list">
         {!visible.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}

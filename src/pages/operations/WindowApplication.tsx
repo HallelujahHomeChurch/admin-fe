@@ -17,16 +17,20 @@ function flightLabel(value:unknown) {
   return typeof value==='string' && Object.hasOwn(flightLabels,value) ? flightLabels[value] : undefined
 }
 
-export function WindowApplication({api,table,entryId,close,done,failed,binding}:{
+export function WindowApplication({api,table,entryId,selectedCode,expectedSubject,close,done,failed,binding}:{
   binding:{authorityId?:string;assignmentId?:string}
-  api:WindowProps['api']; table:OfficeTable; entryId:string
+  api:WindowProps['api']; table:OfficeTable; entryId:string; selectedCode?:string; expectedSubject?:string
   close:()=>void; done:()=>void; failed:(message:string)=>void
 }) {
   const tr = useStaffCopy()
 
   const region=useRef<HTMLElement>(null)
+  const selected=useRef<HTMLDivElement>(null)
   useEffect(()=>{ if (!document.hidden) region.current?.focus() },[])
   const [entry,show]=useState<Row>()
+  useEffect(()=>{
+    if(entry && selectedCode && !document.hidden)selected.current?.focus()
+  },[entry,selectedCode])
   const [decision,choose]=useState<'approve'|'reject'>()
   const [individual,pick]=useState<{subjectId:string;personRevision:string;label:string;room?:boolean}>()
   const [busy,working]=useState(false)
@@ -49,10 +53,18 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
           !!p.pendingStay && (!validRoom(p.pendingStay) ||
           (p.pendingStay.affectedPositions?.some(position=>!people.some(r=>Number(r[0].split('-')[1])===position))) || p.ticketChange==='pending'||p.state!=='active') || !p.position || !people.some(r=>Number(r[0].split('-')[1])===p.position)))) throw Error()
       if(total!==1 || rows.length!==1 || row.entryId!==entryId || row.mode!=='live' || !registrationId(row.entryVersion)) throw Error()
+      if(expectedSubject){
+        const matches=row.participants?.filter(p=>p.subjectId===expectedSubject)
+        const target=matches?.[0]
+        if(!target?.position || matches?.length!==1 || !registrationId(target.revision) ||
+          !Number.isSafeInteger(target.position) || target.position<1 ||
+          selectedCode!==entryId.slice(0,8).toUpperCase()+'-'+String(target.position).padStart(2,'0') ||
+          people.filter(r=>r[0]===selectedCode).length!==1 || new Set(people.map(r=>r[0])).size!==people.length)throw Error()
+      }
       show(row)
     }).catch(error=>{if(!controller.signal.aborted) onError.current(failure(error,'無法核對原單，請重新查詢名冊。'))})
     return ()=>controller.abort()
-  },[api,eventId,entryId,people,binding.authorityId,binding.assignmentId])
+  },[api,eventId,entryId,selectedCode,expectedSubject,people,binding.authorityId,binding.assignmentId])
   const cancel=entry?.state==='cancel_pending'
   const operationLabel=cancel?'整單取消':'整單'
   async function submit() {
@@ -71,6 +83,7 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
       if(!signal.aborted)failed(failure(error,'無法確認結果，請重查原單後再操作。'))
     }
   }
+  if(expectedSubject && !entry)return <section ref={region} tabIndex={-1}><p role="status">{tr('讀取原單中…')}</p></section>
   const initial=cancel ? people.filter(row=>row[2]==='取消待審') : people.filter(([code])=>!entry?.participants?.some(p=>p.position===Number(code.split('-')[1])&&p.state==='append_pending'))
   const label=decision==='approve'?'核准':'拒絕'
   return <section ref={region} tabIndex={-1} className="registration-office" aria-label={tr("報名原單")}>
@@ -85,7 +98,9 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
         person?.pendingStay?'同房調整':undefined
       const affected=people.filter(([other])=>other!==code &&
         person?.pendingStay?.affectedPositions?.includes(Number(other.split('-')[1])))
-      return <div key={code}>
+      const currentPerson=selectedCode===code
+      return <div key={code} ref={currentPerson?selected:undefined} tabIndex={currentPerson?-1:undefined}
+        className={currentPerson?'annual-current-person':undefined}>
       <strong>{name}</strong>　{code} · {tr(state)}
       <p>{tr(current ?? flight)} · {tr(status)} · {roomLabel(table.stays![code],tr,groups)}</p>
       {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tr("特殊需求　{0}", table.needs[code])}</p>}

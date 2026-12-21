@@ -1,10 +1,11 @@
 import { useContext } from 'react'
+import { useTicketPurchases } from './fees/useTicketPurchases'
 import { AnnualTabs } from './AnnualTabs'
-import { AnnualWorkspace } from './annual-context'
+import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
 import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
-import { useEffect,useCallback,useRef, useState, type ReactNode } from 'react'
+import { useEffect,useLayoutEffect,useCallback,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
 import { caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
@@ -25,24 +26,26 @@ type Props={
   openTable?:(view:'missing')=>void
   reviewRooms:()=>void
   track?:(record:FollowUp)=>ReactNode
-  followUp?:(code:string,record:OfficeCase,actions:ReactNode)=>ReactNode
-  allocation?:ReactNode
+  followUp?:(code:string,record:OfficeCase,actions:ReactNode,canRelease:boolean)=>ReactNode
+  position?:AnnualPosition
+  allocation?:(busy:(value:boolean)=>void)=>ReactNode
+  finishAllocation?:()=>void
   inspectAlignment?:(signal:AbortSignal)=>Promise<AlignmentResult>
   globalAdmin:boolean
 }
-function Sheet({title,code,close,children}:{title:string;code?:string;close:()=>void;children:ReactNode}) {
+function Sheet({title,code,close,children,busy}:{title:string;code?:string;close:()=>void;children:ReactNode;busy?:boolean}) {
   const tr = useStaffCopy()
 
   const mount=useCallback((el:HTMLDialogElement|null)=>{
     if(el&&!el.open) el.showModal()
     return ()=>el?.close()
   },[])
-  return <dialog className="annual-sheet" aria-label={code?title+' · '+code:title} ref={mount} onCancel={e=>{e.preventDefault();close()}}>
-    <header><h3>{title}{code&&<small>{code}</small>}</h3><Button variant="ghost" onPress={close}>{tr("關閉")}</Button></header>
+  return <dialog className="annual-sheet" aria-label={code?title+' · '+code:title} ref={mount} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+    <header><h3>{title}{code&&<small>{code}</small>}</h3><Button variant="ghost" isDisabled={busy} onPress={close}>{tr("關閉")}</Button></header>
     {children}
   </dialog>
 }
-export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
   const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
@@ -55,19 +58,36 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   })
   const people=table.rows.map(row=>({...classify(table,row),row}))
   const groups=groupLabels(Object.values(table.stays??{}))
-  const [tab,setTab]=useState<Tab>(initialTab??'名單')
-  const [page,go]=useState(1)
-  const [scope,filter]=useState('全部')
+  const [start]=useState<(Partial<NonNullable<AnnualPosition['place']>>&{external:boolean})|undefined>(()=>{
+    const jump=position?.jump
+    const saved=position?.place
+    if (jump && jump.expires>Date.now()) {
+      const matches=people.filter(p=>p.code===jump.code)
+      const state=matches.length===1?matches[0].row[2]:undefined
+      const scope=state==='已取消'||state==='已退回'?state:'全部'
+      return {tab:'名單' as const,scope,code:jump.code,external:true}
+    }
+    if (saved && saved.expires>Date.now() && saved.tab===(initialTab??saved.tab)) return {...saved,external:false}
+  })
+  const [tab,setTab]=useState<Tab>(start?.tab??initialTab??'名單')
+  const [page,go]=useState(start?.page??1)
+  const [scope,filter]=useState(start?.scope??'全部')
   const [query,type]=useState('')
   const [term,search]=useState('')
-  const [group,onlyGroup]=useState('')
-  const [sort,order]=useState('原順序')
+  const [group,onlyGroup]=useState(start?.group??'')
+  const [sort,order]=useState(start?.sort??'原順序')
   const [focus,select]=useState<string>()
   const [mode,panel]=useState<'preview'|'export'|'allocate'>()
+  const [assigning,setAssigning]=useState(false)
   const tools=useRef<HTMLDetailsElement>(null)
   const preview=mode==='preview'
   const person=people.find(p=>p.code===focus)
   const rooms=tab==='住宿',tickets=tab==='訂票'
+  // Check the same journal when an open order is reached via the roster.
+  const journal=useTicketPurchases(tickets || !!(person?.booked&&!person.issued),table,verify)
+  const purchase=tickets?journal:undefined
+  const payment=person && journal?.paymentState(person.code)
+  const canRelease=payment!=='unknown' && payment!=='outstanding'
   const list=people.filter(p=>rooms?!p.closed&&p.stay&&['已核准','取消待審'].includes(p.row[2]):tickets?
     (p.attention||!p.closed||p.chase)&&(p.row[4]!=='不適用'||p.chase||p.contact||!!p.record):true)
   const predicates:Record<string,(p:Person)=>boolean>={
@@ -93,8 +113,35 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   const caseCount=pending.length&&pending.every(p=>table.stayCases?.[p.code])?
     new Set(pending.map(p=>table.stayCases![p.code])).size:0
   const pages=Math.max(1,Math.ceil(results.length/20)), visible=Math.min(page,pages)
+  // The list may have been reordered or the previous task completed.
+  // Only focus a uniquely matching row. A fee link must never fall back to another person.
+  const [restoring,setRestoring]=useState(!!start)
+  const unique=(code?:string)=>code && people.filter(p=>p.code===code).length===1 ? results.findIndex(p=>p.code===code) : -1
+  const anchor=restoring?unique(start?.code):-1
+  const index=restoring && anchor<0 && !start?.external ? unique(start?.neighbor) : anchor
+  const target=useRef<HTMLButtonElement>(null)
+  const [unavailable,setUnavailable]=useState(!!start?.external && anchor<0)
+  useLayoutEffect(()=>{
+    if(!restoring)return
+    if(position){position.jump=undefined;position.place=undefined}
+    if(start?.external && initialTab!=='名單')onTab?.('名單')
+    if(index>=0){
+      const next=Math.floor(index/20)+1
+      if(next!==visible){go(next);return}
+      target.current?.focus()
+    }
+    setRestoring(false)
+  },[position,restoring,index,visible,initialTab,onTab,start])
+  function remember(p?:Person) {
+    if(!position)return
+    const i=p?results.indexOf(p):-1
+    const neighbor=i<0?undefined:results[i+1]??results[i-1]
+    position.place={tab,scope,sort,group,page:visible,code:p?.code,neighbor:neighbor?.code,
+      expires:Math.min(Date.parse(table.until),Date.now()+300000)}
+  }
+  function details(p:Person) {remember(p);select(p.code)}
   function choose(next:Tab,choice='全部') {
-    verify(()=>{setTab(next);onTab?.(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
+    verify(()=>{setUnavailable(false);setTab(next);onTab?.(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
   }
   function showGroup(id:string) {
     verify(()=>{setTab('住宿');onTab?.('住宿');onlyGroup(id);filter('全部');type('');search('');go(1);select(undefined)})
@@ -103,6 +150,9 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     if(p.closed&&!p.chase)return
     if(rooms)return p.stay?.pending?(['審核','original'] as const):undefined
     if(p.restricted)return
+    if(scope==='待審核異動'&&p.stay&&p.tasks.includes(scope))return ['處理異動','original'] as const
+    if((scope==='已退件待補正'||scope==='待確認聯絡方式')&&p.stay&&p.tasks.includes(scope))return ['查看原單','original'] as const
+    if(documents&&p.review&&(scope==='待同工核對'||scope==='待核對'))return ['核對','missing'] as const
     if(p.ticket.startsWith('已交辦'))return [p.record?.kind==='order'?'查原訂單':'查看詳情','details'] as const
     if(p.issued&&p.follow)return ['追蹤','details'] as const
     if(p.contact||p.record?.kind==='contact')return ['聯絡確認','details'] as const
@@ -115,6 +165,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   function handle(p:Person){
     const task=action(p)
     if(task)verify(()=>{
+      remember(p)
       if(task[1]==='details'){select(p.code);return}
       select(undefined)
       if(task[1]==='original'&&p.stay)original(p.stay.entryId,p.code)
@@ -123,28 +174,31 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   }
   function open(next:typeof mode) {
     if(tools.current)tools.current.open=false
-    verify(()=>panel(next))
+    verify(()=>{remember();panel(next)})
   }
-  const close=()=>{select(undefined);panel(undefined)}
+  const close=()=>{
+    select(undefined);panel(undefined)
+    if(mode==='allocate') finishAllocation?.()
+  }
   const withheld=person?.booked&&!person.issued&&person.record?.kind!=='order'
   const orderActions=person?.booked&&!person.issued&&!person.restricted&&person.record?.kind==='order'&&documents&&!needsOrderDecision(person.record)&&<>
     {person.ticket==='已交辦'&&!person.chase&&<Button onPress={()=>verify(()=>resolve('tickets',person.code))}>{tr('核實出票')}</Button>}
-    {table.batchId&&<Button variant="ghost" onPress={()=>verify(()=>resolve('close',person.code))}>{tr('查證未購票')}</Button>}
+    {table.batchId&&canRelease&&<Button variant="ghost" onPress={()=>verify(()=>resolve('close',person.code))}>{tr(payment==='returned'?'查證原交辦已解除':'查證未購票')}</Button>}
   </>
   const searchLabel=tr('搜尋姓名、編號、購票方式、房號或組別')
   return <div className="annual-desk">
     <div className="annual-nav"><AnnualTabs tab={tab} choose={choose}
       fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
-      {openTable&&<button onClick={()=>openTable('missing')}>{tr("補件與核對")}</button>}
+      {openTable&&<button onClick={()=>{remember();openTable('missing')}}>{tr("補件與核對")}</button>}
       {openTable&&documents&&<button onClick={()=>{if(tools.current)tools.current.open=false;choose('訂票')}}>{tr("代訂機票表")}</button>}
       {globalAdmin&&<button onClick={()=>open('preview')}>{tr("舊單對齊預覽")}</button>}
       {download&&<RosterExport open={()=>open('export')}/>}
       <button onClick={hide}>{tr("隱藏名單")}</button>
     </div></details></div>
-    {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={reviewRooms}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
+    {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
     <div className="annual-query"><input type="search" aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
-      value={query} onChange={e=>{const v=e.target.value;type(v);verify(()=>{search(v);go(1)},250)}}/>
+      value={query} onChange={e=>{const v=e.target.value;setUnavailable(false);type(v);verify(()=>{search(v);go(1)},250)}}/>
       {extra.length>0&&<select aria-label={tr("其他篩選")} value={extra.includes(scope)?scope:''} onChange={e=>choose(tab,e.target.value||'全部')}>
         <option value="">{tr("其他篩選")}</option>
         {extra.map(key=><option key={key} value={key}>{tr("{0} · {1} 人", tr(key), list.filter(predicates[key]).length)}</option>)}
@@ -161,20 +215,23 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     <small className="annual-hint">{tr("各項為全場人數，同一人可有多項待辦。{0}", query&&term===query && tr("搜尋符合") + results.length + tr("人"))}
       {rooms&&tr("房號僅列已正式配房的日期。請到「安排房間」逐晚確認資格及床位。")}</small>
     {rooms&&caseCount>0&&<p>{tr("同房調整待審 {0} 件，涉及 {1} 人", caseCount, pending.length)}</p>}
+    {unavailable&&<p role="alert">{tr('該筆狀態或權限已變更，請重新查詢。')}</p>}
+    {purchase?.panel}
     <div className="annual-line annual-head">
       <span>{tr("姓名／編號")}</span><span>{tr(rooms?'有效同房組別':'報名狀態')}</span>
       <span>{tr(rooms?'房間安排':'目前進度')}</span>
-      <span>{tr(rooms?'特殊需求':tickets?'交辦對象':'住宿安排')}</span><span>{tr('下一步')}</span>
+      <span>{tr(rooms?'特殊需求':tickets?(purchase?'交辦對象／票款':'交辦對象'):'住宿安排')}</span><span>{tr('下一步')}</span>
     </div>
     {results.slice((visible-1)*20,visible*20).map(p=>{
       const {row,code,stay}=p
       const primary=action(p)
       const tasks=p.tasks.filter(task=>task!==p.ticket)
       const requested=stay?.pending
-      return <div className="annual-line" key={code}>
-        <button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>select(code))}>
+      const name=<button className="annual-name" ref={results[index]===p?target:undefined} aria-haspopup="dialog" onClick={()=>verify(()=>details(p))}>
           {row[1]}<small>{code}</small>{rooms&&<small>{tr(row[2])}</small>}
         </button>
+      return <div className="annual-line" key={code}>
+        {purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}
         {rooms&&stay?<span data-label={tr('有效同房組別')}>
           {stay.groupId?<button className="annual-group" onClick={()=>showGroup(stay.groupId!)}>{groups.get(stay.groupId)}</button>:
             tr(stay.choice==='office'?'由辦公室安排':'待成組')}
@@ -192,15 +249,17 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
           {p.followAt&&<small>{tr('下次追蹤（台灣時間）')} {taipei(p.followAt,tr.locale)}</small>}
           {table.flightRequests?.[code]&&<small>{tr("申請改為{0}", tr(table.flightRequests[code]))}</small>}
         </span>}
-        <span data-label={tr(rooms?'特殊需求':tickets?'交辦對象':'住宿安排')}>
+        <span data-label={tr(rooms?'特殊需求':tickets?(purchase?'交辦對象／票款':'交辦對象'):'住宿安排')}>
           {rooms?(table.needs?.[code]?tr("有需求"):'—'):tickets?p.follow?.recipient||'—':stay?.room||tr("未配房")}
+          {purchase?.summary(code)}
           {!rooms&&stay?.pending&&<small>{tr("同房調整待審")}</small>}
         </span>
         {primary?<button className="annual-action" onClick={()=>handle(p)}>{tr(primary[0])}</button>:
-          <button className="annual-action annual-view" onClick={()=>verify(()=>select(code))}>{tr('查看詳情')}</button>}
+          <button className="annual-action annual-view" onClick={()=>verify(()=>details(p))}>{tr('查看詳情')}</button>}
       </div>
     })}
-    {!results.length&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{type('');search('');onlyGroup('');filter('全部');setTab('名單');go(1)})}>{tr("查全場名單")}</button>}</p>}
+    {!results.length&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
+    {results.length>5&&purchase?.continueBelow}
     <PaginationBar page={visible} totalPages={pages} countLabel={results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
     {person&&<Sheet title={person.row[1]} code={person.code} close={close}>
       <p>{tr(person.row[2])}</p>
@@ -221,12 +280,19 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
           <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[person.code].phone}</dd></div></>}
         {[5,6,7,8,9,10,11].map(i=><div key={i}><dt>{tr(table.headers[i])}</dt><dd>{person.row[i]||'—'}</dd></div>)}
       </dl>
+      {purchase?.payment(person.code,close)}
+      {person.booked&&!person.issued&&<>
+        {payment==='unknown'&&<p role="status">{tr('票款尚未核對，請先查帳再解除交辦。')}
+          {journal?.error&&<Button isDisabled={!!journal.delay} onPress={journal.retry}>{tr('重新查詢票款')}</Button>}</p>}
+        {payment==='outstanding'&&<p>{tr('已登記扣款，請核對原訂單及出票狀態。款項未退清前請勿解除交辦。')}</p>}
+        {payment==='returned'&&<p>{tr('已登記過扣款，平台已全退。仍須查證原訂單已解除且沒有有效機票。')}</p>}
+      </>}
       {(person.changed||person.booked&&person.chase)&&<p role="alert">{tr("交付後資料有異動，請停用舊檔。")}</p>}
       {person.review&&!documents&&<p>{tr('請其他有權同工核對')}</p>}
       {person.contact&&!person.record&&<p>{tr('請聯絡本人確認購票方式，未確認前請勿代訂。')}</p>}
       {withheld&&<p>{tr('此筆交辦目前僅供查看，請其他有權同工核實原訂單。')}</p>}
       {person.booked&&!person.issued&&person.chase&&<p>{tr('請向原交辦對象查證。若已付款或已出票，請聯絡平台處理變更，不可重複下單。')}</p>}
-      {!person.restricted&&person.record&&followUp?followUp(person.code,person.record,orderActions):orderActions}
+      {!person.restricted&&person.record&&followUp?followUp(person.code,person.record,orderActions,canRelease):orderActions}
       {person.follow&&person.issued&&track?.(person.follow)}
       <footer>{person.stay&&<Button variant="secondary" onPress={()=>verify(()=>original(person.stay!.entryId,person.code))}>{tr("查看原單")}</Button>}
         {documents&&person.review&&!person.restricted&&<Button onPress={()=>verify(()=>resolve('missing',person.code))}>{tr('核對護照')}</Button>}
@@ -237,6 +303,6 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
       <AlignmentPreview table={table} inspect={inspectAlignment}/>
     </Sheet>}
     {mode==='export'&&download&&<Sheet title={tr("匯出全場")} close={close}><p>{tr("完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
-    {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close}>{allocation}</Sheet>}
+    {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close} busy={assigning}>{allocation?.(setAssigning)}</Sheet>}
   </div>
 }

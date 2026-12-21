@@ -1,5 +1,6 @@
 import type { Client, registrationGrants } from '../registration-finance'
 import type { WindowProps } from '../RegistrationWindows'
+import { ticketHistory } from './ticketHistory'
 import { registrationId } from '../registration-receipts'
 
 export type FeeGrants = ReturnType<typeof registrationGrants>
@@ -81,6 +82,8 @@ function checkedView(raw:unknown, scope:Scope):View {
       new Set(operationIds).size!==entries.length || operationIds.length!==entries.length ||
       !Array.isArray(blockers) || !blockers.every(b=>typeof b==='string' && !!b.trim()) ||
       !totalKeys.every(key=>positive(value.totals?.[key]))) throw Error('Invalid annual fee statement')
+  // A missing passenger or original receipt must not be mistaken for an unpaid ticket.
+  ticketHistory(entries)
   return {...value,rows,entries,operationIds,blockers}
 }
 
