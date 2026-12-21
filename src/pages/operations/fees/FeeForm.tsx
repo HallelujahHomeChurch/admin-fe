@@ -1,90 +1,22 @@
 import { useFeeDraft,type Capture } from './draft'
 import type { FeeInput, FeeMemory } from './entry'
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Button, Drawer } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
-import { actions, bookingLabels, legs, totalKeys, totalsLabels, type Action, type Command, type Line, type Totals, type View } from './ledger'
+import { actions, legs, totalKeys, totalsLabels, type Action, type Command, type Line, type Totals, type View } from './ledger'
 import { method, money, originals, reasons, today, unassessed } from './statement'
+import { bookable } from './ticketHistory'
+import { checkAgainst, nextCode, readReceipts, validSelection } from './transactions'
+import { TicketFields } from './TicketFields'
 
-export type Editor = {action:Action; code?:string; original?:string}
+export type Editor = {action:Action; code?:string; original?:string; passengers?:string[]; segments?:Line[]; order?:string}
 type FormProps = {
   view:View; busy:boolean; editor:Editor; memory:FeeMemory; capture:Capture; tickets?:()=>void; restored?:FeeInput; named:boolean; person:(code:string)=>string
   post:(command:Command)=>Promise<void>; close:()=>void
 }
-const keys = Object.keys(legs) as Line['leg'][]
 const isTicket=(action:Action)=>['buy','change','return'].includes(action)
 const isCash=(action:Action)=>['withdraw','collect','refund','deposit'].includes(action)
 const numeric='[0-9]{1,8}'
-
-function TripLines({view,person,source,amount,action,restored,named}:Pick<FormProps,'view'|'person'|'restored'|'named'> & {
-  source?:Command; amount:number; action:Action
-}) {
-  const tr=useStaffCopy()
-  const [segment,choose]=useState<Line['leg']>('both')
-  const [query,search]=useState('')
-  const [hadNames,remember]=useState(named)
-  if (hadNames!==named) {remember(named); search('')}
-  const [selected,select]=useState<Line[]>(restored?.parts??[])
-  const choices=action==='buy'?view.rows.filter(row=>
-    row.mode==='office' && row.booking!=='none' || row.mode==='cancelled' ||
-    row.mode==='independent' && row.booking==='issued'
-  ).map(row=>({code:row.code,leg:segment,amount:0})):source?.lines??[]
-  const available=choices.filter(line=>person(line.code).toLowerCase().includes(query.trim().toLowerCase()))
-  function toggle(line:Line) {
-    if (selected.some(l=>l.code===line.code && l.leg===line.leg))
-      select(selected.filter(l=>l.code!==line.code || l.leg!==line.leg))
-    else select([...selected,{...line,amount:0}])
-  }
-  function split() {
-    select(selected.map((l,i)=>({...l,amount:Math.floor(amount/selected.length)+(i<amount%selected.length?1:0)})))
-  }
-  const sum=selected.reduce((a,l)=>a+l.amount,0)
-  return <fieldset className="fee-lines">
-    <legend>{tr('乘客與航段')}</legend>
-    {action==='buy'&&<>
-      <select aria-label={tr('航段')} value={segment} onChange={e=>choose(e.target.value as Line['leg'])}>
-        {keys.map(k=><option key={k} value={k}>{tr(legs[k])}</option>)}
-      </select>
-      <small>{tr('全程含單程特例。分開購買時，依原單分別登記去程、回程。核實出票請回訂票頁。')}</small>
-      {view.rows.some(r=>r.mode==='cancelled'||r.mode==='independent'&&r.booking==='issued')&&
-        <small>{tr('已取消或出票後改自訂者仍要登記原代訂票及平台實退，未退金額列入個人費用。')}</small>}
-    </>}
-    {choices.length>5&&<input type="search" aria-label={tr('找乘客')} placeholder={tr('搜尋乘客代號或姓名')} value={query} onChange={e=>search(e.target.value)}/>}
-    <div className="fee-picks">
-      {available.map(line=>{
-        const same=selected.filter(l=>l.code===line.code)
-        const checked=same.some(l=>l.leg===line.leg)
-        const row=view.rows.find(r=>r.code===line.code)
-        return <button type="button" key={line.code+line.leg} aria-pressed={checked}
-          disabled={!checked&&(selected.length>=100 || same.some(l=>l.leg==='both'||line.leg==='both'))}
-          onClick={()=>toggle(line)}>{checked?'✓ ':''}{person(line.code)} · {tr(legs[line.leg])}
-          {action==='buy'&&row&&<small>{tr(row.mode==='cancelled'?'已取消':row.mode==='independent'?'出票後改自訂':bookingLabels[row.booking])}</small>}
-        </button>
-      })}
-      {!available.length&&<p>{tr(action==='buy'?'沒有符合的乘客。代訂者請先完成交辦。':'請選擇原交易及要處理的乘客。')}</p>}
-    </div>
-    {selected.length>0&&<>
-      <div className="fee-line">
-        <strong>{tr('本筆實際分攤')}</strong>
-        {action!=='return'&&<Button size="sm" isDisabled={amount<selected.length} onPress={split}>{tr('平分本筆')}</Button>}
-      </div>
-      {selected.map((l,i)=>{
-        const limit=choices.find(c=>c.code===l.code&&c.leg===l.leg)?.amount
-        return <div className="fee-line" key={l.code+l.leg}>
-          <label htmlFor={'part-'+i}>{person(l.code)} · {tr(legs[l.leg])}
-            {action==='return'&&<small>{tr('可退上限')} {money(limit??0)}</small>}
-          </label>
-          <input type="hidden" name="passenger" value={l.code}/>
-          <input type="hidden" name="leg" value={l.leg}/>
-          <input required pattern={numeric} inputMode="numeric" name="part" id={'part-'+i} value={l.amount||''}
-            onChange={e=>{if (/^\d{0,8}$/.test(e.target.value))select(selected.map((x,j)=>j===i?{...l,amount:Number(e.target.value)}:x))}}/>
-          <button type="button" className="fee-link" aria-label={tr('移除')+' '+person(l.code)+' '+tr(legs[l.leg])} onClick={()=>toggle(l)}>×</button>
-        </div>
-      })}
-      <p className={amount!==sum?'fee-warning':''}>{tr('明細合計')} {money(sum)} · {tr('尚差')} {money(amount-sum)}</p>
-    </>}
-  </fieldset>
-}
 
 function ControlTotals({view,values}:{view:View;values?:Record<string,string>}) {
   const tr=useStaffCopy()
@@ -104,22 +36,43 @@ function ControlTotals({view,values}:{view:View;values?:Record<string,string>}) 
 export function FeeForm({view,editor,person,busy,post,close,memory,restored,named,capture,tickets}:FormProps) {
   const tr=useStaffCopy()
   const {action}=editor
-  const fields=restored?.fields
   const [original,choose]=useState(editor.original??'')
+  const fields=original===(restored?.original??'') ? restored?.fields : undefined
   const [amount,setAmount]=useState(fields?.amount??'')
   const [error,fail]=useState('')
   const [code,pick]=useState(editor.code??'')
   const {form,save}=useFeeDraft(capture,memory,view,action,code,original)
   const ticket=isTicket(action), cash=isCash(action)
   const originalRequired=['change','return','withdraw','void'].includes(action)
-  const options=originalRequired?originals(view.entries,action):[]
+  const options=originalRequired?originals(view.entries,action).filter(item=>action!=='withdraw'||!code||item.code===code):[]
   const source=options.find(item=>item.ref===original)
   const row=view.rows.find(r=>r.code===code)
-  const locked=busy || (originalRequired&&!source)
+  const receipts=useMemo(()=>ticket || action==='void'?readReceipts(view):[],[view,ticket,action])
+  const eligible:Line[]=action==='buy'?view.rows.filter(bookable).map(r=>({code:r.code,leg:'both',amount:0})):source?.lines??[]
+  const passengers=editor.passengers??(code?[code]:[])
+  const seed:Line[]=action==='buy'?
+    editor.segments?.map(({code,leg})=>({code,leg,amount:0}))??passengers.map(code=>({code,leg:'both',amount:0})):
+    eligible.filter(l=>l.code===code).map(l=>({...l,amount:0}))
+  const initial=restored?.parts??seed
+  const carried=new Set(seed.map(l=>l.code))
+  const mismatch=editor.segments && (!seed.length || !!editor.passengers &&
+    (carried.size!==passengers.length || passengers.some(code=>!carried.has(code)) || new Set(passengers).size!==passengers.length))
+  const invalid=ticket && (!validSelection(initial,eligible,action==='buy') ||
+    !restored && (!!code && !seed.length || editor.passengers?.length===0 || !!mismatch))
+  const locked=busy || !receipts || invalid || (originalRequired&&!source)
+  const payment=(ticket||cash)&&<>
+    <div className="fee-pair">
+      <label>{tr('交易碼')}<input required name="ref" defaultValue={fields?.ref??nextCode(view.entries,'T')} pattern="T-[0-9]{4,8}" placeholder="T-0001"/></label>
+      <label>{tr('交易日（台灣）')}<input required name="date" type="date" defaultValue={fields?.date??today()} max={today()} min={source?.date}/></label>
+    </div>
+    <small>{tr(action==='buy'?'可修改建議代碼。同一訂單可分次付款，每次實扣用新的交易碼。':'建議交易碼可修改，每筆實際收付使用不同交易碼。')}</small>
+    <label>{tr('本筆金額（元）')}<input required pattern={numeric} name="amount" inputMode="numeric" value={amount}
+      onChange={e=>{if(/^\d{0,8}$/.test(e.target.value))setAmount(e.target.value)}}/></label>
+  </>
   const bulk=unassessed(view)
   const submit=async (event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault()
-    if (locked) return
+    if (locked || !receipts) return
     fail('')
     const data=new FormData(event.currentTarget)
     const get=(key:string)=>String(data.get(key)??'').trim()
@@ -144,10 +97,13 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
       if (action!=='return') cmd.payer=get('payer')
       const parts=data.getAll('part'), segments=data.getAll('leg')
       cmd.lines=data.getAll('passenger').map((p,i)=>({code:String(p),leg:String(segments[i]) as Line['leg'],amount:Number(parts[i])}))
+      if (!validSelection(cmd.lines,eligible,action==='buy')) return fail('請重新核對乘客資格及航段。')
       if (!cmd.lines.length || cmd.lines.some(l=>!l.amount) || cmd.lines.reduce((a,l)=>a+l.amount,0)!==cmd.amount)
         return fail('請選取乘客並核對分攤金額，合計須等於本筆交易。')
       if (action==='return' && cmd.lines.some(l=>l.amount>(source?.lines?.find(c=>c.code===l.code&&c.leg===l.leg)?.amount??0)))
         return fail('各乘客與航段的退款不可超過原扣款餘額。')
+      if (checkAgainst(receipts,action,cmd.order??'',original,cmd.lines).length && !get('separate'))
+        return fail('已有相關交易，請先核對原始憑證。')
     }
     if (action==='fee') {cmd.code=code; cmd.amount=Number(get('fee')); cmd.other=Number(get('other'))}
     if (action==='payer') cmd.code=get('code')
@@ -163,8 +119,13 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
   }
   return <Drawer isOpen fullScreenOnMobile placement="right" title={tr(actions[action])} closeLabel={tr('關閉')}
     isDismissable={!busy} onOpenChange={open=>{if(!busy&&!open)close()}}>
-    <form ref={form} className="fee-form sentry-block" data-sentry-block="" autoComplete="off" onSubmit={submit}>
+    <form ref={form} className="fee-form sentry-block" data-sentry-block="" autoComplete="off" onSubmit={submit}
+      onChangeCapture={()=>{if(error) fail('')}} onClickCapture={e=>{
+        if(error && e.target instanceof Element && e.target.closest('button[type="button"]')) fail('')
+      }}>
       <fieldset disabled={busy}>
+        {!receipts&&<p role="alert">{tr('無法核對票款明細，請查原帳。')}</p>}
+        {invalid&&<p role="alert">{tr('帶入的乘客或航段無法完整核對，請關閉後重新選擇。')}</p>}
         {restored&&<p role="status">{tr('已重新確認權限，恢復未送出的輸入。請核對代號、金額與收退方式。')}</p>}
         {(ticket||cash||action==='payer')&&<p>{tr('只記錄已核實的事實。使用同工編號，勿輸入姓名、卡號或平台原始編號。')}</p>}
         {action==='payer'&&<label>{tr('代墊人代號')}<input name="code" defaultValue={fields?.code} required placeholder="P-0001" pattern="P-[0-9]{4,8}"/></label>}
@@ -181,17 +142,21 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
           <small>{tr('每人新台幣整元，免收請填 0。批次設定會略過已核費者。')}</small>
         </>}
         {originalRequired&&<>
-          <label>{tr('原交易')}<select required value={original} onChange={e=>{choose(e.target.value);setAmount('')}}>
+          <label>{tr('原交易')}<select required disabled={!!editor.original} value={original} onChange={e=>{choose(e.target.value);setAmount('');fail('')}}>
             <option value="">{tr('請選擇')}</option>
             {options.map(o=><option value={o.ref} key={o.ref}>{[o.ref,tr(actions[o.action]),o.order,o.code&&person(o.code),o.date,money(o.amount!)].filter(Boolean).join(' · ')}</option>)}
           </select></label>
-          {!options.length&&<p>{tr('沒有可處理的原交易，請確認是否已退清、沖銷或仍被引用。')}</p>}
+          {(!options.length || !!original&&!source)&&<p>{tr('沒有可處理的原交易，請確認是否已退清、沖銷或仍被引用。')}</p>}
           {source?.payer&&<p>{tr('原付款人')} · {source.payer==='office'?tr('辦公室'):person(source.payer)}</p>}
-          {action==='withdraw'&&source&&<p>{tr('可退上限')} {money(source.amount!)}</p>}
+          {action==='withdraw'&&source&&<Button type="button" variant="secondary" onPress={()=>setAmount(String(source.amount))}>{tr('帶入可退餘額')} {money(source.amount!)}</Button>}
+          {action==='void'&&source&&<div className="fee-overlap">
+            <strong>{tr('沖銷會更正整筆交易，包含所有人員。')} {money(source.amount!)} {tr('元')}</strong>
+            {source.lines?.map(line=><p key={line.code+line.leg}>{person(line.code)} · {tr(legs[line.leg])} · {money(line.amount)}</p>)}
+          </div>}
         </>}
+        <fieldset key={original}>
         {action==='void'&&<label>{tr('沖銷原因')}<select required name="reason"><option value="">{tr('請選擇')}</option>
           <option value="mistake">{tr(reasons.mistake)}</option><option value="duplicate">{tr(reasons.duplicate)}</option></select></label>}
-        {action==='buy'&&<label>{tr('訂單碼')}<input required name="order" defaultValue={fields?.order} pattern="O-[0-9]{4,8}" placeholder="O-0001"/></label>}
         {action==='deposit'&&<label>{tr('團費歸屬人')}<select required value={code} onChange={e=>pick(e.target.value)}>
           <option value="">{tr('請選擇')}</option>
           {view.rows.filter(r=>r.mode!=='payer'&&r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
@@ -199,22 +164,13 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
         {action==='collect'||action==='refund'||action==='notify'?<strong>{person(code)} · {tr('尚待結清')} {money(Math.abs(row?.balance??0))}</strong>:null}
         {(action==='collect'||action==='refund')&&row&&<Button size="sm" variant="secondary"
           onPress={()=>setAmount(String(Math.abs(row.balance)))}>{tr('帶入全部未結金額')}</Button>}
-        {ticket&&action!=='return'&&<label>{tr('付款人')}<select required name="payer" defaultValue={fields?.payer}>
-          <option value="">{tr('請選擇')}</option><option value="office">{tr('辦公室')}</option>
-          {view.rows.filter(r=>r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
-        </select></label>}
-        {(ticket||cash)&&<>
-          <div className="fee-pair">
-            <label>{tr('交易碼')}<input required name="ref" defaultValue={fields?.ref} pattern="T-[0-9]{4,8}" placeholder="T-0001"/></label>
-            <label>{tr('交易日（台灣）')}<input required name="date" type="date" defaultValue={fields?.date??today()} max={today()} min={source?.date}/></label>
-          </div>
-          <label>{tr('本筆金額（元）')}<input required pattern={numeric} name="amount" inputMode="numeric" value={amount}
-            onChange={e=>{if(/^\d{0,8}$/.test(e.target.value))setAmount(e.target.value)}}/></label>
-        </>}
+        {cash&&payment}
+        {ticket&&receipts&&!invalid&&(!originalRequired||source)&&
+          <TicketFields {...{action,view,person,named,source,initial,eligible,receipts,restored}} amount={Number(amount)} fill={setAmount}
+            order={fields?.order??editor.order??nextCode(view.entries,'O')}>{payment}</TicketFields>}
         {cash&&<label>{tr('收退方式')}<select required name="method">
           <option value="">{tr('請選擇')}</option><option value="cash">{tr(method.cash)}</option><option value="transfer">{tr(method.transfer)}</option>
         </select></label>}
-        {ticket&&<TripLines key={original} restored={original===(restored?.original??'')?restored:undefined} {...{view,person,source,action,named}} amount={Number(amount)}/>}
         {action==='publish'&&<ControlTotals view={view} values={fields}/>}
         {['publish','close','reopen','notify','void'].includes(action)&&<label className="fee-confirm"><input required type="checkbox"/>
           {tr(action==='publish'?'已核對每人差額，確認發布站內通知。無本人收件權者另行人工通知。':
@@ -222,10 +178,11 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
             action==='reopen'?'已確認須更正帳目。重新發布前暫停本人查閱，保留歷版收退，發布後須重新確認通知。':
             action==='notify'?'已向本筆對象核實通知內容。此操作不會送出訊息。':
             '確認沖銷選定的錯帳。這項更正不會執行實際退款。')}</label>}
+        </fieldset>
       </fieldset>
       <footer>
         {error&&<p role="alert">{tr(error)}</p>}
-        {ticket&&tickets&&<><small>{tr('限查資料，訂票或帳目變更後需重新填寫。')}</small>
+        {ticket&&tickets&&!invalid&&receipts&&<><small>{tr('限查資料，訂票或帳目變更後需重新填寫。')}</small>
           <Button type="button" variant="secondary" isDisabled={busy}
           onPress={()=>{save();tickets()}}>{tr('暫存並回訂票（5 分鐘）')}</Button></>}
         <Button type="submit" variant={action==='void'||action==='reopen'?'danger':'primary'} isDisabled={locked}>

@@ -144,3 +144,30 @@
   .fee-form .fee-pair { grid-template-columns:minmax(0,1fr); }
   .fee-form .fee-line input:not([type="hidden"]) { width:6.25rem; }
 }
+.fee-form .fee-add summary, .annual-fees .fee-history summary {
+  cursor:pointer;
+  padding:.6rem 0;
+  min-height:44px;
+}
+.fee-form .fee-add[open] > :is(input,.fee-picks) { margin-top:.55rem; }
+.fee-form .fee-line.fee-part > div { flex:1; min-width:0; }
+.fee-form .fee-part select { margin-top:.25rem; width:auto; max-width:100%; }
+.fee-form .fee-overlap {
+  display:grid;
+  min-width:0;
+  gap:.65rem;
+  padding:.8rem;
+  background:var(--admin-surface-well);
+  border-radius:var(--admin-radius-md);
+}
+.fee-form .fee-overlap small { display:block; }
+.fee-form .fee-shortcuts { max-height:7rem; }
+.annual-fees .fee-history .fee-actions { margin-top:.45rem; }
+.annual-fees .fee-exceptions li + li { margin-top:.55rem; }
+@media (max-width: 740px) {
+  .fee-form .fee-part { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  .fee-form .fee-part > div { grid-column:1/-1; }
+  .fee-form .fee-part > input:not([type="hidden"]) { width:100%; }
+  .fee-form .fee-line button, .annual-fees .fee-actions button,
+  .fee-form :is(input:not([type="checkbox"]),select) { min-height:44px; }
+}

@@ -123,3 +123,10 @@
  .annual-nav,.annual-nav nav{gap:0}
  .annual-nav nav button,.annual-nav summary{padding-inline:.2rem;font-size:.92rem}
 }
+.annual-current-person,.annual-line .annual-name:focus {
+  scroll-margin-block:5rem;
+  outline:2px solid var(--hhc-primary);
+  outline-offset:2px;
+  border-radius:var(--admin-radius-control,8px);
+}
+.annual-current-person {padding:.65rem; margin-block:.5rem}

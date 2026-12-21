@@ -3,7 +3,7 @@ import { TicketTracking } from './TicketTracking'
 import { CloseAssignment, OfficeFollowUp } from './OfficeFollowUp'
 import { useAlignmentRequest } from './AlignmentPreview'
 import { AnnualRooms } from './AnnualRooms'
-import { AnnualWorkspace } from './annual-context'
+import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { AnnualOffice } from './AnnualOffice'
 import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
@@ -29,6 +29,8 @@ type Request = Scope & { proofId: string }
 type TicketCommand = BookingCommand | (Extract<BookingCommand,{action:'assign'}>&{confirmUpdated:true})
 type Table = OfficeTable
 type Target = components['schemas']['RegistrationOfficeTarget']
+type ReviewLink = {code:string;entryId:string;subjectId:string}
+type DeskTarget = ReviewLink | {code:string;expectedState:'已交辦'|'可訂票'}
 type CheckResult = components['schemas']['RegistrationWindowOfficeResult']
 type Check = components['schemas']['RegistrationWindowOfficeCheck']
 // Capability check for the staged operations-client rollout.
@@ -77,7 +79,11 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
 }) {
   const tr = useStaffCopy()
 
-  const {fees}=useContext(AnnualWorkspace)
+  const workspace=useContext(AnnualWorkspace)
+  const {fees}=workspace
+  const [localPosition]=useState<AnnualPosition>({})
+  const position=workspace.position??localPosition
+  const changedRooms=useRef(false)
   const inspectAlignment = useAlignmentRequest(api,event)
   const { api: account } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
@@ -86,7 +92,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const [batch,setBatch]=useState('')
   const [recipient,setRecipient]=useState('')
   const [selected, select] = useState<{code:string; label:string; target:Target; result?:CheckResult}>()
-  const [entry, open] = useState<{id:string;code:string}>()
+  const [entry, open] = useState<{id:string;code:string;review?:ReviewLink}>()
   const passportRegion = useRef<HTMLDivElement>(null)
   const assignment = useRef<HTMLFieldSetElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
@@ -136,6 +142,12 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     select(undefined)
   }
   function clear() {
+    position.place=undefined
+    position.jump=undefined
+    changedRooms.current=false
+    clearTable()
+  }
+  function clearTable() {
     resetTarget()
     access.cancel()
     typeQuery(''); expand(undefined)
@@ -164,7 +176,10 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, targetCode?:string, expectedState?:string) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget) {
+    const link=target&&'subjectId' in target?target:undefined
+    const expectedState=target&&'expectedState' in target?target.expectedState:undefined
+    const targetCode=expectedState?target?.code:undefined
     if (waiting(action) || !issuer || disabled || current.current || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     const followUp=command&&'outcome' in command?command:undefined
@@ -174,7 +189,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         'confirmed' in followUp && (!grants.documents || !needsOrderDecision(record)) ||
         !grants.documents && (followUp.outcome==='paid'||followUp.outcome==='issued')) return
     }
-    if(action!=='download' && !preserve) clear()
+    if(link && (!modern || !grants.documents || (action!=='roster' && action!=='missing'))) return
+    if(action!=='download' && !preserve) clearTable()
     if(preserve){access.cancel();resetTarget();show(undefined);expand(undefined);typeQuery(search ?? '');filter(search ?? '')}
     tell(''); working(true)
     const controller = new AbortController()
@@ -207,6 +223,22 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           !result.headers.every(h => typeof h === 'string') || !Array.isArray(result.rows) ||
           !result.rows.every(row => Array.isArray(row) && row.length === result.headers.length && row.every(v => typeof v === 'string'))) throw Error()
       if (!validExtras(result) || document.hidden || (command && !followUp && !registrationId(result.batchId))) throw Error()
+      if(link){
+        // Reacquire the selected entry from the new roster, without forwarding
+        // a document, proof or confirmation from the inspection.
+        const {code,entryId,subjectId}=link
+        const rows=result.rows.filter(r=>r[0]===code)
+        if(action==='roster'){
+          if(rows.length!==1 || result.stays?.[code]?.entryId!==entryId)throw Error()
+          open({id:entryId,code,review:link})
+        }else{
+          const next=result.targets?.[code]
+          if(rows.length===1 && next?.entryId===entryId && next.subjectId===subjectId){
+            go(Math.floor(result.rows.indexOf(rows[0])/size)+1)
+            returnTo.current='office-review-'+code
+          }else returnTo.current=''
+        }
+      }
       if (followUp&&!matchesCaseUpdate(result,followUp)) throw Error()
       if(command&&'confirmUpdated' in command) {
         const updated=result.rows.filter(row=>row[0]===command.code)
@@ -226,7 +258,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         } else throw Error()
       }
       if (action==='missing' && resumePage.current) {
-        if (!targetCode) go(resumePage.current)
+        if (!targetCode&&!link) go(resumePage.current)
         resumePage.current=undefined
       }
       show(modern&&action==='tickets'?undefined:result)
@@ -238,7 +270,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       if (!signal.aborted) {
         clear()
         if (stop(action,error)) return
-        tell(failure(error,followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
+        tell(failure(error,link?'無法核對原單，請重新查詢名冊。':followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
           modern&&action==='tickets'&&(targetCode||command)?'未能確認訂票狀態，請查詢工作名單，核對原訂單，勿重複送出。':
           targetCode?'該筆狀態或權限已變更，請重新查詢。':
           command?'未能確認訂票狀態，請核對此人的最新版本與批次，避免重複交辦。':
@@ -321,6 +353,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return seconds>0 && <p key={action} role="status">{tr(label)} · {tr('查詢次數較多，請{0} 秒後再試。',String(seconds))}</p>
   })
   const doc=selected?.result?.Document
+  const reviewTarget=selected?.target
+  const canViewOriginal=modern && doc && selected && reviewTarget && table?.view==='missing' &&
+    selected.code.startsWith(reviewTarget.entryId.slice(0,8).toUpperCase()+'-') &&
+    /^[A-F0-9]{8}-(?:0[1-9]|[1-9]\d+)$/.test(selected.code) &&
+    table.rows.filter(r=>r[0]===selected.code).length===1
+  function viewOriginal(){
+    if(!canViewOriginal||!selected?.result||!table||!reviewTarget)return
+    if(Math.min(Date.parse(selected.result.Until),Date.parse(table.until))<=Date.now())return clear()
+    void run('roster',false,undefined,{
+      code:selected.code,entryId:reviewTarget.entryId,subjectId:reviewTarget.subjectId
+    })
+  }
   const allowReview = !!(typeof api.officeCheck === "function" && grants.documents && table?.view==='missing')
   const roster = table?.view === 'roster'
   const ticket=modern&&grants.documents&&table?.view==='tickets'&&booking?.state==='可訂票'&&
@@ -348,12 +392,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
-      <AnnualOffice table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+      <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         inspectAlignment={inspectAlignment}
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
-        followUp={(code,record,actions)=><OfficeFollowUp key={record.version} code={code} record={record} documents={grants.documents}
+        followUp={(code,record,actions,canRelease)=><OfficeFollowUp canRelease={canRelease} key={record.version} code={code} record={record} documents={grants.documents}
           endsAt={event.endsAt} save={update=>void run('roster',true,update)}>{actions}</OfficeFollowUp>}
-        allocation={event.roomsEnabled?<AnnualRooms event={event} api={api} table={table} reload={()=>void run('roster')}/>:undefined}
+        allocation={event.roomsEnabled?setBusy=><AnnualRooms event={event} api={api} table={table}
+          onBusy={setBusy} reload={()=>{changedRooms.current=true}}/>:undefined}
+        finishAllocation={()=>{
+          if(!changedRooms.current)return
+          changedRooms.current=false
+          void run('roster')
+        }}
         verify={access.verify} original={(id,code)=>open({id,code})} reviewRooms={reviewRooms}
         download={download?()=>void run('download'):undefined} hide={clear}
         openTable={view=>void run(view)}
@@ -361,14 +411,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           if(action==='close'){
             const row=table.rows.find(r=>r[0]===code)
             if(row&&registrationId(table.batchId))setBooking({code,name:row[1],state:row[4]})
-          }else void run(action,false,undefined,code,table.rows.find(r=>r[0]===code)?.[4]==='已核對'?'可訂票':'已交辦')
+          }else void run(action,false,undefined,{
+            code,expectedState:table.rows.find(r=>r[0]===code)?.[4]==='已核對'?'可訂票':'已交辦'
+          })
         }}/>
     </div>
   }
   return <><AdminSectionCard title={tr("正式報名表格")} description={tr("名單最多顯示五分鐘。切換分頁會隱藏資料，回來時會重新確認權限。")}>
     <div className="registration-office sentry-block" data-sentry-block="">
       {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>{tr("返回工作名單")}</Button>}
-      {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} close={()=>reveal(()=>{
+      {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}
+        expectedSubject={entry.review?.subjectId} close={()=>reveal(()=>{
+        if(entry.review&&!waiting('missing')){void run('missing',false,undefined,entry.review);return}
         returnTo.current = 'office-original-'+entry.code
         open(undefined)
       })}
@@ -386,6 +440,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       <div className="toolbar-actions">
         {selected ? <>
           {doc && <Button isDisabled={disabled || !!waiting('confirm')} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
+          {canViewOriginal&&<Button variant="secondary" isDisabled={disabled||!!waiting('roster')} onPress={viewOriginal}>{tr('查看原單')}</Button>}
           <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>{tr("返回名冊")}</Button>
         </> : <>
         {modern?<>{!table&&!busy&&fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}

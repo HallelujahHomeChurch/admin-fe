@@ -15,6 +15,7 @@ import { AnnualTabs } from '../AnnualTabs'
 import { eligible, hasStudio } from '../StudioApi'
 import { clearFeeDraft, FeeEntry, FeeReturn, type DeskTab, type Destination, type FeeLocation, type FeeMemory, type RosterNames } from './entry'
 import { active, actions, ledger, mayWrite, readScopes, sameAccess, type Command, type FeeGrants, type Scope, type View } from './ledger'
+import { OfficeLedger, postEntry } from './posting'
 import { FeePanel } from './FeePanel'
 import { downloadLedger } from './statement'
 import './fees.css'
@@ -60,7 +61,9 @@ export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode})
     return <FeeWorkspace {...props} api={api} grants={capabilities} selected={current} back={next=>{
       memory.location=undefined
       if (!next) clearFeeDraft(memory)
-      navigate(next); select(undefined)
+      const route:Destination|undefined=next?.code ? {...next,consume:()=>navigate(current=>current===route ? {...next,code:undefined} : current)} : next
+      navigate(route)
+      select(undefined)
     }}/>
   }
   return <FeeReturn.Provider value={destination}><FeeEntry.Provider value={(event,table,office=false)=>{
@@ -78,7 +81,7 @@ export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode})
     }
     select({id:event?.eventId,names,office,source,studio:event && eligible(event) && hasStudio(api),
       endsAt:event?.endsAt})
-  }}>{children}</FeeEntry.Provider></FeeReturn.Provider>
+  }}><OfficeLedger.Provider value={{...props,api}}>{children}</OfficeLedger.Provider></FeeEntry.Provider></FeeReturn.Provider>
 }
 
 export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}) {
@@ -131,8 +134,8 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
     show(undefined); fail(''); refresh(n=>n+1)
   }
   const scope=events?.find(s=>s.eventId===id)
-  const jump=!ended && office && source && selected.endsAt && active(selected.endsAt) && source.authorityId
-    ? (tab:DeskTab)=>{removeNames();back({...source,authorityId:source.authorityId!,tab})} : undefined
+  const jump=!ended && office && source && scope && sameAccess(source,scope) && selected.endsAt && active(selected.endsAt) && source.authorityId
+    ? (tab:DeskTab,code?:string)=>{removeNames();back({...source,authorityId:source.authorityId!,tab,code})} : undefined
   if (scope) return <LedgerSession {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
     recheck={()=>{end(true);reload()}} backToDesk={(!source || !jump)&&office?()=>back():undefined} endsAt={selected.endsAt} removeNames={removeNames}
     aliases={names?.eventId===scope.eventId && names.eventVersion===scope.eventVersion && active(names.until)?names:undefined}
@@ -153,7 +156,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
 }
 
 function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,office,jump,studio,endsAt,backToDesk,recheck}:Access & {
-  scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab)=>void;studio?:boolean
+  scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab,code?:string)=>void;studio?:boolean
 }) {
   const tr=useStaffCopy()
   const [view,setView]=useState<View>()
@@ -256,17 +259,12 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
     const controller=new AbortController()
     owner.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])
-    const operationId=crypto.randomUUID()
-    if (write) {
-      clearFeeDraft(memory)
-      memory.interrupted={eventId:scope.eventId,action:write.action,operationId,office}
-    }
     setBusy(true); fail(''); tell('')
     try {
-      const result=await ledger(client,scope,signal,write?{command:write,version:view.version,operationId}:undefined,office?api:undefined)
+      const result=write ? await postEntry(client,memory,scope,view,write,signal,office?api:undefined)
+        : await ledger(client,scope,signal,undefined,office?api:undefined)
       if (signal.aborted || document.hidden) return
       if (write) {
-        memory.interrupted=undefined
         tell(tr(actions[write.action])+' · '+tr('已記錄'))
       } else if (result.version!==view.version) {
         review(false); tell(tr('名單或帳目已更新，請重新核對。'))
@@ -284,7 +282,6 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
       if (controller.signal.aborted || document.hidden) return
       stop('fees',reason)
       const status=registrationFailureStatus(reason)
-      if (write && [400,401,403,404,409,410,422].includes(status)) memory.interrupted=undefined
       if (status===422 && reason instanceof Error && 'code' in reason && reason.code==='invalid_settlement') {
         throw Error(reason.message)
       }
@@ -321,7 +318,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
       </AdminSectionCard>}
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
-      <FeePanel key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
+      <FeePanel key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
         check={()=>void run('check')} post={command=>run(command)}/>
     </>}

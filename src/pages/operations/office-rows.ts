@@ -70,6 +70,8 @@ export function validRoom(stay:Stay) {
 }
 export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
+  if (table.view==='roster' && (codes.size!==table.rows.length ||
+      table.rows.some(([code])=>!code || code.trim()!==code))) return false
   const cases = table.officeCases
   if (cases !== undefined && (table.view !== 'roster' || !cases || typeof cases !== 'object' || Array.isArray(cases) ||
     !Object.entries(cases).every(([code, value]) => codes.has(code) && validCase(value)))) return false

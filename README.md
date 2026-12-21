@@ -743,6 +743,14 @@ listing and removing assignments through the existing management service.
 Additions remain in the live desk. The normal event finance routes and
 older annual server mode keep their named permissions.
 
+In 訂票 select passengers across pages or open one passenger. 登記購票
+records a single real charge in the same journal as 費用. Check the order,
+payer, legs and per-passenger amounts before posting. Use 新增代墊人 first
+for an external payer. 歷次票款 links changes, returns and reversals to the
+original receipt. A second charge on the same order reuses passengers and
+legs but requires its own payer, amount and confirmation. Recording money
+does not confirm issuance. Confirm the ticket separately on the order.
+
 Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
 For up to five minutes the same tab can keep unsent codes, dates, leg
 selections and numeric input in memory. Returning requires the same
