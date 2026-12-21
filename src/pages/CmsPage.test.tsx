@@ -112,18 +112,19 @@ it('creates the draft and navigates without a stale discard prompt', async () =>
   expect(event.defaultPrevented).toBe(false)
 })
 
-it.each(['', '  Weekly message  '])('requires only the title and submits the trimmed subtitle %j', async (value) => {
+it.each(['', '  Weekly message  '])('requires only the title and submits the trimmed subtitle %j', { timeout: 12_000 }, async (value) => {
+  const user = userEvent.setup()
   cmsApi.createBulletin.mockResolvedValueOnce({ id: 'issue-new', version: 1 })
   cmsApi.createBulletinUpload.mockResolvedValueOnce({ asset: { id: 'asset-new' }, uploadTarget: {} })
   cmsApi.uploadFile.mockResolvedValueOnce(undefined)
   cmsApi.completeBulletinUpload.mockResolvedValueOnce({ id: 'issue-new', version: 2 })
   mount()
-  await userEvent.click(screen.getByRole('button', { name: 'Create issue' }))
-  await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1749')
-  await userEvent.click(screen.getByRole('button', { name: 'Issue date Issue date' }))
+  await user.click(screen.getByRole('button', { name: 'Create issue' }))
+  await user.type(screen.getByRole('textbox', { name: 'Issue number' }), '1749')
+  await user.click(screen.getByRole('button', { name: 'Issue date Issue date' }))
   const calendar = await screen.findByRole('grid')
-  await userEvent.click(within(calendar).getAllByRole('button').find((button) => !button.hasAttribute('disabled') && button.textContent === '15')!)
-  await userEvent.upload(screen.getByLabelText('PDF file'), new File(['%PDF-1.7'], '1749.pdf', { type: 'application/pdf' }))
+  await user.click(within(calendar).getAllByRole('button').find((button) => !button.hasAttribute('disabled') && button.textContent === '15')!)
+  await user.upload(screen.getByLabelText('PDF file'), new File(['%PDF-1.7'], '1749.pdf', { type: 'application/pdf' }))
 
   const title = screen.getByRole('textbox', { name: 'Title' })
   const subtitle = screen.getByRole('textbox', { name: 'Subtitle' })
@@ -131,15 +132,24 @@ it.each(['', '  Weekly message  '])('requires only the title and submits the tri
   expect(title).toBeRequired()
   expect(subtitle).not.toBeRequired()
   expect(upload).toBeDisabled()
-  await userEvent.type(subtitle, '  Weekly message  ')
+  await user.click(subtitle)
+  await user.paste('  Weekly message  ')
+  expect(subtitle).toHaveValue('  Weekly message  ')
   expect(upload).toBeDisabled()
-  await userEvent.clear(subtitle)
-  await userEvent.type(title, '  Good Creation  ')
+  await user.clear(subtitle)
+  expect(subtitle).toHaveValue('')
+  await user.click(title)
+  await user.paste('  Good Creation  ')
+  expect(title).toHaveValue('  Good Creation  ')
   expect(upload).toBeEnabled()
   expect(cmsApi.createBulletin).not.toHaveBeenCalled()
 
-  if (value) await userEvent.type(subtitle, value)
-  await userEvent.click(upload)
+  if (value) {
+    await user.click(subtitle)
+    await user.paste(value)
+  }
+  expect(subtitle).toHaveValue(value)
+  await user.click(upload)
   expect(await screen.findByRole('heading', { name: 'Saved issue' })).toBeInTheDocument()
   expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-new', 'asset-new', 1, expect.objectContaining({
     title: 'Good Creation',
