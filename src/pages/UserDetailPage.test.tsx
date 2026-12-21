@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen, within, waitFor } from '@testing-library/react'
+import { act, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,6 +93,24 @@ describe('UserDetailPage', () => {
     cloudApi.getUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 107374182400, overrideBytes: null })
     cloudApi.setUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 128849018880, overrideBytes: 128849018880 })
     operationsApi.listMembers.mockReset().mockResolvedValue([{ id: 'member-7', accountUserId: 'user-42', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
+  })
+
+  it('ignores a late membership response after leaving the user page', async () => {
+    let finish!: (members: unknown[]) => void
+    const pending = new Promise<unknown[]>(resolve => { finish = resolve })
+    operationsApi.listMembers.mockReturnValueOnce(pending)
+    const page = renderPage()
+    await waitFor(() => expect(operationsApi.listMembers).toHaveBeenCalledOnce())
+    const { signal } = operationsApi.listMembers.mock.calls[0][0]
+    page.unmount()
+    expect(signal.aborted).toBe(true)
+
+    const readId = vi.fn(() => 'late')
+    await act(async () => {
+      finish([{ get id() { return readId() } }])
+      await pending
+    })
+    expect(readId).not.toHaveBeenCalled()
   })
 
   it('links an active verified member from the account information card', async () => {

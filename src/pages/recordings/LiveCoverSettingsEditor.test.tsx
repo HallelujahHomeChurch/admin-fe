@@ -10,6 +10,28 @@ vi.mock('./RecordingCoverUploadField',()=>({RecordingCoverUploadField:({uploadIm
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:cover');vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})})
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 function api(){return {getLiveCoverSettings:vi.fn().mockResolvedValue({revision:4,selection:{mode:'auto'},coverState:'waiting'}),setLiveCoverSettings:vi.fn(),uploadLiveCover:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverUpload:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverContent:vi.fn().mockResolvedValue(new Blob(['jpeg'],{type:'image/jpeg'}))}}
+it('ignores a late thumbnail response after switching clients', async () => {
+  const old = api()
+  let finish!: (settings: unknown) => void
+  const pending = new Promise(resolve => { finish = resolve })
+  old.getLiveCoverSettings.mockReturnValueOnce(pending)
+  const editor = (client: ReturnType<typeof api>) => (
+    <LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" disabled={false} onDirtyChange={() => {}}/></LocaleProvider>
+  )
+  const page = render(editor(old))
+  expect(old.getLiveCoverSettings).toHaveBeenCalledOnce()
+  const signal = old.getLiveCoverSettings.mock.calls[0][1]
+  page.rerender(editor(api()))
+  expect(signal.aborted).toBe(true)
+  const automatic = () => screen.getByRole('radio', {name: 'Capture a live frame automatically'})
+  await waitFor(() => expect(automatic()).toBeChecked())
+  await act(async () => {
+    finish({revision: 3, selection: {mode: 'custom', uploadId: 'stale'}, coverState: 'ready', coverId: 'stale'})
+    await pending
+  })
+  expect(automatic()).toBeChecked()
+})
+
 it('keeps the defaults compact until a custom image is ready, then previews it below upload',async()=>{
  const client=api();vi.useFakeTimers()
  await act(async()=>render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>))
