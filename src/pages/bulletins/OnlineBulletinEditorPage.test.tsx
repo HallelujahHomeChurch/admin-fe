@@ -26,6 +26,17 @@ function EditorProviders({children}:PropsWithChildren){
 }
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<EditorProviders><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></EditorProviders>},{path:'/content/bulletins/:issueId',element:<h1>Bulletin details</h1>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content'}));fireEvent.click(await screen.findByRole('button',{name:'Content editing'}));return findTextEditor('Original paragraph')}
+// A refresh can replace the button while the dialog or toolbar is visible.
+// Re-query on each attempt and keep the click outside the retried assertion.
+async function clickReady(name:string,dialog?:'dialog'|'alertdialog'){
+  const button=await waitFor(()=>{
+    const scope=dialog?within(screen.getByRole(dialog)):screen
+    const action=scope.getByRole('button',{name})
+    expect(action).toBeEnabled()
+    return action
+  })
+  fireEvent.click(button)
+}
 beforeEach(()=>{vi.resetAllMocks();getBulletin.mockResolvedValue({id:'issue',issueNumber:1747,version:5,publicationOutcome:{status:'draft',availability:{pdf:false,traditional:false,simplified:false},current:{pdf:false,traditional:false,simplified:false}}});localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api,getBulletin}} as never)})
 describe('online bulletin editor',()=>{
   it('keeps published historical failures out of the content workspace and offers no duplicate publish',async()=>{
@@ -106,8 +117,18 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByText(/Member edition updated to version/i)).not.toBeInTheDocument()
     expect(screen.getByText('Version 1',{selector:'dd'})).toBeVisible()
     expect(screen.getByText('Version 2 · Saved')).toBeVisible()
+    let finishLoading!: () => void
+    const loading=new Promise<void>(resolve=>{finishLoading=resolve})
+    api.getOnlineBulletinRevision.mockImplementationOnce(async()=>{
+      await loading
+      return {documentId:current.documentId,revision:1,document:structuredClone(state.local!.document)}
+    })
     fireEvent.click(update)
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Publish online'}))
+    const dialog=await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('button',{name:'Publish online'})).toBeDisabled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    await act(async()=>{finishLoading();await loading})
+    await clickReady('Publish online','alertdialog')
     expect(await screen.findByText('Member edition updated to version 2')).toBeVisible()
     expect(api.publishOnlineBulletin).toHaveBeenCalledTimes(1)
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
@@ -206,9 +227,9 @@ describe('online bulletin editor',()=>{
     renderPage();await screen.findByRole('article')
     expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
     const more=screen.getByText('More actions').closest('details')!;more.open=true;fireEvent(more,new Event('toggle'))
-    fireEvent.click(await screen.findByRole('button',{name:'Sync from Traditional'}))
+    await clickReady('Sync from Traditional')
     expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Generate this version'}))
+    await clickReady('Generate this version','dialog')
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},9,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:false},expect.any(AbortSignal)))
     expect(screen.queryByText('source_publication_changed')).not.toBeInTheDocument()
   })
@@ -753,8 +774,8 @@ describe('online bulletin editor',()=>{
     })
     renderPage();await screen.findByRole('heading',{name:'Edit online bulletin'})
     const advanced=screen.getAllByText('More actions')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'))
-    fireEvent.click(await screen.findByRole('button',{name:'Publish qualified saved draft'}))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish this saved draft'}))
+    await clickReady('Publish qualified saved draft')
+    await clickReady('Publish this saved draft','dialog')
     await screen.findByRole('button',{name:'Unpublish online'})
     expect(screen.getByText('A publication receipt was recorded. Current availability is shown by the refreshed channel status.')).toBeVisible()
     expect(screen.queryByText('receipt-integrated')).not.toBeInTheDocument()
