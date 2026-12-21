@@ -592,7 +592,7 @@ An uncertain result requires a fresh read before another action.
 
 Global administrators can use 另建新場次 on an annual schedule. If the desk
 opens directly, choose 返回排程 first. Verify the copied name, Taiwan dates,
-early members and general reviewers. The new event uses the current standard
+early members only. Annual schedules ignore legacy general reviewers. The new event uses the current standard
 annual template and a fresh ID. Existing applications and event-specific
 sensitive assignments stay with the original event. Choose 預覽排程, then
 確認建立新場次. The new schedule starts paused. Check 場次綁定資訊 for the
@@ -661,6 +661,25 @@ of this check. Hiding the page discards the result immediately. The server
 remains responsible for authorizing each new read, decision and download.
 Only annual events expose the manager list. Supplement deadlines also require
 the protected annual form.
+
+### Annual ticket work
+
+A ticket-only assignment opens 代訂清單 without the full roster or journal.
+All ticket operators and managers for this event see its delegated passengers,
+English names, per-leg purchases and ticket notes. Any operator for this event
+can record and update purchases for assigned or issued cases without a transfer. Current operators can add ticket notes to any passenger visible on this event’s ticket desk without starting or transferring a booking. Each entry retains its author and time. Corrections still require the handler or a manager. Administrative notes and the
+reconciliation download require separate management access. Before a write
+the tab stores only its operation ID scoped to the user and event version.
+Check its status on return. Clear an unresolved notice only after verifying
+the order with a manager.
+For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual event.
+Check the flight and current assignment before entering passenger details.
+Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
+charge including past purchases. Check original transactions before adding
+another charge. 更新交易資料與票號 updates an existing purchase. 登記並完成訂票 posts the purchase and completes booking atomically. Participant payments remain separate.
+Unknown results must be checked against the original operation and order.
+The restricted reconciliation file is Excel XML with numeric amounts and text identifiers.
+Office notes are distinct from participant requests and excluded from exports.
 
 ### Annual workspace and assisted review
 
@@ -753,8 +772,7 @@ records a single real charge in the same journal as 費用. Check the order,
 payer, legs and per-passenger amounts before posting. Use 新增代墊人 first
 for an external payer. 歷次票款 links changes, returns and reversals to the
 original receipt. A second charge on the same order reuses passengers and
-legs but requires its own payer, amount and confirmation. Recording money
-does not confirm issuance. Confirm the ticket separately on the order.
+legs but requires its own payer, amount and confirmation. Contextual ledger entries record money only. Use the ticket desk for a new purchase that completes booking.
 
 Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
 For up to five minutes the same tab can keep unsent codes, dates, leg

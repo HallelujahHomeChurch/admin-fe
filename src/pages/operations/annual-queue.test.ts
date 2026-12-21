@@ -137,7 +137,7 @@ it('separates scheduled follow-ups and completed contact from a change of delega
 it.each(['已核對','資料齊備'])('allows complete delegated bookings without a second review (%s)',status=>{
   const {table,row}=example()
   row[4]=status
-  expect(classify(table,row)).toMatchObject({ready:true,attention:false,ticket:'可交辦'})
+  expect(classify(table,row)).toMatchObject({ready:true,attention:false,ticket:'待訂票'})
   expect(previewAlignment(table).counts['資料齊備']).toBe(1)
   table.documentTasks={[row[0]]:['returned']}
   expect(classify(table,row)).toMatchObject({ready:false,attention:true})

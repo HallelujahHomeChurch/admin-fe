@@ -85,6 +85,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   if(!enabled || !event || !access || !fees || !memory) return
   const person=(code:string)=>code==='office'?tr('辦公室'):aliases.has(code)?aliases.get(code)+' · '+code:code
   const draft=memory.draft
+  const unified=event&&'ticketDeskEnabled' in event&&event.ticketDeskEnabled===true
   const canEdit=view?.status==='draft' && !memory.interrupted && !busy && !draft && !delay
   const toggle=(code:string)=>{
     if (!canEdit || !candidates.has(code)) return
@@ -144,8 +145,8 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
       <>
         <div className="ticket-tools">
           {view.status==='draft'?<>
-            <b>{tr('已選')} {selection.length} {tr('人')}</b>
-            <Button variant="primary" isDisabled={!selection.length||!canEdit} onPress={register}>{tr('登記購票')}</Button>
+            {!unified&&<><b>{tr('已選')} {selection.length} {tr('人')}</b>
+            <Button variant="primary" isDisabled={!selection.length||!canEdit} onPress={register}>{tr('登記購票')}</Button></>}
             <Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('新增代墊人')}</Button>
           </>:<Button onPress={openLedger}>{tr(statuses[view.status])} · {tr('前往費用')}</Button>}
           <Button variant="secondary" isDisabled={busy} onPress={()=>verify(()=>detail(''))}>{tr('歷次票款')} · {history.receipts.length}</Button>
@@ -158,10 +159,10 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
           close={()=>detail(undefined)} edit={canEdit?open:undefined}/>}
       </>}
     {editor&&view&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
-      onUsePayer={payer=>open({action:'buy',payer,passengers:selection.length?selection:undefined})}/>}
+      onUsePayer={unified?undefined:payer=>open({action:'buy',payer,passengers:selection.length?selection:undefined})}/>}
   </section>
   function checkbox(code:string) {
-    if(!canEdit || !candidates.has(code))return null
+    if(unified || !canEdit || !candidates.has(code))return null
     return <input type="checkbox" aria-label={tr('選取乘客')+' '+code} checked={selection.includes(code)}
       disabled={selection.length>=100&&!selection.includes(code)} onChange={()=>toggle(code)}/>
   }
@@ -181,7 +182,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
     if (total) return <Button variant="secondary" onPress={()=>verify(()=>{dismiss();detail(code)})}>
       {tr('歷次票款')} · {tr('實扣淨額')} {money(total.amount)}
     </Button>
-    if(canEdit && candidates.has(code)) return <Button variant="secondary"
+    if(!unified && canEdit && candidates.has(code)) return <Button variant="secondary"
       onPress={()=>open({action:'buy',passengers:[code]},dismiss)}>{tr('登記購票')}</Button>
     return null
   }

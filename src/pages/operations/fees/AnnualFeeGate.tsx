@@ -20,7 +20,7 @@ import { FeePanel } from './FeePanel'
 import { downloadLedger } from './statement'
 import './fees.css'
 
-type Selection = {id?:string; names?:RosterNames; office?:boolean; source?:FeeLocation; studio?:boolean; endsAt?:string}
+type Selection = {deskEvent?:import('../EditDeadline').AnnualEvent;id?:string; names?:RosterNames; office?:boolean; source?:FeeLocation; studio?:boolean; endsAt?:string}
 type Props = {client:Client; memory:FeeMemory}
 type Access = Props & {api:WindowProps['api']; grants:FeeGrants; back:(destination?:Destination)=>void}
 
@@ -79,7 +79,7 @@ export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode})
         authorityId:event.authorityId, assignmentId:event.assignmentId,
       }
     }
-    select({id:event?.eventId,names,office,source,studio:event && eligible(event) && hasStudio(api),
+    select({deskEvent:event,id:event?.eventId,names,office,source,studio:event && eligible(event) && hasStudio(api),
       endsAt:event?.endsAt})
   }}><OfficeLedger.Provider value={{...props,api}}>{children}</OfficeLedger.Provider></FeeEntry.Provider></FeeReturn.Provider>
 }
@@ -136,7 +136,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   const scope=events?.find(s=>s.eventId===id)
   const jump=!ended && office && source && scope && sameAccess(source,scope) && selected.endsAt && active(selected.endsAt) && source.authorityId
     ? (tab:DeskTab,code?:string)=>{removeNames();back({...source,authorityId:source.authorityId!,tab,code})} : undefined
-  if (scope) return <LedgerSession {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
+  if (scope) return <LedgerSession deskEvent={jump&&selected.deskEvent?.ticketDeskEnabled?selected.deskEvent:undefined} {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
     recheck={()=>{end(true);reload()}} backToDesk={(!source || !jump)&&office?()=>back():undefined} endsAt={selected.endsAt} removeNames={removeNames}
     aliases={names?.eventId===scope.eventId && names.eventVersion===scope.eventVersion && active(names.until)?names:undefined}
     back={()=>{removeNames(); memory.location=undefined; clearFeeDraft(memory); pick(undefined); reload()}}/>
@@ -155,8 +155,8 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   </AdminEditorPageLayout>
 }
 
-function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,office,jump,studio,endsAt,backToDesk,recheck}:Access & {
-  scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab,code?:string)=>void;studio?:boolean
+function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,removeNames,office,jump,studio,endsAt,backToDesk,recheck}:Access & {
+  deskEvent?:Selection['deskEvent'];scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab,code?:string)=>void;studio?:boolean
 }) {
   const tr=useStaffCopy()
   const [view,setView]=useState<View>()
@@ -327,7 +327,7 @@ function LedgerSession({client,api,scope,grants,memory,back,aliases,removeNames,
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
       </AdminSectionCard>}
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
-      <FeePanel key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
+      <FeePanel deskEvent={deskEvent} windows={api} key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
         check={()=>void run('check')} refreshMail={reload} post={command=>run(command)}/>
     </>}

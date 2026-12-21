@@ -7,7 +7,7 @@ export type FeeGrants = ReturnType<typeof registrationGrants>
 export type Binding = {authorityId:string; assignmentId?:string}
 export type Scope = Partial<Binding> & {eventId:string; eventVersion:string; title:string; expiresAt:string}
 export const modes = {office:'代訂', independent:'自行購票', cancelled:'已取消', pending:'待釐清', payer:'代墊人'}
-export const bookingLabels = {none:'未交辦', assigned:'已交辦', issued:'已核實出票'}
+export const bookingLabels = {none:'待訂票', assigned:'訂票中', issued:'已出票'}
 export const legs = {both:'全程', out:'去程', back:'回程'}
 export const actions = {
   fee:'設定團費', payer:'新增代墊人', buy:'登記購票', change:'改票加價', return:'平台實退',

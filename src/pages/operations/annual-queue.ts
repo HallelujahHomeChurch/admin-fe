@@ -43,7 +43,7 @@ export function classify(t:OfficeTable, r:string[]) {
   if (followDue || contact&&!deferred&&!resolved) tasks.push('待聯絡')
   if (chase&&!deferred&&!resolved) tasks.push('待追蹤異動')
   const booked=/^已(交辦|出票)/.test(check)
-  const ticket=booked?check:independent?'已確認自行安排':ready?'可交辦':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
+  const ticket=booked?check:independent?'已確認自行安排':ready?'待訂票':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
   return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,followAt,deferred}
 }
 
@@ -51,7 +51,7 @@ export function classify(t:OfficeTable, r:string[]) {
 // provider calls, record updates or per-person export.
 export function previewAlignment(t:OfficeTable) {
   if(t.view!=='roster') throw Error('請先讀取名單')
-  const counts={'已交辦或出票':0,'資料齊備':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
+  const counts={'訂票中或已出票':0,'資料齊備':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
   const orders=new Set<string>()
   let people=0,unknown=false
   for(const row of t.rows) {
@@ -60,7 +60,7 @@ export function previewAlignment(t:OfficeTable) {
     const {stay,ready,waiting,chase,review}=classify(t,row)
     if(stay) orders.add(stay.entryId)
     else unknown=true
-    if(/^已(交辦|出票)/.test(row[4])) counts['已交辦或出票']++
+    if(/^已(交辦|出票)/.test(row[4])) counts['訂票中或已出票']++
     else if(chase||contactChoices.has(row[3])||!stay) counts['其他例外']++
     else if(ready) counts['資料齊備']++
     else if(row[4]==='不適用') counts['自行安排']++

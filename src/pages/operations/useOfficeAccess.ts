@@ -30,6 +30,8 @@ export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindow
   const access = useSummaryAccess(api, event, row => !!event &&
     row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
+    (!('canExportTickets' in event && event.canExportTickets===true) || ('canExportTickets' in row && row.canExportTickets===true)) &&
+    (!('ticketOperator' in event && event.ticketOperator===true) || ('ticketOperator' in row && row.ticketOperator===true)) &&
     (!event.globalAdmin || row.globalAdmin === true) &&
     (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), () => denied(false))
 

@@ -69,7 +69,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
           {buy&&row&&<small>{tr(row.mode==='cancelled'?'已取消':row.mode==='independent'?'出票後改自訂':bookingLabels[row.booking])}</small>}
         </button>
       })}
-      {!available.length&&<p>{tr(buy?'沒有符合的乘客。代訂者請先完成交辦。':'請選擇原交易及要處理的乘客。')}</p>}
+      {!available.length&&<p>{tr(buy?'沒有符合的乘客。代訂者請先開始訂票。':'請選擇原交易及要處理的乘客。')}</p>}
     </div>
   </>
   return <fieldset onChangeCapture={e=>{
@@ -101,7 +101,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
     <fieldset className="fee-lines">
       <legend>{tr('乘客與航段')} · {codes.length} {tr('人')} · {selected.length} / 100 {tr('列')}</legend>
       {buy&&<>
-        <small>{tr('全程含單程特例。分開購買時，依原單分別登記去程、回程。核實出票請回訂票頁。')}</small>
+        <small>{tr('全程含單程特例。分開購買時，依原單分別登記去程、回程。')}</small>
         {view.rows.some(r=>r.mode==='cancelled'||r.mode==='independent'&&r.booking==='issued')&&
           <small>{tr('已取消或出票後改自訂者仍要登記原代訂票及平台實退，未退金額列入個人費用。')}</small>}
         {oneEach&&!!selected.length&&<label>{tr('套用全部乘客')}

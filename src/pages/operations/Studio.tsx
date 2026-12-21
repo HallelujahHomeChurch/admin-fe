@@ -120,24 +120,26 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
     }
   }
   return <>
-    <AdminSectionCard title="報名表單">
-      <p>基本資料、訂票、護照與住宿依原場次規則辦理，無法在此更改。附加題目於報名後填寫，不影響名額或核准狀態。</p>
-      <p>請勿要求填寫證件號碼或其他敏感資料。</p>
+    <AdminSectionCard title="附加題目" actions={!busy&&current&&draft&&!answers?<div className="toolbar-actions studio-controls">
+        <Button variant="secondary" isDisabled={!!invalid} onPress={() => show(!simulate)}>{simulate ? '回到編輯' : '預覽填寫'}</Button>
+        <Button variant={dirty?'primary':'secondary'} isDisabled={!!invalid || !dirty} onPress={() => run('save')}>儲存草稿</Button>
+        {current.version && <Button variant="secondary" onPress={() => run('answers')}>查看答卷</Button>}
+      </div>:undefined}>
       {current?.publishLocked && <p role="status">本場報名受保護，僅可編輯草稿</p>}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">正在核對表單…</p>}
       {notice && <p role="status">{notice}</p>}
       {!current && !busy && <Button onPress={() => run('query')}>讀取附加題目</Button>}
+      <div className="studio-meta">
       {current && <p>{current.version ? '發布版本 ' + current.version.slice(0, 8) : '尚未發布'} · {dirty ? '離開前請儲存草稿' : '草稿已儲存'}</p>}
+      <details><summary>填寫規則</summary>基本資料、訂票、護照與住宿依原場次規則辦理。附加題目於報名後填寫，不影響名額或核准狀態。</details>
+      </div>
+      {!simulate&&!answers&&<small>請勿要求填寫證件號碼或其他敏感資料。</small>}
     </AdminSectionCard>
     {!busy && answers && <StudioAnswers {...answers} go={n => run('answers', n)} close={() => display(undefined)}/>}
     {!busy && current && draft && !answers && <>
       <div className="studio-editor">
-        <div className="toolbar-actions">
-        <Button variant="secondary" isDisabled={!!invalid} onPress={() => show(!simulate)}>{simulate ? '回到編輯' : '預覽填寫'}</Button>
-        <Button variant="secondary" isDisabled={!!invalid || !dirty} onPress={() => run('save')}>儲存草稿</Button>
-        {current.version && <Button variant="secondary" onPress={() => run('answers')}>查看答卷</Button>}
-      </div>
+
       {!simulate && <StudioTemplates draft={draft} api={api} eventId={event.eventId} use={edit}/>}
       <div className="studio-columns">
         {!simulate && <nav aria-label="表單區段">
