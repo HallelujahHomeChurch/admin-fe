@@ -5,8 +5,9 @@ const sourceID = 'a'.repeat(32)
 const checksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
 // SHA-256 of 32 MiB + 1 zero bytes, computed independently of the uploader.
 const threeBlockChecksum = 'bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a'
-// Real multi-block hashing can take over six seconds under V8 coverage and CPU contention.
-const threeBlockTimeout = 10_000
+// Real 32 MiB + 1 byte hashing took up to 43 s under V8 and CPU contention.
+// Keep this allowance local to the three tests that process the full file.
+const threeBlockTimeout = 60_000
 const threeBlockFile = new File([new Uint8Array((32 << 20) + 1)], 'video.mp4')
 
 afterEach(() => vi.unstubAllGlobals())
