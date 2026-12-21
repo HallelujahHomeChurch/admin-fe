@@ -4,7 +4,7 @@ import type { OfficeTable } from '../office-rows'
 import type { Action, Binding, Line } from './ledger'
 
 export type DeskTab = '名單' | '訂票' | '住宿' | '報名表單'
-export type Destination = Binding & {eventId:string;eventVersion:string;tab:DeskTab}
+export type Destination = Binding & {eventId:string;eventVersion:string;tab:DeskTab; code?:string; consume?:()=>void}
 export const FeeReturn = createContext<Destination|undefined>(undefined)
 export const FeeEntry = createContext<((event?:RegistrationWindowSummary, table?:OfficeTable, office?:boolean)=>void) | undefined>(undefined)
 

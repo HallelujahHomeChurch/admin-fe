@@ -118,6 +118,10 @@ it('records a split purchase and keeps the original issuer and private fields ou
   expect(await screen.findByText(/合計須等於本筆交易/)).toBeVisible()
   set('ABCD1234-02 · 去程','333')
   await click('確認登記')
+  expect(await screen.findByText(/已有相關交易/)).toBeVisible()
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByLabelText('已核對原始憑證，確認為另一筆扣款。'))
+  await click('確認登記')
   await waitFor(()=>expect(save).toHaveBeenCalledTimes(1))
   expect(save.mock.calls[0][1].command).toEqual({action:'buy',order:'O-1234',payer:'office',ref:'T-0002',
     amount:555,date:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),lines:[

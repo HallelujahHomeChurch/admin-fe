@@ -1,11 +1,21 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
-import {afterEach,expect,it,vi} from 'vitest'
+import {afterAll,beforeAll,afterEach,expect,it,vi} from 'vitest'
 import {useAuth} from '../../../auth/auth-context'
 import {RegistrationsPage} from '../RegistrationsPage'
 import {fixture} from './fixture.test-data'
 import type {Command} from './ledger'
 
 vi.mock('../../../auth/auth-context',()=>({useAuth:vi.fn()}))
+// jsdom does not implement the native modal methods.
+const dialog=HTMLDialogElement.prototype
+beforeAll(()=>{
+  dialog.showModal=function(){this.open=true}
+  dialog.close=function(){this.open=false}
+})
+afterAll(()=>{
+  Reflect.deleteProperty(dialog,'showModal')
+  Reflect.deleteProperty(dialog,'close')
+})
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 const button=(name:string|RegExp)=>screen.findByRole('button',{name})
 async function click(name:string|RegExp){fireEvent.click(await button(name))}
@@ -299,4 +309,132 @@ it('requires both management and export permission even when the office view adv
   await screen.findByText('逐人明細')
   expect(screen.queryByText('下載對帳')).toBeNull()
   expect(await button('登記購票')).toBeEnabled()
+})
+
+async function ticketRoster(assigned=false) {
+  const ctx=setup({assigned})
+  const {roster,view}=ctx
+  roster.rows.slice(0,2).forEach(row=>{
+    row[1]='同名乘客'
+    row[3]='請辦公室協助訂票'
+    row[4]='已出票'
+  })
+  view.entries=[]; view.operationIds=[]
+  await click('訂票')
+  await screen.findByRole('checkbox',{name:'選取乘客 '+ctx.people[0]})
+  return ctx
+}
+
+it.each([false,true])('selects a same-name pair once, registers one charge and finds it in both tabs, assigned %s',async assigned=>{
+  const {people,decide,challenge,view,office}=await ticketRoster(assigned)
+  for (const code of people.slice(0,2)) fireEvent.click(screen.getByRole('checkbox',{name:'選取乘客 '+code}))
+  await click('登記購票')
+  await screen.findByRole('dialog')
+  fill('付款人',people[1])
+  fill('本筆金額（元）','21001')
+  await click('確認登記')
+  await screen.findByText(/登記購票 · T-0001 · 已記錄/)
+  const command=view.entries[0]
+  expect(command).toMatchObject({action:'buy',order:'O-0001',ref:'T-0001',payer:people[1],amount:21001,lines:[
+    {code:people[0],amount:10501,leg:'both'},{code:people[1],amount:10500,leg:'both'}]})
+  expect(decide).toHaveBeenCalledOnce()
+  expect(decide).toHaveBeenCalledWith(expect.objectContaining({office:true,authorityId:office.authorityId,command}),expect.anything())
+  expect(screen.getByRole('button',{name:'查詢票款 '+people[0]})).toHaveTextContent('10,501')
+  await click('查詢票款 '+people[0])
+  const history=await screen.findByRole('dialog')
+  expect(history).toHaveTextContent('T-0001')
+  fireEvent.click(within(history).getByRole('button',{name:'同訂單再登一筆'}))
+  await screen.findByLabelText('本筆金額（元）')
+  expect(screen.getByLabelText('付款人')).toHaveValue('')
+  expect(screen.getByLabelText('訂單碼')).toHaveValue('O-0001')
+  expect(screen.getByLabelText('交易碼')).not.toHaveValue('T-0001')
+  await click('關閉')
+  await click('費用')
+  await screen.findByText(/歷次登記/)
+  expect(screen.getAllByText(/T-0001/).length).toBeGreaterThan(0)
+  expect(decide).toHaveBeenCalledOnce()
+  expect(challenge).toHaveBeenCalledOnce()
+})
+
+it('requires checking the original operation across desks when the response is lost',async()=>{
+  const {people,decide,view}=await ticketRoster(true)
+  decide.mockImplementationOnce(async ({operationId,command})=>{
+    view.operationIds.push(operationId);view.entries.push(command);view.version=crypto.randomUUID()
+    throw Error('lost')
+  })
+  fireEvent.click(screen.getByRole('checkbox',{name:'選取乘客 '+people[0]}))
+  await click('登記購票')
+  await screen.findByRole('dialog')
+  fill('付款人','office')
+  fill('本筆金額（元）','5300')
+  await click('確認登記')
+  await click('核對上次操作')
+  await screen.findByText(/查到這筆操作/)
+  expect(await button('登記購票')).toBeDisabled()
+  await click('已核對紀錄')
+  expect(decide).toHaveBeenCalledOnce()
+})
+
+it('checks the current assignment before revealing fares on the ticket tab',async()=>{
+  const ctx=setup({assigned:true})
+  ctx.office.assignmentId=crypto.randomUUID()
+  await click('訂票')
+  await screen.findByText('無法核對票款，請重新查詢。')
+  expect(ctx.query.mock.calls.some(([q])=>q.eventId&&q.annualSettlement)).toBe(false)
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+})
+
+it('anchors a split-order refund to the selected passenger and preserves the other fare',async()=>{
+  const {people:[a,b],view,decide}=await ticketRoster()
+  for(const code of [a,b]) fireEvent.click(screen.getByRole('checkbox',{name:'選取乘客 '+code}))
+  await click('登記購票')
+  await screen.findByRole('dialog')
+  fill('付款人',b)
+  fill('套用全部乘客','out')
+  fill('本筆金額（元）','9201')
+  await click('確認登記')
+  await click('查詢票款 '+a)
+  await click('同訂單再登一筆')
+  expect(await screen.findByLabelText('套用全部乘客')).toHaveValue('out')
+  expect(screen.getByLabelText('本筆金額（元）')).toHaveValue('')
+  await click('關閉')
+  await click('查詢票款 '+a)
+  await click('平台實退')
+  await click('帶入所選可退餘額')
+  expect(screen.getByLabelText('本筆金額（元）')).toHaveValue('4601')
+  await click('確認登記')
+  await screen.findByText(/平台實退 · T-0002 · 已記錄/)
+  expect(view.entries[1]).toMatchObject({action:'return',original:'T-0001',amount:4601,
+    lines:[{code:a,leg:'out',amount:4601}]})
+  expect(await button('查詢票款 '+a)).toHaveTextContent('已全退')
+  expect(await button('查詢票款 '+b)).toHaveTextContent('4,600')
+  await click('查詢票款 '+a)
+  expect(within(await screen.findByRole('dialog')).queryByRole('button',{name:'平台實退'})).toBeNull()
+  expect(decide).toHaveBeenCalledTimes(2)
+})
+
+it('allows entering a single charge directly from passenger details without reselecting the name',async()=>{
+  const {people:[a],view}=await ticketRoster(true)
+  fireEvent.click(screen.getAllByRole('button',{name:/同名乘客/})[0])
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'登記購票'}))
+  await screen.findByLabelText('付款人')
+  fill('付款人','office')
+  fill('本筆金額（元）','8200')
+  await click('確認登記')
+  expect(await button('查詢票款 '+a)).toHaveTextContent('8,200')
+  expect(view.entries[0].lines).toEqual([{code:a,leg:'both',amount:8200}])
+})
+
+it.each(['名單','訂票'])('guards close from %s while a charge is outstanding or unconfirmed',async tab=>{
+  const {people:[a],roster,view,decide}=setup({assigned:true})
+  roster.rows[0].splice(3,2,'請辦公室協助訂票','已交辦')
+  Object.assign(roster,{batchId:crypto.randomUUID(),officeCases:{[a]:{version:crypto.randomUUID(),kind:'order'}}})
+  view.rows[0].booking='assigned'
+  if (tab==='訂票')await click(tab)
+  await click('查原訂單')
+  const details=within(await screen.findByRole('dialog'))
+  expect(details.queryByText('查證未購票')).toBeNull()
+  await details.findByText(/款項未退清前/)
+  expect(details.queryByText('查證未購票')).toBeNull()
+  expect(decide).not.toHaveBeenCalled()
 })

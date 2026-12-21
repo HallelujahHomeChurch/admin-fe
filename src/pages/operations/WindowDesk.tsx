@@ -1,6 +1,6 @@
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { ArrowLeft, Settings } from 'lucide-react'
-import { AnnualWorkspace } from './annual-context'
+import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { DeskSettings } from './AnnualWorkspace'
 import { Studio } from './Studio'
 import { eligible, hasStudio } from './StudioApi'
@@ -11,7 +11,7 @@ import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { AnnualTabs } from './AnnualTabs'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
@@ -45,8 +45,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const destination=useContext(FeeReturn)
-  const initial=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
-    destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId ? destination.tab : '名單'
+  const sameDesk=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
+    destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId
+  const initial=sameDesk ? destination.tab : '名單'
   const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'?'名單':initial)
   const [editing,setEditing]=useState(initial==='報名表單')
   const [deadline,setDeadline]=useState('')
@@ -69,6 +70,16 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   // The bound annual desk advertises room support to both global and
   // assigned staff. Keep the basic desk for ordinary and older windows.
   const modern=annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
+  const [position]=useState<AnnualPosition>(()=>sameDesk && modern && annualFees && destination.code &&
+    !event.paused && Date.parse(event.endsAt)>Date.now()
+    ? {jump:{code:destination.code,expires:Date.now()+300000}} : {})
+  const consumed=useRef(false)
+  useLayoutEffect(()=>{
+    if (!consumed.current && destination?.code){
+      consumed.current=true
+      destination.consume?.()
+    }
+  },[destination])
   const scoped=typeof event.intakePaused==='boolean'
   const roomEnabled=typeof event.stayLocked==='boolean' && typeof api.stayDesk==='function'
   const controls={
@@ -208,7 +219,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,edit,initialTab:tab,onTab:choose,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
+      <AnnualWorkspace.Provider value={{target,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {studio ? <>
         {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>{choose(next);setEditing(false)}}
           fees={showFees?()=>showFees(event,undefined,true):undefined}/></div> :

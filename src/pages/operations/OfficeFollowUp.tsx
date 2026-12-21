@@ -4,7 +4,8 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { taipei } from './registration-time'
 import { caseLabels, needsOrderDecision, type CaseUpdate, type CaseOutcome, type OfficeCase, type OrderDecision } from './office-rows'
 
-export function OfficeFollowUp({code,record,endsAt,documents,save,children}:{
+export function OfficeFollowUp({code,record,endsAt,documents,save,children,canRelease=true}:{
+  canRelease?:boolean
   code:string; record:OfficeCase; endsAt:string; documents:boolean; save:(update:CaseUpdate)=>void; children?:ReactNode
 }) {
   const tr = useStaffCopy()
@@ -31,14 +32,14 @@ export function OfficeFollowUp({code,record,endsAt,documents,save,children}:{
       {options.map(key=><option key={key} value={key}>{tr(caseLabels[key])}</option>)}
       {canDecide&&<optgroup label={tr('核實原訂單')}>
         <option value="verifiedIssued">{tr('核實已出票')}</option>
-        <option value="voided">{tr('確認原交辦已解除')}</option>
+        {canRelease&&<option value="voided">{tr('確認原交辦已解除')}</option>}
       </optgroup>}
     </select></label>
     {decision&&canDecide?<><p>{tr('這會更新訂票狀態，不會向平台下單、扣款或退款。')}</p>
       <label><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/>
         {tr(choice==='verifiedIssued'?'已逐人查驗原訂單和出票證明，確認此人已出票。資料異動仍須追蹤。':'已逐人查驗原平台，確認訂單已作廢或查無訂單，且沒有未結清款項。')}</label>
-      <Button isDisabled={!checked} onPress={()=>{
-        if(checked&&!document.hidden)save({code,version:record.version,outcome:choice,confirmed:true})
+      <Button isDisabled={!checked||choice==='voided'&&!canRelease} onPress={()=>{
+        if(checked&&!document.hidden&&(choice!=='voided'||canRelease))save({code,version:record.version,outcome:choice,confirmed:true})
       }}>{tr(choice==='verifiedIssued'?'確認核實已出票':'確認解除原交辦')}</Button>
     </>:<>
     {choice && choice!=='independent'&&<>
@@ -58,8 +59,8 @@ export function CloseAssignment({onClose}:{onClose:()=>void}) {
   const tr = useStaffCopy()
   const [checked,setChecked] = useState(false)
   return <section className="annual-case">
-    <p>{tr('只有確認未購票才能結束這次交辦。已付款、已出票或結果不明請保留交辦，繼續追蹤。')}</p>
-    <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> {tr('已向交辦對象和原平台查證，確定未購票')}</label>
+    <p>{tr('請確認未購票或原訂單已作廢並退清。若尚有扣款、有效機票或結果不明，請保留交辦，繼續追蹤。')}</p>
+    <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> {tr('已向交辦對象和原平台查證，確定沒有有效機票或未結清款項')}</label>
     <Button variant="secondary" isDisabled={!checked} onPress={()=>{if(checked)onClose()}}>{tr('確認結束本次交辦')}</Button>
   </section>
 }
