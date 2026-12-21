@@ -2,7 +2,7 @@ import { canReopen, firstOpened } from './retention'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { TransferRow as Pending } from '@hallelujahhomechurch/operations-client/secure-transfer'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import './inbox.css'
 
@@ -10,6 +10,7 @@ import './inbox.css'
 type Props = {
   rows: readonly Pending[]
   filtered?: boolean
+  searched?: boolean
   connected: boolean
   onClaim: (id: string) => void
 }
@@ -47,7 +48,7 @@ function reconcile(rows: readonly Pending[], previous?: Map<string, number>) {
   return {source:rows, order, updatedAt}
 }
 
-function PendingList({ rows, onClaim, filtered }: Omit<Props, 'connected'>) {
+function PendingList({ rows, onClaim, filtered, searched }: Omit<Props, 'connected'>) {
   const tr = useStaffCopy()
   const [snapshot,setSnapshot] = useState(() => reconcile(rows))
   if (rows !== snapshot.source) setSnapshot(reconcile(rows,snapshot.order))
@@ -72,7 +73,7 @@ function PendingList({ rows, onClaim, filtered }: Omit<Props, 'connected'>) {
         <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
           {count > 0 && tr("收到 {0} 筆新訊息，已加入清單末端。", count)}
         </div>
-        {!pending.length ? <p className="transfer-empty">{(filtered ?? unopened) ? tr('目前沒有尚未開啟的訊息。') : tr('目前沒有訊息。')}</p> :
+        {!pending.length ? <p className="transfer-empty">{searched ? tr('找不到符合此編號的訊息。') : (filtered ?? unopened) ? tr('目前沒有尚未開啟的訊息。') : tr('目前沒有訊息。')}</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
               <span><strong>{row.name}</strong><br/><small>#{row.id.slice(0,8).toUpperCase()} · {firstOpened(row) ? tr('已開啟') : tr('尚無開啟紀錄')}</small>
@@ -92,13 +93,14 @@ function PendingList({ rows, onClaim, filtered }: Omit<Props, 'connected'>) {
   )
 }
 
-export function TransferInbox({ rows, connected, onClaim, filtered }: Props) {
+export function TransferInbox({ rows, connected, onClaim, filtered, searched, loading, children }: Props & {loading?:boolean;children?:ReactNode}) {
   const tr = useStaffCopy()
   return (
     <section className="page-stack">
       <AdminPageHeader title={tr('加密訊息')} description={tr('每 15 秒自動更新，每頁最多 50 則。請向傳送者取得密碼，開啟前請確認保留期限。')}
-        badges={<span role="status">{connected ? tr('已連線') : tr('連線中斷，請重新連線後再開啟。')}</span>}/>
-      {connected && <PendingList filtered={filtered} rows={rows} onClaim={onClaim}/>}
+        badges={<span role="status">{loading ? tr('讀取收件匣中…') : connected ? tr('已連線') : tr('連線中斷，請重新連線後再開啟。')}</span>}/>
+      {children}
+      {connected && <PendingList searched={searched} filtered={filtered} rows={rows} onClaim={onClaim}/>}
     </section>
   )
 }
