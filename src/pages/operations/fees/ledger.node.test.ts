@@ -77,3 +77,38 @@ it('exports only approved figures and codes, omits hidden metadata and withholds
   expect(csv).not.toMatch(/合成姓名|合成證件/)
   expect(feeCSV({...view,blockers:['待核對']})).not.toContain('"-1000"')
 })
+
+it.each([false,true])('uses the published window client for the bound office and never retries a denied decision, assigned %s',async assigned=>{
+  const {scope,view}=fixture()
+  const binding={authorityId:crypto.randomUUID(),...assigned?{assignmentId:crypto.randomUUID()}:{}}
+  const calls:{path:string; body:unknown}[]=[]
+  let deny=false
+  const options={baseUrl:'https://synthetic.invalid',getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>'other',
+    fetcher:async(input:RequestInfo|URL)=>{
+      const req=new Request(input)
+      const body=await req.json()
+      calls.push({path:new URL(req.url).pathname,body})
+      if (!body.eventId) return Response.json({items:[deny?scope:{...scope,...binding}]})
+      if(body.command) {
+        if(deny) return Response.json({error:'forbidden'},{status:401})
+        view.version=crypto.randomUUID()
+        view.entries.push(body.command)
+        view.operationIds.push(body.operationId)
+      }
+      return Response.json(view)
+    }}
+  const api=createRegistrationWindowsClient(options).admin
+  const client=createOperationsClient(options)
+  const signal=new AbortController().signal
+  const [bound]=await readScopes(api,signal,true)
+  await ledger(client,bound,signal,undefined,api)
+  const write={operationId:crypto.randomUUID(),version:view.version,command:{action:'payer' as const,code:'P-0001'}}
+  await ledger(client,bound,signal,write,api)
+  deny=true
+  await expect(ledger(client,bound,signal,write,api)).rejects.toMatchObject({status:401})
+  await expect(readScopes(api,signal,true)).rejects.toThrow()
+  const marker={annualSettlement:true,office:true}
+  const request={...marker,...binding,eventId:scope.eventId,eventVersion:scope.eventVersion}
+  expect(calls.map(c=>c.path)).toEqual(['query','query','decide','decide','query'].map(p=>'/api/admin/operations/registrations/windows/'+p))
+  expect(calls.map(c=>c.body)).toEqual([marker,request,{...request,...write},{...request,...write},marker])
+})

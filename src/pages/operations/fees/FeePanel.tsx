@@ -7,16 +7,18 @@ import { useStaffCopy } from '../../../preferences/staff-copy'
 import { taipei } from '../registration-time'
 import { actions, bookingLabels, legs, mayWrite, modes, totalKeys, totalsLabels, type Action, type Command, type FeeGrants, type Row, type View } from './ledger'
 import { method, money, reasons, statuses } from './statement'
+import type { Capture } from './draft'
+import { clearFeeDraft,type FeeMemory } from './entry'
 import { FeeForm, type Editor } from './FeeForm'
 
 type Props={
-  view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
+  memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
   reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
 }
 const columns={person:'人員',fee:'團費及其他',received:'團費實收淨額',advanced:'代墊淨額',share:'均攤',balance:'應退補'}
 type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
-const filters=['全部','待處理','應補','應退','待通知','已結清'] as const
+const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','已結清'] as const
 
 function History({view,person}:{view:View;person:(code:string)=>string}) {
   const tr=useStaffCopy()
@@ -49,10 +51,18 @@ function History({view,person}:{view:View;person:(code:string)=>string}) {
   </details>
 }
 
-export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Props) {
+export function FeePanel({memory,capture,tickets,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
   const tr=useStaffCopy()
-  const [editor,edit]=useState<(Editor & {version:string})>()
+  const [restored,reset]=useState(()=>{
+    const draft=memory.draft
+    return draft && draft.version===view.version && draft.expires>Date.now() && !blocked &&
+      mayWrite(draft.input.action,grants) ? draft.input : undefined
+  })
+  const [editor,edit]=useState<(Editor & {version:string})|undefined>(restored?
+    {action:restored.action,code:restored.code,original:restored.original,version:view.version}:undefined)
   const [query,search]=useState('')
+  const [named,remember]=useState(!!names)
+  if (named!==!!names) { remember(!!names); search('') }
   const [filter,select]=useState<typeof filters[number]>('全部')
   const [focused,expand]=useState('')
   const [sort,order]=useState<{key:Column;direction:SortDirection}|null>(null)
@@ -69,6 +79,8 @@ export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Pr
   const matches=rows.filter(r=>who(r.code).toLowerCase().includes(query.trim().toLowerCase()) && (
     filter==='全部' || filter==='待處理'&&affected.has(r.code) ||
     filter==='待通知'&&published&&!r.notified ||
+    filter==='待人工通知'&&published&&!r.self&&!r.notified ||
+    filter==='待本人確認'&&published&&r.self&&!r.notified ||
     showBalance&&(filter==='應補'&&r.balance>0 || filter==='應退'&&r.balance<0 || filter==='已結清'&&r.balance===0)))
   const list=sort?sortTableRows(matches,row=>{
     if (sort.key==='person') return who(row.code)
@@ -78,7 +90,7 @@ export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Pr
   },sort.direction,tr.locale):matches
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
-      onPress={()=>edit({action,code,version:view.version})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(actions[action])}</Button>
+      onPress={()=>{reset(undefined); edit({action,code,version:view.version})}}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(row.self?'待本人確認':'待人工通知')
@@ -108,7 +120,7 @@ export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Pr
       </dl>}
       {draft&&<p className="fee-hint">{tr(reviewed?'請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。':
         '一鍵結算只會試算。團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p>}
-      {published&&<p>{tr('待確認通知')} {unnotified.length} · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}
+      {published&&<p>{tr('待確認通知')} {unnotified.length}（{tr('待人工通知')} {unnotified.filter(r=>!r.self).length}） · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}
       {closed&&<p>{tr('所有差額已結清，通知均已確認。')}</p>}
       {rows.some(r=>r.mode==='pending')&&
         <p className="fee-warning">{tr('請在會前回名單核實待審資格，並在訂票頁完成出票或異動追蹤，再重新查詢費用。')}</p>}
@@ -122,7 +134,7 @@ export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Pr
       <div className="fee-find">
         <input type="search" aria-label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onChange={e=>search(e.target.value)}/>
         <select aria-label={tr('篩選費用狀態')} value={filter} onChange={e=>select(e.target.value as typeof filter)}>
-          {filters.filter(key=>key==='全部'||key==='待通知'&&published||key==='待處理'&&!ready||showBalance&&['應補','應退','已結清'].includes(key))
+          {filters.filter(key=>key==='全部'||['待通知','待人工通知','待本人確認'].includes(key)&&published||key==='待處理'&&!ready||showBalance&&['應補','應退','已結清'].includes(key))
             .map(key=><option key={key} value={key}>{tr(key)}</option>)}
         </select>
         <small>{list.length} / {rows.length}</small>
@@ -167,8 +179,8 @@ export function FeePanel({view,names,grants,busy,blocked,reviewed,check,post}:Pr
       {!list.length&&<p>{tr('沒有符合的人員。')}</p>}
     </AdminSectionCard>}
     <AdminSectionCard>
-      <History view={view} person={who}/>
+      <History key={String(named)} view={view} person={who}/>
     </AdminSectionCard>
-    {editor?.version===view.version&&<FeeForm view={view} editor={editor} busy={busy} post={post} person={who} close={()=>edit(undefined)}/>}
+    {editor?.version===view.version&&<FeeForm memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
   </>
 }

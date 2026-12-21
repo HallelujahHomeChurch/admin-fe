@@ -202,7 +202,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
       const timeout = AbortSignal.timeout(5000)
       const result = await operationsApi.windows.query({}, signal ? AbortSignal.any([signal, timeout]) : timeout)
       signal?.throwIfAborted()
-      if (result.globalAdmin || result.rows.some(row => row.authorityId && (row.globalAdmin || (row.eventAdmin && row.assignmentId)))) {
+      if (('annualFees' in result && result.annualFees === true) || result.globalAdmin || result.rows.some(row => row.authorityId && (row.globalAdmin || (row.eventAdmin && row.assignmentId)))) {
         return {...profile, annualDesk:true}
       }
     } catch {

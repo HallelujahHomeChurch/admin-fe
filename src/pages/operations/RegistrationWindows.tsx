@@ -61,6 +61,8 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const fees = useContext(FeeEntry)
   const { api, client, memory, directory, directoryAllowed, verify, back, assigned, route } = props
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
+  const [feeMode,setFeeMode]=useState<'office'|'legacy'>()
+  const annualFees=feeMode==='office'
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<{ item: Summary; copy: boolean }>()
   const [editor, open] = useState<Editor>()
@@ -124,6 +126,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         load(rows)
         return
       }
+      setFeeMode('annualFees' in result ? result.annualFees===true?'office':undefined : 'legacy')
       setCleanup(result.globalAdmin ? result.cleanup : undefined)
       load(result.rows)
       const previous = route?.current
@@ -160,14 +163,14 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   if (desk) {
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
     const openRoster = props.openRoster || (full && (!assigned || desk.globalAdmin))
-    return <WindowDesk key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
+    return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
   return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
-    actions={!assigned && <>
-      {!memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
-      {fees && props.grants.finance && !target && !pending && !memory?.draft && <Button onPress={()=>fees()}>{tr("年會費用")}</Button>}
-      {list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
+    actions={<>
+      {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
+      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
+      {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
     {notice && <p role="status">{tr(notice)}</p>}
     {memory && !target && Array.from(memory.pending).map(([id, version]) =>
@@ -198,7 +201,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
             <> {tr("· 正式報名")} {c.entryCount} {tr("筆，核准")} {c.confirmedCount} {tr("人")}</>}
           {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結交辦")} {String(c.pendingBookings)} {tr("人")}</>}
         </p>)}
-        {!pending && !list.length && <p>{tr("尚無排程。")}</p>}
+        {!pending && !list.length && <p>{tr(annualFees?"本場名單已關閉，可在保存期限內繼續核對年會費用。":"尚無排程。")}</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
           description={tr(phaseLabel[item.phase]) + ' · ' + windowTimes(item,tr)}>
           {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}

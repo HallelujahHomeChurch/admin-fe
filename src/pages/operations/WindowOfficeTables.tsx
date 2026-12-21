@@ -3,6 +3,7 @@ import { TicketTracking } from './TicketTracking'
 import { CloseAssignment, OfficeFollowUp } from './OfficeFollowUp'
 import { useAlignmentRequest } from './AlignmentPreview'
 import { AnnualRooms } from './AnnualRooms'
+import { AnnualWorkspace } from './annual-context'
 import { AnnualOffice } from './AnnualOffice'
 import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
@@ -11,10 +12,11 @@ import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { useAuth } from '../../auth/auth-context'
 import { registrationId } from './registration-receipts'
+import { useOfficeCooldown } from './useOfficeCooldown'
 import { useOfficeAccess } from './useOfficeAccess'
 import { WindowApplication } from './WindowApplication'
 import { failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
@@ -75,6 +77,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
 }) {
   const tr = useStaffCopy()
 
+  const {fees}=useContext(AnnualWorkspace)
   const inspectAlignment = useAlignmentRequest(api,event)
   const { api: account } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
@@ -95,6 +98,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const [query, typeQuery] = useState('')
   const [expanded, expand] = useState<{ code: string; panel: 'needs' | 'details' }>()
   const [page, go] = useState(1)
+  const {waiting,stop}=useOfficeCooldown()
   const [notice, tell] = useState('')
   const [busy, working] = useState(false)
   const current = useRef<AbortController | null>(null)
@@ -161,7 +165,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   }, [table, selected])
   const disabled = busy || !issuer
   async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, targetCode?:string, expectedState?:string) {
-    if (!issuer || disabled || current.current || !grants.logistics || !api.officeView ||
+    if (waiting(action) || !issuer || disabled || current.current || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     const followUp=command&&'outcome' in command?command:undefined
     if (followUp) {
@@ -208,8 +212,6 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         const updated=result.rows.filter(row=>row[0]===command.code)
         if(updated.length!==1||!updated[0][12].startsWith('已交辦'))throw Error()
       }
-      if(action==='missing' && resumePage.current) go(resumePage.current)
-      resumePage.current=undefined
       if(targetCode){
         const rows=result.rows.filter(row=>row[0]===targetCode)
         if(rows.length!==1)throw Error()
@@ -223,6 +225,10 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           typeQuery(targetCode);filter(targetCode);go(1);returnTo.current='office-review-'+targetCode
         } else throw Error()
       }
+      if (action==='missing' && resumePage.current) {
+        if (!targetCode) go(resumePage.current)
+        resumePage.current=undefined
+      }
       show(modern&&action==='tickets'?undefined:result)
       if (followUp&&'confirmed' in followUp) tell(tr(followUp.outcome==='verifiedIssued'?'已核實出票，請繼續追蹤資料異動。':'已解除原交辦，未執行扣款或退款。'))
       else if (followUp) tell(tr("已儲存本次結果，未變更訂票狀態或傳送通知。"))
@@ -231,6 +237,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     } catch(error) {
       if (!signal.aborted) {
         clear()
+        if (stop(action,error)) return
         tell(failure(error,followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
           modern&&action==='tickets'&&(targetCode||command)?'未能確認訂票狀態，請查詢工作名單，核對原訂單，勿重複送出。':
           targetCode?'該筆狀態或權限已變更，請重新查詢。':
@@ -257,6 +264,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     const {entryId, subjectId, snapshotId} = target
     if (![entryId,subjectId,snapshotId].every(registrationId)) return clear()
     const action = previous ? {action:'confirm' as const, inspectionId:previous.Proof} : {action:'inspect' as const}
+    if (waiting(action.action)) return
     const scope = {...binding,eventId, eventVersion, entryId, subjectId, snapshotId, ...action}
     const controller = new AbortController()
     const { signal } = controller
@@ -299,13 +307,19 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     } catch(error) {
       if (!signal.aborted) {
         // Keep only a page number. Never retain a passport or retry a proof.
-        resumePage.current=error && typeof error==='object' && 'status' in error && error.status===429 ? page : undefined
-        clear(); tell(failure(error,'無法確認核對結果，請重新查詢待補件表。'))
+        clear()
+        if (stop(action.action,error)) resumePage.current=page
+        else {resumePage.current=undefined; tell(tr('無法確認核對結果，請重新查詢待補件表。'))}
       }
     } finally {
       if (!signal.aborted) { working(false); current.current=null }
     }
   }
+  const cooldown=(['roster','tickets','missing','download','inspect','confirm'] as const).map(action=>{
+    const seconds=waiting(action)
+    const label=action==='inspect'?'核對護照':action==='confirm'?'確認核對':action==='download'?'下載完整 Excel':labels[action]
+    return seconds>0 && <p key={action} role="status">{tr(label)} · {tr('查詢次數較多，請{0} 秒後再試。',String(seconds))}</p>
+  })
   const doc=selected?.result?.Document
   const allowReview = !!(typeof api.officeCheck === "function" && grants.documents && table?.view==='missing')
   const roster = table?.view === 'roster'
@@ -332,6 +346,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const columnCount = columns.length + Number(hasExtras)
   if(modern && event && reviewRooms && roster && table && !booking && !entry && !selected && !busy) {
     return <div className="registration-office sentry-block" data-sentry-block="">
+      {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
       <AnnualOffice table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         inspectAlignment={inspectAlignment}
@@ -370,15 +385,17 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       </div>}
       <div className="toolbar-actions">
         {selected ? <>
-          {doc && <Button isDisabled={disabled} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
+          {doc && <Button isDisabled={disabled || !!waiting('confirm')} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
           <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>{tr("返回名冊")}</Button>
         </> : <>
-        {modern?<>{!table&&!busy&&<Button onPress={()=>run('roster')}>{tr("查詢工作名單")}</Button>}</>:<>
+        {modern?<>{!table&&!busy&&fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}
+          {!table&&!busy&&<Button isDisabled={!!waiting('roster')} onPress={()=>run('roster')}>{tr("查詢工作名單")}</Button>}</>:<>
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
-          <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled} onPress={() => run(view)}>{view==='missing' && table?.view!=='tickets' && table?tr("補件與核對"):tr(labels[view])}</Button>)}
-        {download && <Button variant="primary" isDisabled={disabled} onPress={() => run('download')}>{tr("下載完整 Excel（全場，含可訂票者護照）")}</Button>}</>}
+          <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled || !!waiting(view)} onPress={() => run(view)}>{view==='missing' && table?.view!=='tickets' && table?tr("補件與核對"):tr(labels[view])}</Button>)}
+        {download && <Button variant="primary" isDisabled={disabled || !!waiting('download')} onPress={() => run('download')}>{tr("下載完整 Excel（全場，含可訂票者護照）")}</Button>}</>}
         {(table || busy) && <Button variant="ghost" onPress={clear}>{tr("隱藏名單")}</Button>}</>}
       </div>
+      {cooldown}
       {(busy || notice) && <p role="status">{busy ? tr("核對中…") : tr(notice)}</p>}
       {table && !selected && <>
         {booking&&table.batchId&&<fieldset ref={assignment} tabIndex={-1} disabled={busy}>
@@ -456,7 +473,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                   {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>{tr("查看原單")}</Button>}
                   {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
                     onPress={()=>toggle('details')}>{tr("詳細資料")}</Button>}
-                  {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled} onPress={()=>inspect({target,code,label:code+' · '+name})}>{tr("核對護照")}</Button>
+                  {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled || !!waiting('inspect') || !!waiting('confirm')} onPress={()=>inspect({target,code,label:code+' · '+name})}>{tr("核對護照")}</Button>
                     : row[6]==='待同工核對' && <span>{tr("請其他有權同工核對")}</span>)}
                   {changed.has(code) && <p>{tr("交付後異動")}</p>}
                   {table.needs?.[code] && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='needs'}

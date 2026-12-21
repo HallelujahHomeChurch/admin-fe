@@ -3,7 +3,8 @@ import type { WindowProps } from '../RegistrationWindows'
 import { registrationId } from '../registration-receipts'
 
 export type FeeGrants = ReturnType<typeof registrationGrants>
-export type Scope = {eventId:string; eventVersion:string; title:string; expiresAt:string}
+export type Binding = {authorityId:string; assignmentId?:string}
+export type Scope = Partial<Binding> & {eventId:string; eventVersion:string; title:string; expiresAt:string}
 export const modes = {office:'代訂', independent:'自行購票', cancelled:'已取消', pending:'待釐清', payer:'代墊人'}
 export const bookingLabels = {none:'未交辦', assigned:'已交辦', issued:'已核實出票'}
 export const legs = {both:'全程', out:'去程', back:'回程'}
@@ -87,13 +88,15 @@ function checkedView(raw:unknown, scope:Scope):View {
 // Its generated declarations only describe the older, single-person fee branch.
 // Keep that compatibility boundary here and check the new response before rendering.
 const annual = {annualSettlement:true} as const
-export async function readScopes(api:WindowProps['api'], signal:AbortSignal):Promise<Scope[]> {
-  const request = api.query as unknown as (body:typeof annual, signal:AbortSignal)=>Promise<{items:Scope[]|null}>
-  const {items} = await request(annual, signal)
+export async function readScopes(api:WindowProps['api'], signal:AbortSignal, office=false):Promise<Scope[]> {
+  const request = api.query as unknown as (body:typeof annual & {office?:true}, signal:AbortSignal)=>Promise<{items:Scope[]|null}>
+  const {items} = await request(office ? {...annual,office:true} : annual, signal)
   signal.throwIfAborted()
   if (items===null) return []
   if (!Array.isArray(items) || !items.every(s=>registrationId(s?.eventId) && registrationId(s.eventVersion) &&
-    typeof s.title==='string' && s.title.trim() && active(s.expiresAt)) ||
+    typeof s.title==='string' && s.title.trim() && active(s.expiresAt) &&
+    (office ? registrationId(s.authorityId) && (s.assignmentId===undefined || registrationId(s.assignmentId))
+      : s.authorityId===undefined && s.assignmentId===undefined)) ||
     new Set(items.map(s=>s.eventId)).size!==items.length) throw Error('Invalid annual fee scopes')
   return items
 }
@@ -111,13 +114,29 @@ function sameReceipt(entry:Command, sent:Command) {
 
 type Write = {command:Command; operationId:string; version:string}
 type FeeRequest = (eventId:string, body: typeof annual & {eventVersion:string} & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
-export async function ledger(client:Client, scope:Scope, signal:AbortSignal, write?:Write) {
+type OfficeRequest = (body:typeof annual & {office:true;eventId:string;eventVersion:string} & Binding & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
+
+export function sameAccess(a:Pick<Scope,'eventId'|'eventVersion'|'authorityId'|'assignmentId'>, b:Scope) {
+  return a.eventId===b.eventId && a.eventVersion===b.eventVersion &&
+    a.authorityId===b.authorityId && a.assignmentId===b.assignmentId
+}
+
+export async function ledger(client:Client, scope:Scope, signal:AbortSignal, write?:Write, office?:WindowProps['api']) {
   const action=write?.command.action
   const request = (!action ? client.queryRegistrationFees :
     ['deposit','collect'].includes(action) ? client.collectRegistrationFees :
     ['withdraw','return','refund','void'].includes(action) ? client.reverseRegistrationFees :
       client.assessRegistrationFees) as unknown as FeeRequest
-  const result = await request(scope.eventId, {...annual,eventVersion:scope.eventVersion,...write},signal)
+  let result:unknown
+  if (office) {
+    const {eventId,eventVersion,authorityId,assignmentId}=scope
+    if (!registrationId(authorityId) || (assignmentId!==undefined && !registrationId(assignmentId))) throw Error()
+    const send=(write ? office.decide : office.query) as unknown as OfficeRequest
+    result=await send({...annual,office:true,eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{}),...write},signal)
+  } else {
+    if (scope.authorityId!==undefined || scope.assignmentId!==undefined) throw Error()
+    result=await request(scope.eventId, {...annual,eventVersion:scope.eventVersion,...write},signal)
+  }
   signal.throwIfAborted()
   const view=checkedView(result,scope)
   if (write) {
