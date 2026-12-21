@@ -41,7 +41,6 @@ export function TicketPurchase({headingRef,cancel,codes,existing,save,nextOrder,
   }}>
     <div className="ticket-heading">
       <h3 ref={headingRef} tabIndex={-1}>{tr(existing?'更新交易資料與票號':'登記購票')} · {parts.length===1?names.get(parts[0].code!):tr('已選 {0} 人',parts.length)}</h3>
-      <small>{tr('只記錄已購買的機票，不會向平台下單。')}</small>
     </div>
     <div className="annual-query">
       <label>{tr('實扣總額')}<input required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>

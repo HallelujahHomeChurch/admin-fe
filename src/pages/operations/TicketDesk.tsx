@@ -129,7 +129,7 @@ function ScopedDesk({api,event,back,person,allowExport,scope}:Props&{scope:strin
       }
       setCodes(action==='charges'?command.codes??[]:[])
       refresh(n=>n+1);load({...next,initialEdit:target})
-      if(write)tell(action==='claim'?'已開始訂票。請使用最新乘客資料，核對後再到購票平台下單。':'已儲存，請核對最新紀錄。')
+      if(write)tell(action==='claim'?'已開始訂票':'已儲存')
     }catch(reason){
       if(controller.signal.aborted)return
       load(undefined)
@@ -213,7 +213,6 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
     <h3 tabIndex={-1} ref={formStart}>{tr(({claim:'核對訂票乘客',issue:'已向平台核實出票',transfer:'確認轉派',addOperator:'確認新增票務同工',removeOperator:'確認撤銷票務同工'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
     {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)}</p>)}
     {confirm.accountId&&<p>{desk.operators?.find(o=>o.id===confirm.accountId)?.name} · {confirm.accountId}</p>}
-    {confirm.action==='claim'&&<p>{tr('確認後會自動記錄你為承辦人，並鎖定乘客的姓名、生日與性別。此操作不會下單或扣款。')}</p>}
     <div className="ticket-footer"><Button variant="secondary" onPress={()=>ask(undefined)}>{tr('返回核對')}</Button>
     <Button onPress={()=>submit(confirm)}>{tr(confirm.action==='claim'?'確認開始訂票':'確認送出')}</Button></div>
   </div>
@@ -248,7 +247,6 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
     {desk.flight&&<p>{Object.keys(flightFields).map(k=>desk.flight?.[k]).join(' · ')}</p>}
     {manager&&<details>
       <summary>{tr('票務同工與共用航班')}</summary>
-      <p>{tr('撤銷後，未結案件請另行轉派。兼任管理員仍保有原權限。')}</p>
       {desk.operators?.map(o=><p key={o.id}>{o.name} · {o.id}
         <Button onPress={()=>ask({action:'removeOperator',accountId:o.id})}>{tr('撤銷')}</Button>
       </p>)}
@@ -270,7 +268,7 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
         </label>)}
         <button className="annual-action">{tr('儲存共用航班')}</button>
       </form>
-      <small>{tr('異動不回填已登記訂單。不同航班請另記票務備註。')}</small>
+      <small>{tr('航班異動僅適用於新訂單。')}</small>
     </details>}
     <div className="annual-query">
       <input type="search" aria-label={tr('搜尋代訂')} placeholder={tr('姓名、編號、組織、承辦人或備註')} autoComplete="off" value={term} onChange={e=>{search(e.target.value);reset()}}/>
@@ -281,14 +279,14 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
     </div>
     <div className="annual-shortcuts">{Object.keys(filters).map(k=>
       <button key={k} aria-pressed={scope===k} onClick={()=>{filter(k);reset()}}>{tr(k)} <b>{desk.rows.filter(filters[k]).length}</b></button>)}</div>
-    <p>{tr('符合 {0} 人，已選 {1} 人',results.length,codes.length)} · {tr('歲數依去程當日計算。扣款、出票與會員繳費分開核對。')}</p>
+    {results.length!==desk.rows.length&&<p>{tr('符合 {0} 人',results.length)}</p>}
     {allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('預覽全場票務對帳')}</Button>}
     {desk.details?.map(row=><dl key={row[0]}>{row.map((v,i)=><div key={i}><dt>{tr(columns[i])}</dt><dd>{v}</dd></div>)}</dl>)}
     {purchases&&allowExport&&reconciled&&<p>{tr('全場有效購票交易，依乘客與航段逐列列出，不套用清單篩選。含姓名、英文名字、家族、家園、兒童年齡、訂單進度與分攤金額。')}
         {tr('本次查得 {0} 筆交易、{1} 人，含付款人、訂位代號、平台訂單及票號，不含備註。',purchases.length,new Set(purchases.flatMap(p=>p.lines.map(l=>l.code))).size)}
         <Button onPress={()=>preview(true)}>{tr('準備下載對帳表')}</Button>
         {exporting&&<Button onPress={()=>verify(()=>downloadTickets(purchases,desk.rows,desk.until))}>{tr('確認下載本次結果')}</Button>}</p>}
-    {checked&&!authorized.length&&<p>{tr('查無可更新交易，請先核對同單乘客是否全部選取。')}</p>}
+    {checked&&!authorized.length&&codes.some(c=>byCode.has(c))&&<p>{tr('查無可更新交易，請先核對同單乘客是否全部選取。')}</p>}
     <div className="annual-line annual-head">{['姓名／編號','家族／家園','目前進度','承辦人','操作'].map(k=><span key={k}>{tr(k)}</span>)}</div>
     {results.map(r=><div className="annual-line" key={r.code}>
       <label><input type="checkbox" checked={codes.includes(r.code)} disabled={(!manager&&!canRecord(r)&&r.state!=='ready')||(codes.length>=100&&!codes.includes(r.code))}

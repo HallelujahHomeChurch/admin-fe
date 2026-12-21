@@ -176,7 +176,7 @@
 .ticket-purchase>.ticket-heading,.ticket-purchase>.annual-query,.ticket-extra,.ticket-passengers,.ticket-purchase>p,.ticket-purchase>div:not([class]){margin:0;padding:1rem 1.25rem}
 .ticket-purchase>.ticket-heading,.ticket-passengers{border-bottom:1px solid var(--admin-border-subtle)}
 .ticket-purchase h3{margin:0;font-size:1.25rem}
-.ticket-purchase>.ticket-heading small,.ticket-extra summary{color:var(--color-muted)}
+.ticket-extra summary{color:var(--color-muted)}
 .ticket-passengers{justify-content:space-between;background:var(--admin-surface-well);border-top:1px solid var(--admin-border-subtle);padding-block:.65rem}
 .ticket-purchase .annual-query>*{min-width:0;overflow-wrap:anywhere}
 .ticket-extra{padding-block:.1rem .9rem}
