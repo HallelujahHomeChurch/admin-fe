@@ -5,6 +5,8 @@ const sourceID = 'a'.repeat(32)
 const checksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
 // SHA-256 of 32 MiB + 1 zero bytes, computed independently of the uploader.
 const threeBlockChecksum = 'bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a'
+// Real multi-block hashing can take over six seconds under V8 coverage and CPU contention.
+const threeBlockTimeout = 10_000
 const threeBlockFile = new File([new Uint8Array((32 << 20) + 1)], 'video.mp4')
 
 afterEach(() => vi.unstubAllGlobals())
@@ -52,7 +54,7 @@ describe('recording source upload', () => {
     expect(api.completeRecordingSource).not.toHaveBeenCalled()
   })
 
-  it('aborts and settles sibling blocks on a permanent rejection', async () => {
+  it('aborts and settles sibling blocks on a permanent rejection', { timeout: threeBlockTimeout }, async () => {
     const {api, source} = fixture()
     const file = threeBlockFile
     const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}
@@ -69,7 +71,7 @@ describe('recording source upload', () => {
     expect(api.completeRecordingSource).not.toHaveBeenCalled()
   })
 
-  it('serializes source signing while retaining three concurrent Blob uploads', async () => {
+  it('serializes source signing while retaining three concurrent Blob uploads', { timeout: threeBlockTimeout }, async () => {
     const {api, source} = fixture()
     const file = threeBlockFile
     const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}
@@ -97,7 +99,7 @@ describe('recording source upload', () => {
     expect(api.completeRecordingSource).toHaveBeenCalledOnce()
   })
 
-  it('does not retry a rejected signature or start queued signing after cancellation', async () => {
+  it('does not retry a rejected signature or start queued signing after cancellation', { timeout: threeBlockTimeout }, async () => {
     const {api, source, fetcher} = fixture()
     const file = threeBlockFile
     const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}

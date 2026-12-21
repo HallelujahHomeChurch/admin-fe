@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
@@ -20,8 +20,11 @@ it('opens a scanned photo with the keyboard and returns focus to its thumbnail',
     static revokeObjectURL() {}
   })
   try {
-    render(<ResourceGallery resourceId="fixture" onState={() => {}}/>)
-    const thumb = await screen.findByRole('button',{name:'Preview photo 1'})
+    // Flush both the gallery read and the image effect before interacting.
+    await act(async () => {
+      render(<ResourceGallery resourceId="fixture" onState={() => {}}/>)
+    })
+    const thumb = screen.getByRole('button',{name:'Preview photo 1'})
     thumb.focus()
     await user.keyboard('{Enter}')
     const dialog = await screen.findByRole('dialog',{name:'Preview photo 1'})
