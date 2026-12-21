@@ -190,7 +190,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     <div className="annual-nav"><AnnualTabs tab={tab} choose={choose}
       fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
-      {openTable&&<button onClick={()=>{remember();openTable('missing')}}>{tr("補件與核對")}</button>}
+      {openTable&&<button onClick={()=>{remember();openTable('missing')}}>{tr("補件與例外")}</button>}
       {openTable&&documents&&<button onClick={()=>{if(tools.current)tools.current.open=false;choose('訂票')}}>{tr("代訂機票表")}</button>}
       {globalAdmin&&<button onClick={()=>open('preview')}>{tr("舊單對齊預覽")}</button>}
       {download&&<RosterExport open={()=>open('export')}/>}

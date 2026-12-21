@@ -1,4 +1,4 @@
-import { matchesFilter, type OfficeTable } from './office-rows'
+import { documentReady, matchesFilter, type OfficeTable } from './office-rows'
 
 const contactChoices = new Set(['有特殊情況，希望另行聯絡','從海外飛行（請洽辦公室）','特殊狀況者（請洽辦公室）'])
 
@@ -21,7 +21,7 @@ export function classify(t:OfficeTable, r:string[]) {
   const waiting=!closed&&!!(missing||confirmContact||returned)
   const restricted=check.includes('資格待確認')||check.includes('暫停')
   const follow=t.tracking?.[code]
-  const eligible=state==='已核准' && check==='已核對' && !review && !waiting &&
+  const eligible=state==='已核准' && documentReady(check) && !review && !waiting &&
     !follow && !record && !t.flightRequests?.[code] && flight==='請辦公室協助訂票'
   const ready=eligible&&!changed
   // A previously downloaded file can remain stale after the new document was checked.
@@ -51,7 +51,7 @@ export function classify(t:OfficeTable, r:string[]) {
 // provider calls, record updates or per-person export.
 export function previewAlignment(t:OfficeTable) {
   if(t.view!=='roster') throw Error('請先讀取名單')
-  const counts={'已交辦或出票':0,'已核對':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
+  const counts={'已交辦或出票':0,'資料齊備':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
   const orders=new Set<string>()
   let people=0,unknown=false
   for(const row of t.rows) {
@@ -62,7 +62,7 @@ export function previewAlignment(t:OfficeTable) {
     else unknown=true
     if(/^已(交辦|出票)/.test(row[4])) counts['已交辦或出票']++
     else if(chase||contactChoices.has(row[3])||!stay) counts['其他例外']++
-    else if(ready) counts['已核對']++
+    else if(ready) counts['資料齊備']++
     else if(row[4]==='不適用') counts['自行安排']++
     else if(waiting) counts['需補件']++
     else if(review && row[0].endsWith('-01') && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(row[11]) &&

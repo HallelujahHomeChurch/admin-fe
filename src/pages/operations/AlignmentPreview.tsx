@@ -40,7 +40,7 @@ const reasonLabels: Record<string,string> = {
 export function AlignmentCounts({totals}:{totals:Totals}){
   const tr = useStaffCopy()
 
-  const counts={'已交辦或出票':totals.assigned,'已核對':totals.confirmed,'自行安排':totals.independent,
+  const counts={'已交辦或出票':totals.assigned,'資料齊備':totals.confirmed,'自行安排':totals.independent,
     '需補件':totals.missing,'符合舊單對齊':totals.eligible,'其他例外':totals.exceptions}
   return <>
     <CountList counts={counts}/>
