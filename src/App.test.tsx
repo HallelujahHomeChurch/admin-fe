@@ -1565,6 +1565,9 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'September reminder', scheduleType: 'once', translations: expect.objectContaining({'zh-Hant': {subject:'September reminder',body:'Remember the September gathering.'}}) })))
+    // Wait for the newly created schedule to be read back on the edit route.
+    expect(await screen.findByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Notification name/)).toHaveValue('September reminder')
   })
 
   it('creates a web push campaign for selected users', async () => {

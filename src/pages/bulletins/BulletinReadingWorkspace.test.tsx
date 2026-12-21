@@ -46,6 +46,17 @@ describe('compact original comparison',()=>{
     expect(onCompare).toHaveBeenCalledWith(expected)
   })
 
+  it('preserves the sentence selection across focus changes on non-editable controls',()=>{
+    const {editor,onCompare}=setup(4)
+    const compare=screen.getByRole('button',{name:'Compare original'})
+    fireEvent.blur(editor)
+    compare.focus()
+    fireEvent.click(compare)
+    expect(onCompare).toHaveBeenCalledWith(4)
+    fireEvent.click(screen.getByRole('button',{name:'Return to section'}))
+    expect(editor).toHaveFocus()
+  })
+
   it('keeps the returned caret visible when the keyboard reduces the viewport',()=>{
     const viewport=Object.assign(new EventTarget(),{height:600,offsetTop:0})
     vi.stubGlobal('visualViewport',viewport)
