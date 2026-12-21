@@ -54,13 +54,19 @@ async function enterDate(label: string, date: string) {
 async function enterStamp(label: string, value: string, end = false) {
   const [date, time] = value.split('T')
   await enterDate(end ? 'End date' : 'Start date', date)
-  const group = within(screen.getByRole('group', {name:label}))
   const [hour, minute] = time.split(':')
-  await userEvent.click(group.getAllByRole('button')[0])
-  await userEvent.click(within(await screen.findByRole('listbox')).getByText(hour, {exact: true}))
+  await chooseHour(label, hour)
+  const group = within(screen.getByRole('group', {name:label}))
   await userEvent.click(group.getAllByRole('button')[1])
   await userEvent.click(within(await screen.findByRole('listbox')).getByText(minute, {exact: true}))
 }
+
+async function chooseHour(label: string, hour: string) {
+  const group = within(screen.getByRole('group', {name:label}))
+  await userEvent.click(group.getAllByRole('button')[0])
+  await userEvent.click(within(await screen.findByRole('listbox')).getByText(hour, {exact: true}))
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   operationsApi.getArchiveImpact.mockResolvedValue({items:[]})
@@ -91,10 +97,18 @@ it('manages reservation settings and maintenance only for resource editors', asy
   expect(screen.queryByLabelText('Reason for blocking bookings')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
   await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
-  await userEvent.type(screen.getByLabelText('Reason for blocking bookings'), 'Audio wiring')
-  await enterStamp('Start time', '2026-09-21T10:00')
-  await enterStamp('End time', '2026-09-21T11:00', true)
-  await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
+  const user = userEvent.setup()
+  const form = within(await screen.findByRole('form', { name: 'Unavailable periods' }))
+  const reason = form.getByLabelText('Reason for blocking bookings')
+  await user.click(reason)
+  await user.paste('Audio wiring')
+  expect(reason).toHaveValue('Audio wiring')
+  await enterDate('Start date', '2026-09-21')
+  const end = within(form.getByRole('group', { name: 'End date' }))
+  expect(end.getAllByRole('spinbutton').map(part => part.getAttribute('aria-valuenow'))).toEqual(['9', '21', '2026'])
+  await chooseHour('Start time', '10')
+  await chooseHour('End time', '11')
+  await user.click(form.getByRole('button', { name: 'Add unavailable period' }))
   await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
   }, expect.any(String)))
