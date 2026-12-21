@@ -665,6 +665,13 @@ the protected annual form.
 ### Annual ticket work
 
 A ticket-only assignment opens 代訂清單 without the full roster or journal.
+All ticket operators and managers for this event see its delegated passengers,
+English names, per-leg purchases and ticket notes. Only the assigned operator
+and authorized managers can edit a charge. Administrative notes and the
+reconciliation download require separate management access. Before a write
+the tab stores only its operation ID scoped to the user and event version.
+Check its status on return. Clear an unresolved notice only after verifying
+the order with a manager.
 For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual event.
 Check the flight and current assignment before entering passenger details.
 Only a successful claim permits external booking. 登記購票 records an actual

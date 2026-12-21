@@ -155,3 +155,6 @@
 }
 .ticket-work .annual-head span:last-child{text-align:right}
 @container(max-width:48rem){.ticket-work .annual-head{display:none}}
+.ticket-transaction{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;align-items:center;gap:.5rem;background:var(--admin-surface-well);border-radius:var(--admin-radius-md);padding:.65rem;font-variant-numeric:tabular-nums;font-size:.9rem}
+@container(max-width:58rem){.ticket-transaction{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:34rem){.ticket-transaction{grid-template-columns:repeat(2,minmax(0,1fr))}.ticket-transaction button{grid-column:1/-1}}

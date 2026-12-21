@@ -1,3 +1,4 @@
+import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -88,4 +89,86 @@ it('checks the exact visible charge revisions and clears confirmation on segment
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByText('確認登記實扣'))
   expect(save.mock.calls[0][0]).toMatchObject({confirmDuplicate:true,reviewedRevisions:[revision]})
+})
+
+it('remembers only the operation ID before sending and requires checking before dismissal',async()=>{
+  const api=await setup()
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  fireEvent.click(screen.getByText('認領並交辦'))
+  api.officeView.mockImplementationOnce(()=>new Promise(()=>{}))
+  fireEvent.click(screen.getByText('確認送出'))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(2))
+  const id=api.officeView.mock.calls[1][0].ticketDesk.operationId
+  expect(Object.values(sessionStorage)).toContain(id)
+  expect(JSON.stringify(sessionStorage)).not.toContain(code)
+  act(()=>window.dispatchEvent(new Event('pagehide')))
+  render(<RouterProvider router={createMemoryRouter([{path:'/',element:<RegistrationsPage/>}])}/>)
+  await screen.findByText(id)
+  expect(screen.queryByText(/清除提示/)).toBeNull()
+  api.officeView.mockResolvedValueOnce({...desk,completed:false})
+  fireEvent.click(screen.getByText('查詢原操作'))
+  fireEvent.click(await screen.findByText(/已與主管核對/))
+  expect(Object.values(sessionStorage)).not.toContain(id)
+  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'status',operationId:id})
+})
+it('lists all ticket segments, protects administrative notes, and sends changed files back for review',async()=>{
+  const api=await setup()
+  const purchase={ref:'T-0001',order:'O-0001',payer:'office',amount:501,date:'2026-01-01',platformOrder:'ORDER1',
+    lines:[{code,leg:'out',amount:501,ticketNumber:'0004321'}]}
+  api.officeView.mockResolvedValueOnce({...desk,
+    rows:[{...desk.rows[0],state:'assigned',mine:true,englishName:'CHEN TEST'},
+      {...desk.rows[1],state:'blocked',changed:true,englishName:'CHANG TEST'}],
+    notes:[{id:'1',code:other,text:'同工可見',audience:'ticket'},{id:'2',code:other,text:'PRIVATE',audience:'admin'}],
+    purchases:[purchase,{...purchase,ref:'T-0002',lines:[{code,leg:'back',amount:500,ticketNumber:'0004322'}]},
+      {...purchase,ref:'T-0003',lines:[{code:other,leg:'out',amount:123,ticketNumber:'0004323'}]}]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  expect(await screen.findByText('CHEN TEST')).toBeVisible()
+  expect(screen.getByText('0004321')).toBeVisible()
+  expect(screen.getByText('0004322')).toBeVisible()
+  expect(screen.getByText('0004323')).toBeVisible()
+  expect(screen.getByText('CHANG TEST')).toBeVisible()
+  expect(screen.getByText('同工可見')).toBeVisible()
+  expect(screen.queryByText('更新交易資料與票號')).toBeNull()
+  expect(screen.getByText('交管理員核對最新資料後交辦')).toBeVisible()
+  expect(document.body.textContent).not.toMatch(/PRIVATE|下載|登記購票|查無可見交易/)
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  expect(screen.queryByText('登記購票')).toBeNull()
+})
+it('offers only selected passengers, office and valid external payers to operators',()=>{
+  render(<TicketPurchase names={new Map([[code,'甲'],[other,'乙']])} codes={[code]} save={vi.fn()}/>)
+  const select=screen.getByLabelText('付款人') as HTMLSelectElement
+  expect(Array.from(select.options,o=>o.value)).toEqual(['office',code,'external'])
+  fireEvent.change(select,{target:{value:'external'}})
+  const payer=screen.getByLabelText('代墊人代號')
+  fireEvent.change(payer,{target:{value:other}})
+  expect(payer).toBeInvalid()
+  fireEvent.change(payer,{target:{value:'P-1234'}})
+  expect(payer).toBeValid()
+})
+it('joins only the exact code for the authorized Excel reconciliation',()=>{
+  const xml=ticketSheet([{date:'2026-01-01',ref:'T-0001',order:'O-0001',payer:'office',amount:400,
+    lines:[{code,leg:'both',amount:400,ticketNumber:'001122'}]}],
+    [{code:other,name:'旁人',state:'issued',mine:false},
+      {code,name:'本人',state:'issued',mine:false,englishName:'LIN TEST',age:10,groups:[{family:'合成家族',home:'合成家園'}]}])
+  expect(xml).not.toContain('旁人')
+  for(const cell of ['本人','合成家族','合成家園','10','已出票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
+})
+
+it('binds operator removal to the current ticket revision and limits downloads to reconciliation',async()=>{
+  const manager={...event,globalAdmin:true,ticketOperator:false,assignmentId:undefined,canExportTickets:true}
+  const ticketRevision=crypto.randomUUID(),accountId=crypto.randomUUID()
+  const result={...desk,ticketRevision,operators:[{id:accountId,name:'合成主管'}],purchases:[]}
+  const officeView=vi.fn().mockResolvedValue(result)
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[manager]})}
+  vi.mocked(useAuth).mockReturnValue({profile:{id:crypto.randomUUID()},api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  render(<TicketDesk api={api as never} event={manager as never} back={vi.fn()} allowExport/>)
+  fireEvent.click(screen.getByText('查詢代訂清單'))
+  fireEvent.click(await screen.findByText('票務同工與共用航班'))
+  expect(screen.queryByText('準備下載對帳表')).toBeNull()
+  fireEvent.click(screen.getByText('撤銷'))
+  fireEvent.click(screen.getByText('確認送出'))
+  await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
+  expect(officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'removeOperator',ticketRevision,accountId})
+  fireEvent.click(await screen.findByText('預覽全場票務對帳'))
+  expect(await screen.findByText('準備下載對帳表')).toBeVisible()
 })

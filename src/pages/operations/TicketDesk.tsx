@@ -1,4 +1,5 @@
-import { downloadTickets } from './ticket-tools'
+import { legs } from './fees/ledger'
+import { downloadTickets, states, type Passenger } from './ticket-tools'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -6,19 +7,17 @@ import { useAuth } from '../../auth/auth-context'
 import { useDeskAccess } from './useOfficeAccess'
 import { useSettingsRequest } from './settings-busy'
 import { registrationFailureStatus, registrationId } from './registration-receipts'
-import { affiliation, minor, useAffiliation, type Group } from './Affiliation'
+import { affiliation, minor, useAffiliation } from './Affiliation'
 import { TicketPurchase, type Purchase } from './TicketPurchase'
 import type { AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 import './annual-office.css'
 
-const states={ready:'待認領',assigned:'已交辦',issued:'已出票',blocked:'需處理'}
-type Passenger={code:string;name:string;groups?:Group[];age?:number;state:keyof typeof states;mine:boolean;handler?:string;paid?:boolean}
 type Note={id:string;code:string;text:string;audience:'admin'|'ticket';author:string;at:string;corrects?:string}
 type Result={
-  eventId:string;eventVersion:string;until:string;batchId:string;rows:Passenger[]
+  ticketRevision?:string;eventId:string;eventVersion:string;until:string;batchId:string;rows:Passenger[]
   nextRef?:string;nextOrder?:string;notes?:Note[];operators?:{id:string;name:string}[];flight?:Record<string,string>;completed?:boolean
-  purchases?:Purchase[];details?:string[][]
+  purchases?:Purchase[];selectedPurchases?:Purchase[];details?:string[][]
 }
 type Action='list'|'claim'|'detail'|'issue'|'transfer'|'flight'|'addOperator'|'removeOperator'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
 type Command={action:Action;codes?:string[];operationId?:string;accountId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;audience?:string;corrects?:string}
@@ -26,7 +25,20 @@ type Props={api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:
 const flightFields={outRoute:'去程航線',outDate:'去程日期',outTime:'去程時間',outFlight:'去程航班',backRoute:'回程航線',backDate:'回程日期',backTime:'回程時間',backFlight:'回程航班'}
 const columns=['報名編號','姓名','護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email','進度']
 const reads=new Set<Action>(['list','detail','charges','reconcile','status'])
-export function TicketDesk({api,event,back,person,allowExport}:Props){
+// Persist only an opaque operation ID. A hidden tab discards all desk data.
+function savedOperation(key:string){
+  try{
+    const id=sessionStorage.getItem(key)
+    return id&&registrationId(id)?id:undefined
+  }catch{return undefined}
+}
+export function TicketDesk(props:Props){
+  const {profile}=useAuth()
+  const {eventId,eventVersion}=props.event
+  const scope=JSON.stringify(['hhc:ticket-operation',profile?.id,eventId,eventVersion])
+  return <ScopedDesk key={scope} {...props} scope={scope}/>
+}
+function ScopedDesk({api,event,back,person,allowExport,scope}:Props&{scope:string}){
   const tr=useStaffCopy()
   const {api:account}=useAuth()
   const [desk,load]=useState<Result>()
@@ -34,8 +46,14 @@ export function TicketDesk({api,event,back,person,allowExport}:Props){
   const [busy,working]=useState(false)
   useSettingsRequest(busy)
   const [selectedCodes,setCodes]=useState<string[]>([])
+  const [reconciled,reconcile]=useState(false)
   const [sequence,refresh]=useState(0)
-  const [pending,track]=useState<string>()
+  const [pending,track]=useState(()=>savedOperation(scope))
+  const [checked,review]=useState(false)
+  function clearOperation(id?:string){
+    if(id&&savedOperation(scope)===id)sessionStorage.removeItem(scope)
+    track(savedOperation(scope));review(false)
+  }
   const active=useRef<AbortController|null>(null)
   const {eventId,eventVersion,authorityId,assignmentId}=event
   const manager=!!(event.globalAdmin||event.eventAdmin)
@@ -58,12 +76,22 @@ export function TicketDesk({api,event,back,person,allowExport}:Props){
     const operationId=write?crypto.randomUUID():command.operationId
     const binding={eventId,eventVersion,authorityId,assignmentId}
     let sent=false
-    tell('');working(true)
+    tell('');working(true);review(false)
     try{
       const proofId=await issuer.challenge({...binding,action:'tickets'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||document.hidden)throw Error()
-      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,operationId,batchId:write?desk?.batchId:undefined}}
+      const ticketRevision=['transfer','removeOperator','flight'].includes(action)?desk?.ticketRevision:undefined
+      if(['transfer','removeOperator','flight'].includes(action)&&!registrationId(ticketRevision)){
+        load(undefined);tell('票務版本已失效，請重新查詢。');return
+      }
+      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,operationId,ticketRevision,batchId:write?desk?.batchId:undefined}}
+      if(write&&operationId){
+        const prior=savedOperation(scope)
+        if(prior){track(prior);load(undefined);tell('請先查詢原操作。');return}
+        sessionStorage.setItem(scope,operationId)
+        track(operationId)
+      }
       sent=true
       const next=await api.officeView(body,signal) as unknown as Result
       signal.throwIfAborted()
@@ -75,9 +103,12 @@ export function TicketDesk({api,event,back,person,allowExport}:Props){
       if(next.details?.length&&(action!=='detail'||next.details.length!==1||next.details[0].length!==columns.length||
         next.details[0][0]!==command.codes?.[0]||!next.rows.some(r=>r.code===next.details![0][0]&&r.name===next.details![0][1]&&r.mine)))throw Error()
       if(action==='status'){
-        if(!next.completed){tell('尚無完成紀錄，請查原單並請主管核對，勿重新送出。');return}
-        track(undefined);tell('原操作已完成，請重新查詢。');return
+        if(typeof next.completed!=='boolean')throw Error()
+        if(!next.completed){review(true);tell('尚無完成紀錄，請查原單並請主管核對，勿重新送出。');return}
+        clearOperation(operationId);tell('原操作已完成，請重新查詢。');return
       }
+      if(write)clearOperation(operationId)
+      reconcile(action==='reconcile')
       setCodes(action==='charges'?command.codes??[]:[])
       refresh(n=>n+1);load(next)
       if(write)tell(action==='claim'?'已完成正式交辦，核對最新乘客資料後才可下單。':'已儲存，請核對最新紀錄。')
@@ -85,12 +116,16 @@ export function TicketDesk({api,event,back,person,allowExport}:Props){
       if(controller.signal.aborted)return
       load(undefined)
       const status=registrationFailureStatus(reason)
+      if(write&&sent&&[400,401,403,404,409,410,422].includes(status))clearOperation(operationId)
       if(status===401||status===403){tell('權限或承辦人已變更，請重新查詢。');return}
       if([400,404,409,410,422].includes(status)){
         tell(action==='charge'?'未登記。請查原交易與航段、確認分攤和付款人，已入帳請查詢原交易並更新票號。':'資料或進度已變更，請核對最新版後再操作。')
         return
       }
-      if(write&&sent){track(operationId);tell('操作結果未確認，請查詢原操作，勿重複購票或記帳。')}
+      if(write&&!sent&&signal.aborted===false&&reason instanceof DOMException&&['QuotaExceededError','SecurityError'].includes(reason.name)){
+        tell('無法保存操作編號，未送出。請確認瀏覽器允許工作階段儲存。');return
+      }
+      if(write&&sent){tell('操作結果未確認，請查詢原操作，勿重複購票或記帳。')}
       else tell('查詢失敗，請確認場次、權限及資料版本後再試。')
     }finally{
       active.current=null;working(false)
@@ -105,15 +140,18 @@ export function TicketDesk({api,event,back,person,allowExport}:Props){
       {desk&&<Button isDisabled={busy} onPress={()=>load(undefined)}>{tr('隱藏資料')}</Button>}
     </div>
     {busy&&<p role="status">{tr('核對權限與資料中…')}</p>}
-    {message&&<p role="status">{tr(message)} {pending&&<code>{pending}</code>}</p>}
+    {message&&<p role="status">{tr(message)}</p>}
+    {!busy&&pending&&<p>{tr('待核對操作')} <code>{pending}</code>
+      {checked&&<Button variant="secondary" onPress={()=>{clearOperation(pending);tell('已清除提示，請重新查詢原單。')}}>{tr('已與主管核對原單，清除提示')}</Button>}
+    </p>}
     {desk&&<fieldset disabled={busy} className="ticket-work">
-      <Queue selectedCodes={selectedCodes} key={sequence} desk={desk} manager={manager} person={person} run={run} verify={access.verify} allowExport={manager&&allowExport}/>
+      <Queue reconciled={reconciled} selectedCodes={selectedCodes} key={sequence} desk={desk} manager={manager} person={person} run={run} verify={access.verify} allowExport={manager&&allowExport}/>
     </fieldset>}
   </section>
 }
 
-type QueueProps={selectedCodes:string[];desk:Result;person?:string;manager:boolean;allowExport?:boolean;run:(c:Command)=>void;verify:(f:()=>void)=>void}
-function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueProps){
+type QueueProps={reconciled:boolean;selectedCodes:string[];desk:Result;person?:string;manager:boolean;allowExport?:boolean;run:(c:Command)=>void;verify:(f:()=>void)=>void}
+function Queue({desk,reconciled,selectedCodes,person,manager,run,verify,allowExport}:QueueProps){
   const tr=useStaffCopy()
   const [scope,filter]=useState('全部')
   const [sort,order]=useState('編號')
@@ -131,12 +169,23 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
   }
   const values=(r:Passenger)=>sort==='姓名'?r.name:sort==='家族／家園'?affiliation(r.groups):r.code
   const query=term.trim().toLowerCase()
+  const mine=new Set(desk.rows.filter(r=>r.mine).map(r=>r.code))
+  const purchases=desk.purchases
+  const authorized=desk.selectedPurchases?.filter(p=>p.lines.every(l=>selectedCodes.includes(l.code)&&(manager||mine.has(l.code))))
+  const checked=authorized&&selectedCodes.length>0&&selectedCodes.length===codes.length&&codes.every(c=>selectedCodes.includes(c))
+  const byCode=new Map<string,{purchase:Purchase;line:Purchase['lines'][number]}[]>()
+  for(const purchase of purchases??[])for(const line of purchase.lines){
+    const list=byCode.get(line.code)??[]
+    list.push({purchase,line})
+    byCode.set(line.code,list)
+  }
   const results=desk.rows.filter(r=>filters[scope](r)&&org.matches(r.groups)&&
-    [r.name,r.code,r.handler,affiliation(r.groups),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||r.mine&&n.audience==='ticket')).map(n=>n.text)]
+    [r.name,r.code,r.handler,affiliation(r.groups),r.englishName,
+      ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))).sort((a,b)=>values(a).localeCompare(values(b),'zh-TW')||a.code.localeCompare(b.code))
   const selected=results.filter(r=>codes.includes(r.code))
   const owned=selected.length>0&&selected.every(r=>(manager||r.mine)&&['assigned','issued'].includes(r.state))
-  const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'&&desk.rows.some(r=>r.mine&&r.code===note)))
+  const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   const submit=(command:Command)=>{ask(undefined);run(command)}
   if(confirm)return <>
     <h3>{tr(({claim:'確認認領並正式交辦',issue:'已向平台核實出票',transfer:'確認轉派',addOperator:'確認新增票務同工',removeOperator:'確認撤銷票務同工'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
@@ -151,7 +200,7 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
     {!person&&<Button onPress={()=>setNote(undefined)}>{tr('返回清單')}</Button>}
     {notes.length>0&&<small>{tr('最新備註')} · {notes[0].text}</small>}
     {notes.map(n=><p key={n.id}>{tr(n.audience==='ticket'?'票務':'行政')} · {n.author} · {n.at} {n.corrects&&tr('訂正')}<br/>{n.text}</p>)}
-    <form autoComplete="off" onSubmit={e=>{
+    {(manager||mine.has(note))&&<form autoComplete="off" onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
       const corrects=String(data.get('corrects')||'')||undefined
@@ -165,13 +214,13 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
         <input aria-label={tr('備註內容')} required maxLength={500} name="text"/>
         <button className="annual-action">{tr('儲存備註')}</button>
       </div>
-    </form>
+    </form>}
   </div>
   if(editing!==undefined)return <>
     <Button variant="secondary" onPress={()=>edit(undefined)}>{tr('返回核對')}</Button>
-    <TicketPurchase history={desk.purchases} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map(desk.rows.map(r=>[r.code,r.name]))} existing={editing??undefined} codes={codes} save={purchase=>submit({
+    <TicketPurchase manager={manager} history={authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map(desk.rows.map(r=>[r.code,r.name]))} existing={editing??undefined} codes={codes} save={purchase=>submit({
       action:editing?'amend':'charge',purchase,codes:editing?
-        [...new Set(desk.purchases?.filter(p=>p.order===editing.order).flatMap(p=>p.lines.map(l=>l.code)))]:codes
+        [...new Set(authorized?.filter(p=>p.order===editing.order).flatMap(p=>p.lines.map(l=>l.code)))]:codes
     })}/>
   </>
   return <>
@@ -216,7 +265,7 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
       {selected.length>0&&selected.every(r=>r.state==='ready')&&<Button onPress={()=>ask({action:'claim',codes})}>{tr('認領並交辦')}</Button>}
       {owned&&<>
         <Button onPress={()=>submit({action:'charges',codes})}>{tr('查詢原交易')}</Button>
-        {desk.purchases&&selectedCodes.length===codes.length&&codes.every(c=>selectedCodes.includes(c))?
+        {checked?
           <Button onPress={()=>edit(null)}>{tr('登記購票')}</Button>:<small>{tr('登記購票前，請先查詢原交易。')}</small>}
       </>}
       {manager&&selected.length>0&&selected.every(r=>r.state!=='ready')&&desk.operators?.map(o=>
@@ -224,30 +273,38 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
       {allowExport&&<Button onPress={()=>submit({action:'reconcile'})}>{tr('預覽全場票務對帳')}</Button>}
     </div>
     {desk.details?.map(row=><dl key={row[0]}>{row.map((v,i)=><div key={i}><dt>{tr(columns[i])}</dt><dd>{v}</dd></div>)}</dl>)}
-    {desk.purchases&&<>
-      {allowExport&&<p>{tr('本次查得 {0} 筆交易、{1} 人，含付款人、訂位代號、平台訂單及票號，不含備註。',desk.purchases.length,new Set(desk.purchases.flatMap(p=>p.lines.map(l=>l.code))).size)}
+    {purchases&&allowExport&&reconciled&&<p>{tr('全場有效購票交易，依乘客與航段逐列列出，不套用清單篩選。含姓名、英文名字、家族、家園、兒童年齡、訂單進度與分攤金額。')}
+        {tr('本次查得 {0} 筆交易、{1} 人，含付款人、訂位代號、平台訂單及票號，不含備註。',purchases.length,new Set(purchases.flatMap(p=>p.lines.map(l=>l.code))).size)}
         <Button onPress={()=>preview(true)}>{tr('準備下載對帳表')}</Button>
-        {exporting&&<Button onPress={()=>verify(()=>downloadTickets(desk.purchases!,desk.until))}>{tr('確認下載本次結果')}</Button>}</p>}
-      {!desk.purchases.length&&<p>{tr('查無可見交易，請先核對其他承辦人及原訂單。')}</p>}
-      {desk.purchases.map(p=><p key={p.ref}>{[p.order,p.ref,p.purchaseDate??p.date,p.payer,p.amount,p.platformOrder,p.bookingCode].join(' · ')}
-        {p.lines.map((l,i)=><span key={i}><br/>{l.code} · {l.amount} · {l.bookingCode||p.bookingCode} · {l.ticketNumber||tr('未登記票號')}</span>)}
-        {p.lines.every(l=>desk.rows.some(r=>r.code===l.code&&(manager||r.mine)))&&<Button onPress={()=>edit(p)}>{tr('更新交易資料與票號')}</Button>}</p>)}
-    </>}
+        {exporting&&<Button onPress={()=>verify(()=>downloadTickets(purchases,desk.rows,desk.until))}>{tr('確認下載本次結果')}</Button>}</p>}
+    {checked&&!authorized.length&&<p>{tr('查無可更新交易，請先核對同單乘客是否全部選取。')}</p>}
     <div className="annual-line annual-head">{['姓名／編號','家族／家園','目前進度','承辦人','操作'].map(k=><span key={k}>{tr(k)}</span>)}</div>
     {results.map(r=><div className="annual-line" key={r.code}>
       <label><input type="checkbox" checked={codes.includes(r.code)} disabled={(!manager&&!r.mine&&r.state!=='ready')||(codes.length>=100&&!codes.includes(r.code))}
-        onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/> {r.name} <small>{r.code} {minor(r.age)}</small></label>
+        onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/> {r.name} <small>{r.code} {minor(r.age)}</small>
+        {r.englishName&&<small>{r.englishName}</small>}</label>
       <span>{affiliation(r.groups)||tr('無組織資料')}</span>
-      <span>{tr(states[r.state])} {r.paid&&tr('已扣款')}</span>
+      <span>{tr(states[r.state])} {r.paid&&tr('已扣款')}
+        {r.state==='blocked'&&r.changed&&<small>{tr(manager?'請回名單核對最新版，正式交辦後再轉派。':'交管理員核對最新資料後交辦')}</small>}</span>
       <span>{r.mine?tr('本人承辦'):r.handler||'—'}
-        {(manager||r.mine)&&<small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small>}</span>
+        <small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small></span>
       <div className="ticket-actions">
         {r.mine&&r.state==='assigned'&&<>
           <Button variant="secondary" onPress={()=>submit({action:'detail',codes:[r.code]})}>{tr('查閱乘客資料')}</Button>
           <Button variant="secondary" onPress={()=>{select([r.code]);ask({action:'issue',codes:[r.code]})}}>{tr('核實出票')}</Button>
         </>}
-        {(manager||r.mine)&&<Button variant="secondary" onPress={()=>setNote(r.code)}>{tr('同工備註')}</Button>}
+        {(manager||r.mine||desk.notes?.some(n=>n.code===r.code&&n.audience==='ticket'))&&<Button variant="secondary" onPress={()=>setNote(r.code)}>{tr('同工備註')}</Button>}
       </div>
+      {byCode.get(r.code)?.map(({purchase:p,line:l},i)=><div className="ticket-transaction" key={p.ref+'-'+i}>
+        <span><small>{tr('航段')} · {tr(legs[l.leg])}</small>{tr('金額')} {l.amount.toLocaleString('zh-TW')}</span>
+        <span><small>{tr('購票日期')}</small>{p.purchaseDate||p.date}</span>
+        <span><small>{tr('訂單編號')}</small>{p.platformOrder||'—'}</span>
+        <span><small>{tr('電子機票票號')}</small>{l.ticketNumber||'—'}</span>
+        <span><small>{tr('訂位代號')}</small>{l.bookingCode||p.bookingCode||'—'}</span>
+        <span><small>{tr('交易碼')} · {p.ref}</small>{p.order}</span>
+        {checked&&authorized.some(a=>a.ref===p.ref&&a.revision===p.revision)&&
+          <Button variant="secondary" size="sm" onPress={()=>edit(authorized.find(a=>a.ref===p.ref))}>{tr('更新交易資料與票號')}</Button>}
+      </div>)}
     </div>)}
   </>
 }

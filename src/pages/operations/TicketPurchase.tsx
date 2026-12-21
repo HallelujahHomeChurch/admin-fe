@@ -10,8 +10,9 @@ export type Purchase={
   lines:(Line&{bookingCode?:string;ticketNumber?:string})[]
 }
 
-export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,history=[]}:{history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase)=>void}){
+export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase)=>void}){
   const tr=useStaffCopy()
+  const [payer,setPayer]=useState('office')
   const [date,change]=useState(existing?.date??today())
   const [purchaseDate,setPurchase]=useState(existing?.purchaseDate)
   const [total,setTotal]=useState(existing?.amount??0)
@@ -29,7 +30,7 @@ export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,hist
       bookingCode:field('booking'+i),ticketNumber:field('ticket'+i)}))
     const amount=Number(field('amount'))
     if(lines.reduce((s,l)=>s+l.amount,0)!==amount){fail(true);return}
-    save({amount,lines,date,purchaseDate:purchaseDate??date,ref:field('ref'),order:field('order'),payer:field('payer'),
+    save({amount,lines,date,purchaseDate:purchaseDate??date,ref:field('ref'),order:field('order'),payer:existing?.payer??(manager||payer==='external'?field('payer'):payer),
       platformOrder:field('platformOrder'),bookingCode:field('bookingCode'),revision:existing?.revision,confirmDuplicate:data.has('confirmDuplicate'),
       reviewedRevisions:matches.length?matches.map(p=>p.revision!):undefined})
   }}>
@@ -37,11 +38,20 @@ export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,hist
     <div className="annual-query">
       <label>{tr('交易編號')}<input required readOnly={!!existing} name="ref" pattern="T-[0-9]{4,8}" placeholder="T-0001" defaultValue={existing?.ref??nextRef}/></label>
       <label>{tr('內部訂單')}<input required readOnly={!!existing} name="order" pattern="O-[0-9]{4,8}" placeholder="O-0001" defaultValue={existing?.order??nextOrder}/></label>
+      {manager||existing?<>
       <label>{tr('付款人代號')}<input required readOnly={!!existing} name="payer" list="payer-options" defaultValue={existing?.payer??'office'}/></label>
-      <datalist id="payer-options"><option value="office">{tr('辦公室')}</option>
+      {manager&&<datalist id="payer-options"><option value="office">{tr('辦公室')}</option>
         {Array.from(names,([code,name])=><option key={code} value={code}>{name}</option>)}
-      </datalist>
-      <small>{tr('office 為辦公室。代墊請選報名編號或輸入既有代墊人代號。')}</small>
+      </datalist>}
+      </>:<>
+        <label>{tr('付款人')}<select value={payer} onChange={e=>setPayer(e.target.value)}>
+          <option value="office">{tr('辦公室')}</option>
+          {codes.map(code=><option key={code} value={code}>{names.get(code)} · {code}</option>)}
+          <option value="external">{tr('既有代墊人')}</option>
+        </select></label>
+        {payer==='external'&&<label>{tr('代墊人代號')}<input name="payer" required pattern="P-[0-9]{4,8}" placeholder="P-0001"/></label>}
+      </>}
+      {manager&&<small>{tr('office 為辦公室。代墊請選報名編號或輸入既有代墊人代號。')}</small>}
       <label>{tr('實扣總額')}<input required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>
       <label>{tr('交易日')}<input required readOnly={!!existing} type="date" max={today()} value={date} onChange={e=>change(e.target.value)}/></label>
       <label>{tr('購票日')}<input required type="date" max={today()} value={purchaseDate??date} onChange={e=>setPurchase(e.target.value)}/></label>

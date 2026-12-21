@@ -163,7 +163,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     </AdminEditorPageLayout>
   }
   if (desk) {
-    if(ticketOnly(desk))return <AdminEditorPageLayout title={desk.title} description={tr('本場票務同工 · 僅可查閱本人承辦的乘客資料')}>
+    if(ticketOnly(desk))return <AdminEditorPageLayout title={desk.title} description={tr('本場票務同工 · 可查閱全場代訂資料，僅可修改本人承辦案件')}>
       <TicketDesk key={deskKey(desk)} api={api} event={desk} back={()=>backFromDesk()}/>
     </AdminEditorPageLayout>
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
