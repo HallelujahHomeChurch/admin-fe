@@ -667,7 +667,7 @@ the protected annual form.
 A ticket-only assignment opens 代訂清單 without the full roster or journal.
 All ticket operators and managers for this event see its delegated passengers,
 English names, per-leg purchases and ticket notes. Any operator for this event
-can record and update purchases for assigned or issued cases without a transfer. Administrative notes and the
+can record and update purchases for assigned or issued cases without a transfer. Current operators can add ticket notes to any passenger visible on this event’s ticket desk without starting or transferring a booking. Each entry retains its author and time. Corrections still require the handler or a manager. Administrative notes and the
 reconciliation download require separate management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying

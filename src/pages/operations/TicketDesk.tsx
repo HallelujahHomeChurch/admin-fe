@@ -241,7 +241,8 @@ function Queue({resumeActions,operationScope,start,position,remember,restore,dra
   }
   const values=(r:Passenger)=>sort==='姓名'?r.name:sort==='家族／家園'?affiliation(r.groups):r.code
   const query=term.trim().toLowerCase()
-  const mine=new Set(desk.rows.filter(r=>r.mine).map(r=>r.code))
+  const passenger=desk.rows.find(r=>r.code===note)
+  const canCorrect=manager||passenger?.mine
   const purchases=desk.purchases
   const authorized=desk.selectedPurchases?.filter(p=>p.lines.every(l=>selectedCodes.includes(l.code)))
   const checked=authorized&&selectedCodes.length>0&&selectedCodes.length===codes.length&&codes.every(c=>selectedCodes.includes(c))
@@ -285,23 +286,23 @@ function Queue({resumeActions,operationScope,start,position,remember,restore,dra
     <Button onPress={()=>submit(confirm)}>{tr(confirm.action==='claim'?'確認開始訂票':confirm.action==='issue'?'完成訂票':'確認送出')}</Button></div>
   </div>
   if(note)return <div>
-    <h3 tabIndex={-1} ref={formStart}>{tr('同工備註')} · {note}</h3>
-    {!person&&<Button onPress={()=>setNote(undefined)}>{tr('返回清單')}</Button>}
+    <h3 tabIndex={-1} ref={formStart}>{tr('同工備註')} · {passenger?.name} {note}</h3>
+    {!person&&<Button variant="secondary" onPress={()=>setNote(undefined)}>{tr('返回清單')}</Button>}
     {notes.length>0&&<small>{tr('最新備註')} · {notes[0].text}</small>}
     {notes.map(n=><p key={n.id}>{tr(n.audience==='ticket'?'票務':'行政')} · {n.author} · {n.at} {n.corrects&&tr('訂正')}<br/>{n.text}</p>)}
-    {(manager||mine.has(note))&&<form autoComplete="off" onSubmit={e=>{
+    {(manager||passenger)&&<form autoComplete="off" onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
       const corrects=String(data.get('corrects')||'')||undefined
       submit({action:'note',codes:[note],text:String(data.get('text')).trim(),corrects,
         audience:notes.find(n=>n.id===corrects)?.audience??(manager?String(data.get('audience')):'ticket')})
     }}>
-      <p>{tr('勿填護照、卡號或其他敏感資料。訂正保留原文與原權限。')}</p>
+      <p>{tr('請勿填寫護照號碼或卡號。')}{canCorrect&&tr('訂正保留原文與原權限。')}</p>
       <div className="annual-query">
         {manager&&<select aria-label={tr('備註範圍')} name="audience"><option value="admin">{tr('行政')}</option><option value="ticket">{tr('票務')}</option></select>}
-        <select name="corrects" aria-label={tr('訂正紀錄')}><option value="">{tr('新增備註')}</option>{notes.map(n=><option value={n.id} key={n.id}>{tr('訂正')} · {n.author} · {n.at}</option>)}</select>
+        {canCorrect&&<select name="corrects" aria-label={tr('訂正紀錄')}><option value="">{tr('新增備註')}</option>{notes.map(n=><option value={n.id} key={n.id}>{tr('訂正')} · {n.author} · {n.at}</option>)}</select>}
         <input aria-label={tr('備註內容')} required maxLength={500} name="text"/>
-        <button className="annual-action">{tr('儲存備註')}</button>
+        <Button type="submit">{tr('儲存備註')}</Button>
       </div>
     </form>}
   </div>
@@ -406,7 +407,7 @@ function Queue({resumeActions,operationScope,start,position,remember,restore,dra
           <summary>{tr('更多操作')}</summary>
           <Button variant="ghost" onPress={()=>submit({action:'detail',codes:[r.code]})}>{tr('查閱乘客資料')}</Button>
           <Button variant="ghost" onPress={()=>setNote(r.code)}>{tr('同工備註')}</Button>
-        </details>:(manager||r.mine||desk.notes?.some(n=>n.code===r.code&&n.audience==='ticket'))&&
+        </details>:
           <Button variant="ghost" onPress={()=>setNote(r.code)}>{tr('同工備註')}</Button>)}
       </div>
     </div>)}
