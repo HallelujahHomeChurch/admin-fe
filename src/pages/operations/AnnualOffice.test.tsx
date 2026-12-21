@@ -55,13 +55,13 @@ async function desk(data:OfficeTable,documents=true) {
   const challenge=vi.fn(async()=>crypto.randomUUID())
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
   const officeView=vi.fn().mockResolvedValueOnce(data)
-  const original=vi.fn(),rooms=vi.fn(),officeCheck=vi.fn()
-  const api={officeView,desk:original,rooms,officeCheck,query:vi.fn().mockResolvedValue({rows:[event]})} as unknown as WindowProps['api']
+  const decide=vi.fn(),original=vi.fn(),rooms=vi.fn(),officeCheck=vi.fn()
+  const api={decide,officeView,desk:original,rooms,officeCheck,query:vi.fn().mockResolvedValue({rows:[event]})} as unknown as WindowProps['api']
   const grants={...registrationGrants([]),logistics:true,documents}
   render(<WindowOfficeTables api={api} grants={grants} binding={{authorityId:event.authorityId!}} event={event} eventId={event.eventId}
     eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
   await screen.findByRole('navigation',{name:'報名作業'})
-  return {officeView,challenge,original,rooms,officeCheck}
+  return {decide,officeView,challenge,original,rooms,officeCheck}
 }
 async function click(name:string) {
   fireEvent.click(await screen.findByRole('button',{name}))
@@ -518,4 +518,47 @@ it.each(['next','locked','read-lost','write-lost','stale','moved'])('stays on th
   await click('關閉')
   await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
   expect(await screen.findByRole('button',{name:'安排房間'})).toBeVisible()
+})
+
+it('distinguishes namesakes and only hands off the approved cancellation after refreshing',async()=>{
+  const data=roster([person(code),person('AAAAAAAA-02'),person('AAAAAAAA-03')])
+  const id=entryId(code)
+  data.stays=Object.fromEntries(data.rows.map(([key])=>[key,{entryId:id,choice:'office'}]))
+  data.rows.forEach((r,i)=>{r[2]=i===2?'已取消':'取消待審'})
+  const {original,decide,officeView}=await desk(data,false)
+  original.mockResolvedValue({total:1,rows:[{entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'cancel_pending',name:'合成申請人',
+    participants:data.rows.map((_,i)=>({position:i+1,state:i===2?'canceled':'active',subjectId:crypto.randomUUID()}))}]})
+  await click('待審核異動 2')
+  fireEvent.click((await screen.findAllByRole('button',{name:'處理異動'}))[0])
+  await click('拒絕整單取消')
+  expect(screen.getByText(/仍保留原報名/)).toBeVisible()
+  await click('取消')
+  await click('核准整單取消')
+  expect(screen.getByText(/確定核准整單取消申請/)).toHaveTextContent('合成同名（AAAAAAAA-01）、合成同名（AAAAAAAA-02），共 2 人')
+  decide.mockResolvedValue({mode:'live',entryId:id,state:'canceled'})
+  officeView.mockResolvedValue({...data,rows:data.rows.map(r=>[r[0],r[1],'已取消',...r.slice(3)])})
+  await click('確認核准整單取消')
+  expect(await screen.findByText(/已取消報名：AAAAAAAA-01、AAAAAAAA-02/)).toHaveTextContent('請通知票務及財務同工核對')
+  expect(decide).toHaveBeenCalledTimes(1)
+})
+
+it.each(['拒絕','核准','重查失敗'])('checks the individual result against the refreshed roster (%s)',async mode=>{
+  const data=roster()
+  data.stays={[code]:{entryId:entryId(code),choice:'office'}}
+  data.rows[0][2]='取消待審'
+  const {original,decide,officeView}=await desk(data)
+  const entry={entryId:entryId(code),entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed',name:'合成申請人'}
+  const participant={position:1,state:'cancel_pending',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}
+  original.mockResolvedValue({total:1,rows:[{...entry,participants:[participant]}]})
+  await click('待審核異動 1')
+  await click('處理異動')
+  const action=mode==='拒絕'?'拒絕':'核准'
+  await click(action+'取消報名')
+  decide.mockResolvedValue(entry)
+  if(mode==='重查失敗') officeView.mockRejectedValue(new Error())
+  else officeView.mockResolvedValue({...data,rows:[[code,'合成同名',mode==='拒絕'?'已核准':'已取消',...data.rows[0].slice(3)]]})
+  await click('確認'+action+'此人')
+  expect(await screen.findByText(mode==='拒絕'?/已更新原單/:mode==='核准'?/已取消報名：AAAAAAAA-01/:/名冊更新失敗/)).toBeVisible()
+  if(mode!=='核准') expect(screen.queryByText(/已取消報名：/)).toBeNull()
+  expect(decide).toHaveBeenCalledTimes(1)
 })
