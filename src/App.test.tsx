@@ -525,6 +525,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await waitFor(() => expect(window.location.pathname).toBe('/line-harness'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'LINE groups and files' })).toBeVisible()
   })
 
   it('shows a shared skeleton while a lazy route is pending', () => {
