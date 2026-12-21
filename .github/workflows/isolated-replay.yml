@@ -1,0 +1,812 @@
+name: Isolated weighted replay
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: read
+  packages: read
+env:
+  TZ: UTC
+  PLAN: balanced
+jobs:
+  v01_full:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '5edf65bcc7e81ded57c1c3714b9da41a1307bbf0'
+      EVEN: '[0,2,5,7,9,10,12,13,14,15,16,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,53,55,56,57,58,59,60,61,64,66,69,74,75,76,77,81,82,83,84,85,87,89,92,93,95,103,104,110,111,113,115,116,117,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,169,170,171,173,176,177,179,184,185,187,190,193,194,196,200,201,203]'
+      FIRST: '[0,2,5,7,9,10,13,14,15,16,20,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,54,55,56,58,59,60,61,64,66,69,71,74,75,76,77,81,82,83,84,85,87,89,92,93,95,104,106,108,110,111,113,116,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,172,174,175,178,180,181,182,183,188,189,191,192,195,198,199,202]'
+      FINGERPRINT: 'b478f23c774bfa0ae178e6953804dca24d486cb90ad991cc797049e664fff2e1'
+    steps: &measure
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.4'
+          registry-url: https://npm.pkg.github.com
+          package-manager-cache: false
+      - name: Confirm isolated inputs
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -n "$ImageVersion"
+          echo "CPUS=$(nproc)" >> "$GITHUB_ENV"
+          echo "REPORT=$RUNNER_TEMP/report.json" >> "$GITHUB_ENV"
+          echo "CONFIG_ID=$(sha256sum pnpm-lock.yaml package.json vite.config.ts src/test/setup.ts | sha256sum | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          corepack enable
+          echo "PNPM=$(corepack pnpm --version)" >> "$GITHUB_ENV"
+          corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - run: corepack pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan dependencies
+        if: matrix.mode != '2'
+        run: |
+          trivy_cache="$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$trivy_cache"
+          docker run --rm \
+            -v "$PWD:/workspace:ro" \
+            -v "$trivy_cache:/root/.cache/trivy" \
+            ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
+      - name: Uninstrumented test suite
+        run: |
+          args=()
+          if [[ "$PLAN" == balanced ]]; then
+            test ! -e vitest.pair.config.mjs
+            cat > vitest.pair.config.mjs <<'CONFIG'
+          import base from './vite.config.ts'
+          import {BaseSequencer} from 'vitest/node'
+          import {createHash} from 'node:crypto'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          const first = new Set(JSON.parse(process.env.FIRST))
+          class Paired extends BaseSequencer {
+            async shard(specs) {
+              const {index,count} = this.ctx.config.shard
+              assert(count === 2 && [1,2].includes(index))
+              const id = s => s.project.name + ':' + path.relative(process.cwd(), s.moduleId)
+              const ids = specs.map(id).sort()
+              assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'), process.env.FINGERPRINT)
+              return specs.filter(s => first.has(ids.indexOf(id(s))) === (index === 1))
+            }
+          }
+          export default {...base, cacheDir:path.join(process.env.RUNNER_TEMP || 'node_modules', 'pair-'+process.env.MODE), test:{...base.test,sequence:{sequencer:Paired}}}
+          CONFIG
+            if [[ "$MODE" != full ]]; then args+=("--config=vitest.pair.config.mjs"); fi
+          fi
+          run_suite() {
+            local leg=$1 target=$2 rc=0 start=$SECONDS
+            shift 2
+            MODE="$leg" corepack pnpm test:run --reporter=json --outputFile="$target" "$@" || rc=$?
+            echo "Measured leg $leg $((SECONDS-start)) $rc"
+            if (( rc != 0 )); then
+              node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for(const s of d.testResults.filter(x=>x.status==="failed")) console.log("Failed file",require("path").relative(process.cwd(),s.name), "timeout", /timed out/i.test(JSON.stringify(s)))' "$target" || true
+            fi
+            return "$rc"
+          }
+          if [[ "$MODE" == both ]]; then
+            export FIRST="$EVEN"
+            run_suite 1 "$REPORT.1" "${args[@]}" --shard=1/2 --maxWorkers=1 & left=$!
+            run_suite 2 "$REPORT.2" "${args[@]}" --shard=2/2 --maxWorkers=1 & right=$!
+            a=0 b=0
+            wait "$left" || a=$?
+            wait "$right" || b=$?
+            (( a == 0 && b == 0 ))
+          else
+            if [[ "$MODE" != full ]]; then args+=("--shard=$MODE/2"); fi
+            run_suite "$MODE" "$REPORT" "${args[@]}"
+          fi
+      - name: Validate inventory
+        id: measurement
+        run: |
+          inventory() {
+          node --input-type=module <<'JS'
+          import {createVitest} from 'vitest/node'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createHash} from 'node:crypto'
+
+          const mode = process.env.MODE
+          const ctx = await createVitest('test', {watch:false, run:true, ...(process.env.PLAN==='balanced'?{config:'vitest.pair.config.mjs'}:{})})
+          try {
+            const specs = await ctx.getRelevantTestSpecifications([])
+            const Seq = ctx.config.sequence.sequencer
+            const report = JSON.parse(fs.readFileSync(process.env.REPORT))
+            assert(report.success && report.numTotalTests > 0 && report.numPassedTests === report.numTotalTests)
+            const files = new Map(report.testResults.map(f => [f.name, f]))
+            assert.equal(files.size, report.testResults.length)
+            const names = new Set()
+            const groups = {}
+            let count = 0
+            for (const index of [1,2]) {
+              ctx.config.shard = {index, count:2}
+              const planned = await new Seq(ctx).shard([...specs])
+              assert(planned.length)
+              const rows = []
+              for (const spec of planned) {
+                const id = spec.moduleId
+                assert(!names.has(id))
+                names.add(id)
+                if (mode !== 'full' && mode !== String(index)) continue
+                const suite = files.get(id)
+                assert(suite && suite.status === 'passed' && suite.assertionResults.length)
+                files.delete(id)
+                const cases = suite.assertionResults.map(a => {
+                  assert.equal(a.status, 'passed')
+                  count++
+                  return a.fullName
+                })
+                rows.push(JSON.stringify([spec.project.name, path.relative(process.cwd(), id), cases]))
+              }
+              if (rows.length) groups[index] = createHash('sha256').update(JSON.stringify(rows.sort())).digest('hex')
+            }
+            assert.equal(names.size, specs.length)
+            assert.equal(files.size,0)
+            assert.equal(count,report.numTotalTests)
+            const actual = report.testResults.map(f=>specs.find(s=>s.moduleId===f.name).project.name+':'+path.relative(process.cwd(),f.name)).sort()
+          const partition = createHash('sha256').update(JSON.stringify(actual)).digest('hex')
+          const result = JSON.stringify({partition,groups,count,files:report.testResults.length,env:[
+            process.env.SOURCE,process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,
+            process.env.ImageVersion,process.version,process.arch,process.env.RUNNER_OS,
+            process.env.CPUS,process.env.CONFIG_ID,process.env.PNPM]})
+            console.log('Validated inventory', result)
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'result_'+mode+'='+result+'\n')
+          } finally { await ctx.close() }
+          JS
+          }
+          if [[ "$MODE" == both ]]; then
+            for leg in 1 2; do
+              (export FIRST="$EVEN" MODE="$leg" REPORT="$REPORT.$leg"; inventory)
+            done
+          else
+            inventory
+            if [[ "$MODE" == full ]]; then
+              (export FIRST="$EVEN"; inventory)
+            fi
+          fi
+          rm vitest.pair.config.mjs
+      - if: matrix.mode != '2'
+        run: python3 .github/scripts/test-ci-agent-docs.py
+      - if: matrix.mode != '2'
+        run: corepack pnpm lint
+      - if: matrix.mode != '2'
+        run: |
+          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -type f -name '*.map' -print -quit)"
+      - if: matrix.mode != '2'
+        run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
+      - if: matrix.mode != '2'
+        run: ./scripts/test-ci-concurrency.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-pnpm-cache-policy.sh
+      - if: matrix.mode != '2'
+        run: ./scripts/test-release-policy.sh
+      - if: matrix.mode != '2'
+        run: az bicep build --file infra/main.bicep --stdout >/dev/null
+
+  v01_split:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '5edf65bcc7e81ded57c1c3714b9da41a1307bbf0'
+      EVEN: '[0,2,5,7,9,10,12,13,14,15,16,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,53,55,56,57,58,59,60,61,64,66,69,74,75,76,77,81,82,83,84,85,87,89,92,93,95,103,104,110,111,113,115,116,117,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,169,170,171,173,176,177,179,184,185,187,190,193,194,196,200,201,203]'
+      FIRST: '[0,2,5,7,9,10,13,14,15,16,20,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,54,55,56,58,59,60,61,64,66,69,71,74,75,76,77,81,82,83,84,85,87,89,92,93,95,104,106,108,110,111,113,116,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,172,174,175,178,180,181,182,183,188,189,191,192,195,198,199,202]'
+      FINGERPRINT: 'b478f23c774bfa0ae178e6953804dca24d486cb90ad991cc797049e664fff2e1'
+    steps: *measure
+  v01_twin:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '5edf65bcc7e81ded57c1c3714b9da41a1307bbf0'
+      EVEN: '[0,2,5,7,9,10,12,13,14,15,16,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,53,55,56,57,58,59,60,61,64,66,69,74,75,76,77,81,82,83,84,85,87,89,92,93,95,103,104,110,111,113,115,116,117,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,169,170,171,173,176,177,179,184,185,187,190,193,194,196,200,201,203]'
+      FIRST: '[0,2,5,7,9,10,13,14,15,16,20,23,25,26,27,28,29,35,36,37,38,39,42,43,45,48,49,50,54,55,56,58,59,60,61,64,66,69,71,74,75,76,77,81,82,83,84,85,87,89,92,93,95,104,106,108,110,111,113,116,122,123,124,125,126,127,132,133,134,136,137,138,142,145,148,150,151,154,156,158,163,165,166,168,172,174,175,178,180,181,182,183,188,189,191,192,195,198,199,202]'
+      FINGERPRINT: 'b478f23c774bfa0ae178e6953804dca24d486cb90ad991cc797049e664fff2e1'
+    steps: *measure
+  v01_gate:
+    needs: v01_split
+    if: ${{ !cancelled() && needs.v01_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v01_split.outputs) }}
+      SOURCE: '5edf65bcc7e81ded57c1c3714b9da41a1307bbf0'
+      EXPECTED: '["2d9a5e2bd20866cfea68359bccc7ebae4d58be336970cef0a5fd0e35f22fcde7","ea9075a20ee46f0007cf1204d30f60e606414340b178c92013f842ca94ab0bbc"]'
+      FILES: '204'
+    steps: &gate
+      - name: Check both nonempty partitions
+        run: |
+          python3 - <<'PY'
+          import json,os
+          r=json.loads(os.environ['INPUTS'])
+          a,b=[json.loads(r[k]) for k in ['left','right']]
+          assert [a['partition'],b['partition']]==json.loads(os.environ['EXPECTED'])
+          assert a['env']==b['env'] and all(a['env'])
+          assert a['env'][:3]==[os.environ[k] for k in ('SOURCE','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')]
+          assert set(a['groups'])=={'1'} and set(b['groups'])=={'2'}
+          assert a['files']+b['files']==int(os.environ['FILES'])
+          assert min(a['count'],b['count'],a['files'],b['files'])>0
+          print('GATE',a['files']+b['files'],a['count']+b['count'])
+          PY
+  v01_twingate:
+    needs: v01_twin
+    if: ${{ !cancelled() && needs.v01_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v01_twin.outputs) }}
+      SOURCE: '5edf65bcc7e81ded57c1c3714b9da41a1307bbf0'
+      EXPECTED: '["44d2f752e25a1621b4ef41b1db9b51b14794d596ca1ab2899e911e8c8bf01b9b","aeb8c5974adfbefcd3728e2c578183c9d2521b22061c775a356f7c504c3e43de"]'
+      FILES: '204'
+    steps: *gate
+  v02_full:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'e7707a949082ac032c405d570270c558fd290354'
+      EVEN: '[0,4,5,14,15,17,18,22,24,25,30,31,33,40,42,43,44,47,48,49,50,51,52,53,56,61,62,63,64,65,67,68,73,74,77,81,85,87,88,90,96,97,99,102,103,104,105,106,108,111,112,115,116,117,118,121,124,125,127,128,129,132,133,135,136,137,142,144,147,148,149,151,152,153,156,157,158,159,161,163,164,165,166,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,199,200,202]'
+      FIRST: '[2,4,6,7,10,11,12,13,14,15,17,19,21,22,24,30,31,32,33,34,38,40,41,44,45,46,51,54,58,60,64,65,66,67,69,70,73,74,76,77,79,82,84,85,88,90,91,92,94,96,97,99,100,102,105,106,107,109,110,111,114,115,116,117,118,120,125,127,131,132,134,135,137,141,144,147,150,153,154,159,162,163,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,195,196,199,200,202]'
+      FINGERPRINT: '613704373e20a906780f91000e2d511f547c6d29376dbdbe9d17ab4857e2c3ad'
+    steps: *measure
+  v02_split:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'e7707a949082ac032c405d570270c558fd290354'
+      EVEN: '[0,4,5,14,15,17,18,22,24,25,30,31,33,40,42,43,44,47,48,49,50,51,52,53,56,61,62,63,64,65,67,68,73,74,77,81,85,87,88,90,96,97,99,102,103,104,105,106,108,111,112,115,116,117,118,121,124,125,127,128,129,132,133,135,136,137,142,144,147,148,149,151,152,153,156,157,158,159,161,163,164,165,166,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,199,200,202]'
+      FIRST: '[2,4,6,7,10,11,12,13,14,15,17,19,21,22,24,30,31,32,33,34,38,40,41,44,45,46,51,54,58,60,64,65,66,67,69,70,73,74,76,77,79,82,84,85,88,90,91,92,94,96,97,99,100,102,105,106,107,109,110,111,114,115,116,117,118,120,125,127,131,132,134,135,137,141,144,147,150,153,154,159,162,163,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,195,196,199,200,202]'
+      FINGERPRINT: '613704373e20a906780f91000e2d511f547c6d29376dbdbe9d17ab4857e2c3ad'
+    steps: *measure
+  v02_twin:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'e7707a949082ac032c405d570270c558fd290354'
+      EVEN: '[0,4,5,14,15,17,18,22,24,25,30,31,33,40,42,43,44,47,48,49,50,51,52,53,56,61,62,63,64,65,67,68,73,74,77,81,85,87,88,90,96,97,99,102,103,104,105,106,108,111,112,115,116,117,118,121,124,125,127,128,129,132,133,135,136,137,142,144,147,148,149,151,152,153,156,157,158,159,161,163,164,165,166,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,199,200,202]'
+      FIRST: '[2,4,6,7,10,11,12,13,14,15,17,19,21,22,24,30,31,32,33,34,38,40,41,44,45,46,51,54,58,60,64,65,66,67,69,70,73,74,76,77,79,82,84,85,88,90,91,92,94,96,97,99,100,102,105,106,107,109,110,111,114,115,116,117,118,120,125,127,131,132,134,135,137,141,144,147,150,153,154,159,162,163,167,168,169,170,172,175,176,178,183,184,185,186,189,192,193,195,196,199,200,202]'
+      FINGERPRINT: '613704373e20a906780f91000e2d511f547c6d29376dbdbe9d17ab4857e2c3ad'
+    steps: *measure
+  v02_gate:
+    needs: v02_split
+    if: ${{ !cancelled() && needs.v02_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v02_split.outputs) }}
+      SOURCE: 'e7707a949082ac032c405d570270c558fd290354'
+      EXPECTED: '["3fac2737acaafaa7a1054d77992002de99e52cb3f2948e46638031e3df2aa518","310d64b53cfde96e34e8e24149e45fd6466e663ca5285f35f8bfd85a8d6b7011"]'
+      FILES: '203'
+    steps: *gate
+  v02_twingate:
+    needs: v02_twin
+    if: ${{ !cancelled() && needs.v02_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v02_twin.outputs) }}
+      SOURCE: 'e7707a949082ac032c405d570270c558fd290354'
+      EXPECTED: '["d677b24ca4027367ab6d6ceb1e5760b8dffc19d617ff565c07d3be829f6684fe","d45fba95c8225c60e7e58602c08de40b869cb8e81165dfadd0a8f20c494f03d7"]'
+      FILES: '203'
+    steps: *gate
+  v03_full:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '33fde0711660db842ab821e1278a931595b35c25'
+      EVEN: '[0,4,5,7,8,9,11,12,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,53,62,65,66,67,68,69,74,76,77,78,81,83,85,86,87,89,92,93,95,99,101,102,104,105,106,108,110,111,115,116,117,119,124,125,127,128,129,132,134,135,136,141,144,148,149,150,151,152,153,155,158,163,164,166,170,172,173,176,178,179,180,181,186,187,189,190,193,194,195,196,199]'
+      FIRST: '[2,3,5,8,10,11,12,17,21,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,56,58,59,62,63,65,66,67,70,73,74,75,77,78,82,83,84,86,87,88,90,96,97,99,101,102,106,107,109,110,114,115,116,117,119,120,125,127,128,133,134,136,138,139,143,144,148,151,152,153,157,160,161,162,163,164,165,167,168,169,171,174,175,177,182,183,185,188,191,192,194,197,198,200]'
+      FINGERPRINT: 'a4446dfd01221861742ba4442bd743f859ee0b516a2582d0676002b2c30f9d82'
+    steps: *measure
+  v03_split:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '33fde0711660db842ab821e1278a931595b35c25'
+      EVEN: '[0,4,5,7,8,9,11,12,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,53,62,65,66,67,68,69,74,76,77,78,81,83,85,86,87,89,92,93,95,99,101,102,104,105,106,108,110,111,115,116,117,119,124,125,127,128,129,132,134,135,136,141,144,148,149,150,151,152,153,155,158,163,164,166,170,172,173,176,178,179,180,181,186,187,189,190,193,194,195,196,199]'
+      FIRST: '[2,3,5,8,10,11,12,17,21,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,56,58,59,62,63,65,66,67,70,73,74,75,77,78,82,83,84,86,87,88,90,96,97,99,101,102,106,107,109,110,114,115,116,117,119,120,125,127,128,133,134,136,138,139,143,144,148,151,152,153,157,160,161,162,163,164,165,167,168,169,171,174,175,177,182,183,185,188,191,192,194,197,198,200]'
+      FINGERPRINT: 'a4446dfd01221861742ba4442bd743f859ee0b516a2582d0676002b2c30f9d82'
+    steps: *measure
+  v03_twin:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '33fde0711660db842ab821e1278a931595b35c25'
+      EVEN: '[0,4,5,7,8,9,11,12,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,53,62,65,66,67,68,69,74,76,77,78,81,83,85,86,87,89,92,93,95,99,101,102,104,105,106,108,110,111,115,116,117,119,124,125,127,128,129,132,134,135,136,141,144,148,149,150,151,152,153,155,158,163,164,166,170,172,173,176,178,179,180,181,186,187,189,190,193,194,195,196,199]'
+      FIRST: '[2,3,5,8,10,11,12,17,21,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,56,58,59,62,63,65,66,67,70,73,74,75,77,78,82,83,84,86,87,88,90,96,97,99,101,102,106,107,109,110,114,115,116,117,119,120,125,127,128,133,134,136,138,139,143,144,148,151,152,153,157,160,161,162,163,164,165,167,168,169,171,174,175,177,182,183,185,188,191,192,194,197,198,200]'
+      FINGERPRINT: 'a4446dfd01221861742ba4442bd743f859ee0b516a2582d0676002b2c30f9d82'
+    steps: *measure
+  v03_gate:
+    needs: v03_split
+    if: ${{ !cancelled() && needs.v03_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v03_split.outputs) }}
+      SOURCE: '33fde0711660db842ab821e1278a931595b35c25'
+      EXPECTED: '["95c361306050b34547493027083306a026d29f00827b084e8d8d129ed365b533","3aa29158d76a9333d509a16e3d93bb713902e495d44f30fd178890dc04cbef4e"]'
+      FILES: '201'
+    steps: *gate
+  v03_twingate:
+    needs: v03_twin
+    if: ${{ !cancelled() && needs.v03_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v03_twin.outputs) }}
+      SOURCE: '33fde0711660db842ab821e1278a931595b35c25'
+      EXPECTED: '["3da68b243ad3bc5dc6e5ab7d1504fb7a0a4c1b94e92eda56a14792746a0b93e9","b092b18f79cac5000fb24d38e075741320daa7e6297a3270646d1fbd8a1ca3ac"]'
+      FILES: '201'
+    steps: *gate
+  v04_full:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '930ca3c50ab9c24d0b0c93ca905f1d35486a59b9'
+      EVEN: '[2,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,58,59,61,63,65,66,70,73,74,75,77,78,80,82,83,84,86,87,88,90,96,97,99,101,102,104,105,110,112,113,114,115,116,118,120,123,124,126,133,134,135,137,138,139,143,146,147,150,151,152,156,159,160,161,162,163,164,165,166,167,168,170,173,174,176,181,182,184,187,190,191,193,196,197,199]'
+      FIRST: '[0,4,5,8,9,11,12,14,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,52,54,58,62,65,66,67,68,69,74,76,77,81,83,85,86,87,89,92,93,95,99,101,102,105,106,107,109,110,114,115,116,119,124,126,128,131,132,133,135,140,143,145,147,148,149,150,151,152,154,157,162,163,165,166,167,168,170,173,176,181,182,184,187,190,191,196,197,199]'
+      FINGERPRINT: '9eaf253c1eb3f82e215ff6e920719c1cfd2ae6b43048be4c8fb09930590dc053'
+    steps: *measure
+  v04_split:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '930ca3c50ab9c24d0b0c93ca905f1d35486a59b9'
+      EVEN: '[2,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,58,59,61,63,65,66,70,73,74,75,77,78,80,82,83,84,86,87,88,90,96,97,99,101,102,104,105,110,112,113,114,115,116,118,120,123,124,126,133,134,135,137,138,139,143,146,147,150,151,152,156,159,160,161,162,163,164,165,166,167,168,170,173,174,176,181,182,184,187,190,191,193,196,197,199]'
+      FIRST: '[0,4,5,8,9,11,12,14,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,52,54,58,62,65,66,67,68,69,74,76,77,81,83,85,86,87,89,92,93,95,99,101,102,105,106,107,109,110,114,115,116,119,124,126,128,131,132,133,135,140,143,145,147,148,149,150,151,152,154,157,162,163,165,166,167,168,170,173,176,181,182,184,187,190,191,196,197,199]'
+      FINGERPRINT: '9eaf253c1eb3f82e215ff6e920719c1cfd2ae6b43048be4c8fb09930590dc053'
+    steps: *measure
+  v04_twin:
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '930ca3c50ab9c24d0b0c93ca905f1d35486a59b9'
+      EVEN: '[2,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,58,59,61,63,65,66,70,73,74,75,77,78,80,82,83,84,86,87,88,90,96,97,99,101,102,104,105,110,112,113,114,115,116,118,120,123,124,126,133,134,135,137,138,139,143,146,147,150,151,152,156,159,160,161,162,163,164,165,166,167,168,170,173,174,176,181,182,184,187,190,191,193,196,197,199]'
+      FIRST: '[0,4,5,8,9,11,12,14,16,17,18,21,23,25,26,27,28,29,35,36,37,38,39,42,43,45,47,49,50,52,54,58,62,65,66,67,68,69,74,76,77,81,83,85,86,87,89,92,93,95,99,101,102,105,106,107,109,110,114,115,116,119,124,126,128,131,132,133,135,140,143,145,147,148,149,150,151,152,154,157,162,163,165,166,167,168,170,173,176,181,182,184,187,190,191,196,197,199]'
+      FINGERPRINT: '9eaf253c1eb3f82e215ff6e920719c1cfd2ae6b43048be4c8fb09930590dc053'
+    steps: *measure
+  v04_gate:
+    needs: v04_split
+    if: ${{ !cancelled() && needs.v04_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v04_split.outputs) }}
+      SOURCE: '930ca3c50ab9c24d0b0c93ca905f1d35486a59b9'
+      EXPECTED: '["0045a5c5579e3952750f035345076d71842d85cad877539d16ad920d7638e08a","39a9e68b6088d71ca0167c23f785568e847e4b74dbceb89b4fa3350f59c0c7c5"]'
+      FILES: '200'
+    steps: *gate
+  v04_twingate:
+    needs: v04_twin
+    if: ${{ !cancelled() && needs.v04_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v04_twin.outputs) }}
+      SOURCE: '930ca3c50ab9c24d0b0c93ca905f1d35486a59b9'
+      EXPECTED: '["887420867cd41ef712ed6fa796ba047112ca388232ae3c2c49d13488f0acc6f8","a581bc44813dd3ad3e8d3bbe8ea510b3264baa972d2387ca251670787fe6b037"]'
+      FILES: '200'
+    steps: *gate
+  v05_full:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '506a83b748a2a4ddd1fab8154f1e370e2eb24839'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v05_split:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '506a83b748a2a4ddd1fab8154f1e370e2eb24839'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v05_twin:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '506a83b748a2a4ddd1fab8154f1e370e2eb24839'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v05_gate:
+    needs: v05_split
+    if: ${{ !cancelled() && needs.v05_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v05_split.outputs) }}
+      SOURCE: '506a83b748a2a4ddd1fab8154f1e370e2eb24839'
+      EXPECTED: '["d31717273c6dbca845b5825846896e2ec1f8c04bbaa9f30abfdfd9cb4b3153eb","3a854f35c046da3720cb24def1569c59ed48fd253aa5a5c78fa6b767b4428378"]'
+      FILES: '199'
+    steps: *gate
+  v05_twingate:
+    needs: v05_twin
+    if: ${{ !cancelled() && needs.v05_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v05_twin.outputs) }}
+      SOURCE: '506a83b748a2a4ddd1fab8154f1e370e2eb24839'
+      EXPECTED: '["57a94c131bd3dd0847a546e2c20ef59759d0e760175660f3d4d38b436cd11f21","ec7f52f96ccce777d759bfeb0f88a0c2f1b40c6fa8caf9a2d523b4540d593549"]'
+      FILES: '199'
+    steps: *gate
+  v06_full:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'fe6879323f0921dc4ed8d634f4da805f19657df2'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v06_split:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'fe6879323f0921dc4ed8d634f4da805f19657df2'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v06_twin:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'fe6879323f0921dc4ed8d634f4da805f19657df2'
+      EVEN: '[0,2,4,5,7,8,9,10,16,17,20,21,23,25,26,27,28,29,35,36,37,39,42,43,45,47,49,50,53,55,61,65,66,69,70,74,76,77,78,80,82,83,84,85,86,87,89,92,93,95,99,101,102,104,105,110,112,114,115,116,118,120,123,124,126,130,132,133,134,137,138,142,145,146,147,149,150,151,156,159,161,162,164,168,170,171,174,176,177,178,179,184,185,187,188,191,192,193,194,197]'
+      FIRST: '[5,11,12,14,16,17,18,22,23,25,27,31,32,33,34,38,40,42,43,47,50,51,52,54,58,59,63,64,65,66,67,68,73,74,77,78,81,83,86,87,88,90,96,97,99,101,102,105,106,107,108,110,113,114,115,116,118,119,120,124,126,131,132,134,136,139,142,146,148,149,150,151,153,154,155,156,158,160,161,162,163,164,165,166,167,169,172,173,175,180,181,183,186,189,190,192,195,196,198]'
+      FINGERPRINT: '35596003f2dcf9a6b8cc64fd68a74d6aed888fc2c39b805d9668bacae72e2e81'
+    steps: *measure
+  v06_gate:
+    needs: v06_split
+    if: ${{ !cancelled() && needs.v06_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v06_split.outputs) }}
+      SOURCE: 'fe6879323f0921dc4ed8d634f4da805f19657df2'
+      EXPECTED: '["d31717273c6dbca845b5825846896e2ec1f8c04bbaa9f30abfdfd9cb4b3153eb","3a854f35c046da3720cb24def1569c59ed48fd253aa5a5c78fa6b767b4428378"]'
+      FILES: '199'
+    steps: *gate
+  v06_twingate:
+    needs: v06_twin
+    if: ${{ !cancelled() && needs.v06_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v06_twin.outputs) }}
+      SOURCE: 'fe6879323f0921dc4ed8d634f4da805f19657df2'
+      EXPECTED: '["57a94c131bd3dd0847a546e2c20ef59759d0e760175660f3d4d38b436cd11f21","ec7f52f96ccce777d759bfeb0f88a0c2f1b40c6fa8caf9a2d523b4540d593549"]'
+      FILES: '199'
+    steps: *gate
+  v07_full:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'dfb3ce26f82eb02d09f0fbf23c7eafa1dcbb349c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v07_split:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'dfb3ce26f82eb02d09f0fbf23c7eafa1dcbb349c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v07_twin:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: 'dfb3ce26f82eb02d09f0fbf23c7eafa1dcbb349c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v07_gate:
+    needs: v07_split
+    if: ${{ !cancelled() && needs.v07_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v07_split.outputs) }}
+      SOURCE: 'dfb3ce26f82eb02d09f0fbf23c7eafa1dcbb349c'
+      EXPECTED: '["3f7d3e172482b780776a7a071bb8dfb0f2d269c7e4583c21ece549f2648c8a90","abe238843c6e83c7a3c717043c2e8f2ee6a4c3136f0b3c0eea4c959848ae758e"]'
+      FILES: '198'
+    steps: *gate
+  v07_twingate:
+    needs: v07_twin
+    if: ${{ !cancelled() && needs.v07_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v07_twin.outputs) }}
+      SOURCE: 'dfb3ce26f82eb02d09f0fbf23c7eafa1dcbb349c'
+      EXPECTED: '["bb4981289a37e8227c8e2a29f2dcf71103e0bd2476acc66e472b1112261a920d","c8ab5106949040466f66b9a85a6f78cd7f0879ee7f869a297741b5f7c3a60a47"]'
+      FILES: '198'
+    steps: *gate
+  v08_full:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['full']
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '89445cee396cde60e00c09cad84e45624b6fbf4c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v08_split:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1', '2']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '89445cee396cde60e00c09cad84e45624b6fbf4c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v08_twin:
+    needs: [v01_full, v01_gate, v01_split, v01_twin, v01_twingate, v02_full, v02_gate, v02_split, v02_twin, v02_twingate, v03_full, v03_gate, v03_split, v03_twin, v03_twingate, v04_full, v04_gate, v04_split, v04_twin, v04_twingate]
+    if: ${{ !cancelled() && github.event.pull_request.draft == true && github.head_ref == 'experiment/admin-replay-3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.sha == 'b8fb7ae4c5c221094d1802b1758517f3d4cbbf04' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['both']
+    outputs:
+      left: ${{ steps.measurement.outputs.result_1 }}
+      right: ${{ steps.measurement.outputs.result_2 }}
+    env:
+      MODE: ${{ matrix.mode }}
+      SOURCE: '89445cee396cde60e00c09cad84e45624b6fbf4c'
+      EVEN: '[2,4,5,7,8,10,16,17,20,21,22,23,25,27,31,32,33,34,40,42,43,47,50,51,53,55,61,65,66,69,70,72,73,76,77,78,80,82,83,84,85,86,87,88,90,92,96,97,99,101,102,104,105,110,112,114,115,116,118,120,123,124,130,132,133,134,137,138,140,142,145,146,147,149,151,155,156,159,160,161,162,163,164,165,166,168,171,172,174,179,180,182,185,188,189,191,194,195,197]'
+      FIRST: '[2,6,7,10,13,14,15,16,17,19,20,22,30,31,32,33,34,38,40,41,44,46,51,54,58,60,61,64,65,66,67,69,71,73,74,76,77,78,79,81,82,83,84,88,90,91,92,94,96,97,99,100,102,105,106,107,108,110,113,115,116,118,119,120,124,126,129,131,132,134,136,138,141,150,151,154,156,157,159,160,163,167,169,170,172,173,175,176,177,178,181,183,184,186,187,190,191,192,193,196]'
+      FINGERPRINT: 'eba058f2d25dfab49114b2135cb010485fceab536c2fd85c3257651fa42f1e88'
+    steps: *measure
+  v08_gate:
+    needs: v08_split
+    if: ${{ !cancelled() && needs.v08_split.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v08_split.outputs) }}
+      SOURCE: '89445cee396cde60e00c09cad84e45624b6fbf4c'
+      EXPECTED: '["3f7d3e172482b780776a7a071bb8dfb0f2d269c7e4583c21ece549f2648c8a90","abe238843c6e83c7a3c717043c2e8f2ee6a4c3136f0b3c0eea4c959848ae758e"]'
+      FILES: '198'
+    steps: *gate
+  v08_twingate:
+    needs: v08_twin
+    if: ${{ !cancelled() && needs.v08_twin.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    env:
+      INPUTS: ${{ toJSON(needs.v08_twin.outputs) }}
+      SOURCE: '89445cee396cde60e00c09cad84e45624b6fbf4c'
+      EXPECTED: '["bb4981289a37e8227c8e2a29f2dcf71103e0bd2476acc66e472b1112261a920d","c8ab5106949040466f66b9a85a6f78cd7f0879ee7f869a297741b5f7c3a60a47"]'
+      FILES: '198'
+    steps: *gate
