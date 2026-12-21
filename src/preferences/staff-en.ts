@@ -129,6 +129,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "平台訂單編號": "Platform order number",
   "登記並完成訂票": "Record and complete booking",
   "編輯紀錄": "Edit purchase",
+  "我已核對本場所有原單的姓名、生日與報名狀態，確認此人未重複報名。若疑似重複，請先聯絡報名人。": "I checked names, birth dates and registration status across all entries for this event and confirmed there is no duplicate. Contact the applicant first if in doubt.",
   "核准只取消報名，不會自動退票或退款。請核對訂票與住宿安排。": "Approval cancels registration only. Check tickets and accommodation. No ticket cancellation or refund is automatic.",
   "拒絕後仍保留原報名及名額。": "Declining keeps the original registration and places.",
   "取消已核准，名冊狀態有異動，請重新核對。": "Cancellation approved. The roster has changed. Check it again.",
