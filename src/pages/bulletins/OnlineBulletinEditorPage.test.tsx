@@ -35,7 +35,7 @@ async function clickReady(name:string,dialog?:'dialog'|'alertdialog'){
     expect(action).toBeEnabled()
     return action
   })
-  fireEvent.click(button)
+  await act(async () => { fireEvent.click(button) })
 }
 beforeEach(()=>{vi.resetAllMocks();getBulletin.mockResolvedValue({id:'issue',issueNumber:1747,version:5,publicationOutcome:{status:'draft',availability:{pdf:false,traditional:false,simplified:false},current:{pdf:false,traditional:false,simplified:false}}});localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api,getBulletin}} as never)})
 describe('online bulletin editor',()=>{
@@ -659,6 +659,27 @@ describe('online bulletin editor',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
     await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
     expect(textEditor('Original paragraph').closest('details')).toHaveAttribute('open')
+  })
+  it('does not move focus back to the editor when leaving before the locate frame',async()=>{
+    const next=structuredClone(state)
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    const router=renderPage()
+    await openEditing()
+    fireEvent.click(screen.queryByRole('tab',{name:'Issue review'})??screen.getByRole('button',{name:/^Review history/}))
+    const locate=await screen.findByRole('button',{name:'Locate content'})
+    const frames:FrameRequestCallback[]=[]
+    const frame=vi.spyOn(window,'requestAnimationFrame').mockImplementation(cb=>frames.push(cb))
+    try{
+      fireEvent.click(locate)
+      expect(frames.length).toBeGreaterThan(0)
+      await act(async()=>{await router.navigate('/other')})
+      const other=screen.getByRole('heading',{name:'Other'})
+      other.tabIndex=-1
+      other.focus()
+      act(()=>{for(const callback of frames.slice())callback(performance.now())})
+      expect(other).toHaveFocus()
+    }finally{frame.mockRestore()}
   })
   it('passes the exact review location to the preview as well as the paragraph editor',async()=>{
     const next=structuredClone(state)

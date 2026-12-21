@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { registrationGrants, type Client } from '../registration-finance'
 import type { WindowProps } from '../RegistrationWindows'
 import type { FeeMemory } from './entry'
-import { FeeWorkspace } from './AnnualFeeGate'
+import { FeeEntry } from './entry'
+import { AnnualFeeLink, FeeWorkspace } from './AnnualFeeGate'
 import { fixture } from './fixture.test-data'
 import { totalKeys, totalsLabels, type Command, type View } from './ledger'
 
@@ -45,6 +46,30 @@ async function setup(override:Partial<View>={},roles=['collect','refund','notify
   await screen.findByText(view.status==='stale'?'待重新核對':'逐人明細')
   return {people,scope,view,scopes,query,save,memory,mount,unmount}
 }
+
+it('does not expose an obsolete fee entry after changing the window API',async()=>{
+  let finish!: (value:unknown)=>void
+  const pending=new Promise(resolve=>{finish=resolve})
+  const query=vi.fn().mockReturnValueOnce(pending)
+  const latest=vi.fn().mockResolvedValue({rows:[],annualFees:false})
+  const open=vi.fn()
+  const link=(request:typeof query)=>(
+    <FeeEntry.Provider value={open}>
+      <AnnualFeeLink api={{query:request} as unknown as WindowProps['api']} legacy/>
+    </FeeEntry.Provider>
+  )
+  const view=render(link(query))
+  const signal=query.mock.calls[0][1]
+  await act(async()=>{view.rerender(link(latest))})
+  expect(signal.aborted).toBe(true)
+  expect(latest).toHaveBeenCalledOnce()
+  await act(async()=>{finish({rows:[],annualFees:true});await pending})
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+
+  view.rerender(link(vi.fn().mockResolvedValue({rows:[],annualFees:true})))
+  fireEvent.click(await screen.findByRole('button'))
+  expect(open).toHaveBeenCalledWith(undefined,undefined,true)
+})
 
 it('keeps post-event access independent of any roster and hides grant-sensitive operations',async()=>{
   const {scopes,query,scope}=await setup({canExport:true},[])

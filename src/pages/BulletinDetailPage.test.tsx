@@ -1,3 +1,4 @@
+import { pasteText } from '../test/paste-text'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider,BULLETIN_RENDERER_V1_DIGEST } from '@hallelujahhomechurch/ui'
@@ -97,7 +98,9 @@ async function fillNewBulletin() {
   await userEvent.type(day!, '20')
   await userEvent.type(year!, '2026')
   await userEvent.type(screen.getByRole('textbox', {name: 'Title'}), 'Weekly bulletin')
-  await userEvent.type(screen.getByRole('textbox', {name: 'Subtitle'}), 'Weekly message')
+  const subtitle = screen.getByRole('textbox', {name: 'Subtitle'})
+  await pasteText(subtitle, 'Weekly message')
+  expect(subtitle).toHaveValue('Weekly message')
   await userEvent.upload(screen.getByLabelText('PDF file'), new File(['PDF'], 'weekly.pdf', {type: 'application/pdf'}))
 }
 

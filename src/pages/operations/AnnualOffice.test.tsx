@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
 import { AnnualOffice } from './AnnualOffice'
 import { AnnualRooms } from './AnnualRooms'
+import { WindowApplication } from './WindowApplication'
 import { WindowDesk } from './WindowDesk'
 import { FeeReturn } from './fees/entry'
 import { WindowOfficeTables } from './WindowOfficeTables'
@@ -443,6 +444,8 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   }
   await screen.findByText('讀取原單中…')
   expect(screen.queryByText(/只供檢視|同單家屬/)).toBeNull()
+  await waitFor(()=>expect(original).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText(/只供檢視|同單家屬/)).toBeNull()
   expect(original.mock.calls[0][0]).toMatchObject({eventId:event.eventId,entryId:target.entryId,mode:'live'})
   resolve({total:1,rows:[{entryId:target.entryId,entryVersion:crypto.randomUUID(),name:'合成報名人',mode:'live',state:'confirmed',
     participants:mode==='absent'?undefined:[
@@ -561,4 +564,22 @@ it.each(['拒絕','核准','重查失敗'])('checks the individual result agains
   expect(await screen.findByText(mode==='拒絕'?/已更新原單/:mode==='核准'?/已取消報名：AAAAAAAA-01/:/名冊更新失敗/)).toBeVisible()
   if(mode!=='核准') expect(screen.queryByText(/已取消報名：/)).toBeNull()
   expect(decide).toHaveBeenCalledTimes(1)
+})
+
+it('aborts a live original read and ignores a late result after leaving the application',async()=>{
+  let resolve!:(value:unknown)=>void
+  const pending=new Promise(done=>{resolve=done})
+  const read=vi.fn((_body:unknown,_signal:AbortSignal)=>pending)
+  const failed=vi.fn(),done=vi.fn()
+  const {unmount}=render(<WindowApplication api={{desk:read} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId!}} table={roster()} entryId={entryId(code)}
+    close={vi.fn()} done={done} failed={failed}/>)
+  expect(read).toHaveBeenCalledTimes(1)
+  const signal=read.mock.calls[0][1]
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+  await act(async()=>{resolve({total:0,rows:[]});await pending})
+  expect(failed).not.toHaveBeenCalled()
+  expect(done).not.toHaveBeenCalled()
 })

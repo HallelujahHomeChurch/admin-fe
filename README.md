@@ -81,6 +81,11 @@ corepack pnpm lint
 corepack pnpm build
 ```
 
+Vitest runs at most two test files concurrently by default, and one on
+runners with one or two available CPUs. This limits contention during browser
+tests and coverage collection. On a busy shared host, use
+`corepack pnpm test:run --maxWorkers=1` and avoid overlapping full suites.
+
 Tests use jsdom and the shared DOM cleanup by default. Reviewed pure helpers opt
 into the Node project with `*.node.test.ts`, avoiding browser setup they do not
 use. UI, storage, API integration, and browser File/Blob tests retain jsdom. Both

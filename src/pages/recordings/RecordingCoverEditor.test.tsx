@@ -18,6 +18,28 @@ beforeEach(()=>{
  vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:test')
  vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
 })
+it('ignores a stale cover list after a refresh',async()=>{
+  let finish!: (value:unknown)=>void
+  const pending=new Promise(resolve=>{finish=resolve})
+  const api={
+    listRecordingCovers:vi.fn().mockReturnValueOnce(pending).mockResolvedValue({
+      items:[{id:'new',uploadId:'new',kind:'custom',state:'ready'}],recordingVersion:2,
+    }),
+    uploadRecordingCover:vi.fn(),
+    getRecordingCoverContent:vi.fn().mockRejectedValue(new Error('no preview')),
+  }
+  const props={api,id:'r1',ready:true,disabled:false,value:null,onChange:vi.fn(),onBusyChange:vi.fn()}
+  const editor=(key:number)=><LocaleProvider><RecordingCoverEditor {...props} refreshKey={key}/></LocaleProvider>
+  const view=render(editor(1))
+  const signal=api.listRecordingCovers.mock.calls[0][1]
+  view.rerender(editor(2))
+  expect(signal.aborted).toBe(true)
+  await screen.findByRole('radio',{name:'Custom cover'})
+  await act(async()=>{finish({items:[],recordingVersion:1});await pending})
+  fireEvent.click(screen.getByRole('radio',{name:'Custom cover'}))
+  expect(props.onChange).toHaveBeenCalledWith({mode:'custom',uploadId:'new'})
+})
+
 it.each(['pending','ready'])('keeps accepted %s uploads busy until ready and proposes selection without saving',async(state)=>{
  const onChange=vi.fn(),onBusyChange=vi.fn()
  const api={listRecordingCovers:vi.fn().mockResolvedValue({items:[],recordingVersion:1}),uploadRecordingCover:vi.fn().mockResolvedValue({uploadId:'new',state:'pending'}),getRecordingCoverContent:vi.fn().mockRejectedValue(new Error('pending'))}

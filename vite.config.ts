@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { availableParallelism } from 'node:os'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import { configDefaults } from 'vitest/config'
@@ -28,6 +29,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Bound concurrent jsdom and V8 work without adding workers on small runners.
+    maxWorkers: Math.min(2, Math.max(1, availableParallelism() - 1)),
     projects: [
       {
         extends: true,

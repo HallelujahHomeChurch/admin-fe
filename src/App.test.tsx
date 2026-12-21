@@ -662,7 +662,7 @@ describe('App', () => {
 
   it('keeps a published embedded child visible as pending removal', async () => {
     window.history.pushState({}, '', '/content/pages/page-home')
-    render(<App config={{ mockApi: true }} />)
+    await act(async () => { render(<App config={{ mockApi: true }} />) })
 
     await screen.findByRole('link', { name: '為祢而闖' })
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -1535,17 +1535,28 @@ describe('App', () => {
 
     await userEvent.type(await screen.findByLabelText(/^Notification name/), 'September newsletter')
     await userEvent.type(screen.getByLabelText('Subject'), 'September news')
-    await userEvent.type(screen.getByLabelText('Body'), 'Church updates for September.')
+    await pasteText(screen.getByLabelText('Body'), 'Church updates for September.')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
-    await waitFor(() => expect(create).toHaveBeenCalled())
+    await waitFor(() => expect(create).toHaveBeenCalledOnce())
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      name: 'September newsletter',
+      translations: { 'zh-Hant': { subject: 'September news', body: 'Church updates for September.' } },
+    })
     await userEvent.click(await screen.findByRole('button', { name: 'Send newsletter' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
-    await waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send).not.toHaveBeenCalled()
+    const confirmation = await screen.findByRole('alertdialog')
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Send newsletter' }))
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
   })
 
   it('creates a one-time newsletter schedule', async () => {
     const create = vi.spyOn(MockCmsApi.prototype, 'createCampaignSchedule')
+    const readSchedule = MockCmsApi.prototype.getCampaignSchedule
+    vi.spyOn(MockCmsApi.prototype, 'getCampaignSchedule').mockImplementation(async function (this: MockCmsApi, id) {
+      const saved = await readSchedule.call(this, id)
+      return { ...saved, name: saved.name + ' (read back)' }
+    })
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
@@ -1559,6 +1570,9 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'September reminder', scheduleType: 'once', translations: expect.objectContaining({'zh-Hant': {subject:'September reminder',body:'Remember the September gathering.'}}) })))
+    // Wait for the newly created schedule to be read back on the edit route.
+    expect(await screen.findByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('September reminder (read back)')).toBe(screen.getByLabelText(/^Notification name/))
   })
 
   it('creates a web push campaign for selected users', async () => {
