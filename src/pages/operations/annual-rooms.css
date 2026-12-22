@@ -11,6 +11,10 @@
   margin-top: .75rem;
 }
 .night-workspace > div {min-width: 0}
+.night-workspace select {height: 44px}
+.night-workspace select:focus-visible {outline: 2px solid var(--admin-primary-text); outline-offset: 2px}
+/* Contain WebKit's long selected text only; the full group follows the picker. */
+.night-workspace .annual-night-list + label > select {overflow: hidden}
 .night-workspace p {margin: .35rem 0; font-size: .9rem}
 .night-workspace label:has(input[type=checkbox]) {display: flex; align-items: center; min-height: 44px; gap: .5rem}
 .annual-plan .night-inventory {
