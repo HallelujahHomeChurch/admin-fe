@@ -2,7 +2,7 @@ import {roomDecision,type RoomIntent} from './annual-stay'
 import type { components } from '@hallelujahhomechurch/operations-client'
 import { registrationId } from './registration-receipts'
 
-export type Stay = { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:RoomIntent & {choice:Stay['choice'];groupId?:string} }
+export type Stay = RoomIntent & { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:RoomIntent & {choice:Stay['choice'];groupId?:string} }
 export type FollowUp={bookingId:string;trackingVersion:string;revision:string;recipient:string;outcome?:'office'|'member'|'resolved';followAt?:string}
 const documentReasons = ['review','missing','contact','returned'] as const
 type DocumentReason = typeof documentReasons[number]
@@ -62,6 +62,14 @@ export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
 }
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
+export function currentRoomLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+  return roomLabel({...stay,pending:undefined},tr,groups)+
+    (stay.invitationInvalid?' · '+tr('邀請碼已失效'):stay.awaitingHost?' · '+tr('等待配對'):'')
+}
+export function requestLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+  const intent=roomDecision(stay).label
+  return roomLabel(stay,tr,groups)+(intent?' · '+tr(intent):'')
+}
 export function roomLabel(stay:Stay, tr: (source: string) => string = text => text, groups?:Map<string,string>): string {
   return tr(({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice]) +
     (stay.room?' '+tr('· 有配房紀錄')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+(groups?.get(stay.groupId)??stay.groupId.slice(0,8).toUpperCase()) : stay.choice==='office'?'':' '+tr('· 待定')) +

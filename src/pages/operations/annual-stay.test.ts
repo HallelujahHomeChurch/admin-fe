@@ -1,4 +1,4 @@
-import {validRoom,roomLabel} from './office-rows'
+import {currentRoomLabel,requestLabel,validRoom,roomLabel} from './office-rows'
 import { expect,it } from 'vitest'
 import { roomDecision,groupLabels } from './annual-stay'
 
@@ -22,4 +22,13 @@ it('renders the pending target in roster output without replacing current placem
   expect(validRoom(revoked)).toBe(true)
   expect(validRoom(revoked,true)).toBe(false)
   expect(validRoom({choice:'office',awaitingHost:true})).toBe(false)
+})
+
+it('keeps a stale pending snapshot out of a fresh review and labels its actual intent',()=>{
+  const tr=(v:string)=>v
+  const label=currentRoomLabel({choice:'family',awaitingHost:true,pending:{choice:'friends',create:true}},tr)
+  expect(label).toContain('等待配對')
+  expect(label).not.toContain('建立新同房組')
+  expect(requestLabel({choice:'friends'},tr)).toContain('稍後決定同住人')
+  expect(requestLabel({choice:'friends',create:true},tr)).toContain('建立新同房組')
 })

@@ -1,5 +1,7 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "等待配對": "Awaiting a match",
+  "邀請碼已失效": "Invitation expired",
   "邀請碼已失效，請拒絕此申請": "The invitation expired. Reject this request.",
   "等待邀請人核准，請稍後重新查詢": "The host is awaiting approval. Check again later.",
   "建立新同房組": "Create a roommate group",

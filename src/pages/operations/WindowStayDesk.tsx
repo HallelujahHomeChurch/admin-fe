@@ -2,7 +2,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
-import { failure, roomLabel, validRoom, type Stay } from './office-rows'
+import { failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
 import { groupLabels,roomDecision,type RoomIntent } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
@@ -79,7 +79,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
       <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
         <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {tr("原單 {0} 人",room.people)}
-          <p>{roomLabel({choice:room.choice,groupId:room.groupId},tr,groups)}</p>
+          <p>{currentRoomLabel(room,tr,groups)}</p>
           {room.groups?.map(g=><p key={g.groupId}>{tr("同房組 {0} 共 {1} 人",groups.get(g.groupId),g.people)}</p>)}
           {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
           {!!room.unplaced && <p>{tr("尚有 {0} 人待安排。", room.unplaced)}</p>}
