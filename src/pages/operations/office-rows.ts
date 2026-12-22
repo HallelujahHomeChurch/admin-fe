@@ -66,9 +66,12 @@ export function currentRoomLabel(stay:Stay,tr:(source:string)=>string,groups?:Ma
   return roomLabel({...stay,pending:undefined},tr,groups)+
     (stay.invitationInvalid?' · '+tr('邀請碼已失效'):stay.awaitingHost?' · '+tr('等待配對'):'')
 }
-export function requestLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+export function roomIntentLabel(stay:Stay,tr:(source:string)=>string){
   const intent=roomDecision(stay).label
-  return roomLabel(stay,tr,groups)+(intent?' · '+tr(intent):'')
+  return intent?' · '+tr(intent):''
+}
+export function requestLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+  return roomLabel(stay,tr,groups)+roomIntentLabel(stay,tr)
 }
 export function roomLabel(stay:Stay, tr: (source: string) => string = text => text, groups?:Map<string,string>): string {
   return tr(({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice]) +

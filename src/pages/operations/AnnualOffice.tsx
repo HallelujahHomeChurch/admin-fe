@@ -11,7 +11,7 @@ import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useEffect,useLayoutEffect,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
-import { caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
+import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
 import { taipei } from './registration-time'
 import './annual-office.css'
@@ -289,7 +289,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
             tr(stay.choice==='office'?'由辦公室安排':'待成組')}
           {stay.groupId&&<small>{tr('同房意願整組 {0} 人',sizes.get(stay.groupId)??0)}</small>}
           {stay.choice!=='office'&&<small>{tr(stayChoices[stay.choice])}</small>}
-          {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
+          {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])}{roomIntentLabel(requested,tr)} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
         </span>:<span data-label={tr('購票方式')}>
           {tr(row[3]==='請辦公室協助訂票'?'辦公室代訂':row[3]||'—')}
         </span>}
@@ -327,7 +327,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
           {person.stay.groupId&&<div><dt>{tr('有效同房組別')}</dt><dd>
             <button className="annual-group" onClick={()=>showGroup(person.stay!.groupId!)}>{groups.get(person.stay.groupId)}</button>
           </dd></div>}
-          {person.stay.pending&&<div><dt>{tr("同房調整待審")}</dt><dd>{tr(stayChoices[person.stay.pending.choice])} {person.stay.pending.groupId&&groups.get(person.stay.pending.groupId)}</dd></div>}
+          {person.stay.pending&&<div><dt>{tr("同房調整待審")}</dt><dd>{tr(stayChoices[person.stay.pending.choice])}{roomIntentLabel(person.stay.pending,tr)} {person.stay.pending.groupId&&groups.get(person.stay.pending.groupId)}</dd></div>}
           {person.stay.room&&<div><dt>{tr('有配房紀錄')}</dt><dd>{person.stay.room}</dd></div>}
         </>}
         {table.needs?.[person.code]&&<div><dt>{tr("特殊需求")}</dt><dd>{table.needs[person.code]}</dd></div>}
