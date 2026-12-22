@@ -1,5 +1,5 @@
 import { itinerary,changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, Input } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState } from 'react'
 
@@ -71,11 +71,11 @@ function FlightForm({editing,groups,preview,cancel}:{editing:GroupFlight|null;gr
       preview({kind:'upsert',id:editing?.id,name,flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
     }}>
       {Object.entries(flightFields).map(([key,label])=><label key={key}>{tr(label)}
-        <input name={key} defaultValue={editing?.flight[key]} required maxLength={80} list={key.endsWith('Zone')?'flight-zones':undefined}
+        <Input name={key} defaultValue={editing?.flight[key]} required maxLength={80} list={key.endsWith('Zone')?'flight-zones':undefined}
           placeholder={key.endsWith('Zone')?'Asia/Taipei':undefined} type={key.endsWith('Date')?'date':key.endsWith('Time')?'time':'text'}/>
       </label>)}
       <datalist id="flight-zones">{['Asia/Taipei','Asia/Kuala_Lumpur','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo'].map(zone=><option key={zone}>{zone}</option>)}</datalist>
-      {custom?<label>{tr('組別名稱')}<input type="search" required={!!editing} name="flightGroupLabel" autoComplete="off" maxLength={48} defaultValue={editing?.name} placeholder={editing?undefined:tr('留空時使用去回程班號')}/></label>:
+      {custom?<label>{tr('組別名稱')}<Input type="search" required={!!editing} name="flightGroupLabel" autoComplete="off" maxLength={48} defaultValue={editing?.name} placeholder={editing?undefined:tr('留空時使用去回程班號')}/></label>:
         <><span>{label?tr('組別名稱 · {0}',label):tr('以去回程班號命名')}</span>
           <Button variant="ghost" type="button" onPress={()=>setCustom(true)}>{tr('自訂組名')}</Button></>}
       {error&&<p role="alert">{tr(error)}</p>}
@@ -95,7 +95,7 @@ export function LegacyFlight({value,save}:{value?:Record<string,string>;save:(da
       save(Object.fromEntries(fields.map(([key])=>[key,String(data.get(key)).trim()])))
     }}>
       {fields.map(([key,label])=><label key={key}>{tr(label)}
-        <input name={key} defaultValue={value?.[key]} required maxLength={80} type={key.endsWith('Date')?'date':key.endsWith('Time')?'time':'text'}/>
+        <Input name={key} defaultValue={value?.[key]} required maxLength={80} type={key.endsWith('Date')?'date':key.endsWith('Time')?'time':'text'}/>
       </label>)}
       <Button type="submit">{tr('儲存共用航班')}</Button>
     </form>

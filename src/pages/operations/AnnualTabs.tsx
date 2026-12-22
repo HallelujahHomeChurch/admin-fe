@@ -10,7 +10,7 @@ export function AnnualTabs({tab,choose,fees,edit,disabled}:{
     {(['名單','訂票','住宿','費用','報名表單'] as const).map(key=>{
       const open=key==='費用'?fees:key==='報名表單'?edit:()=>choose(key)
       return (open||key===tab) && <button key={key} disabled={disabled}
-        aria-current={tab===key?'page':undefined} onClick={open}>{tr(key)}</button>
+        aria-current={tab===key?'page':undefined} onClick={open}>{tr(key==='訂票'?'機票':key)}</button>
     })}
   </nav>
 }

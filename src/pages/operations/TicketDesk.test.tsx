@@ -1,14 +1,15 @@
+import userEvent from '@testing-library/user-event'
 import {useOfficeAccess} from './useOfficeAccess'
 import {useState} from 'react'
 import {OfficeCooldowns} from './useOfficeCooldown'
 import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll,afterAll,expect, it, vi } from 'vitest'
 import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
 
-import { TicketPurchase } from './TicketPurchase'
+import { TicketPurchase, type Purchase } from './TicketPurchase'
 import { ticketSheet,workSheet } from './ticket-tools'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
@@ -27,7 +28,7 @@ const code='ABCDEF12-01'
 const other='ABCDEF12-02'
 const group={id:crypto.randomUUID(),version:crypto.randomUUID(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}
 const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),batchId:crypto.randomUUID(),until:new Date(Date.now()+60000).toISOString(),
-  rows:[{code,name:'合成甲',mine:false,state:'ready',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
+  rows:[{code,name:'合成甲',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
     {code:other,name:'合成乙',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
 function detailFor(person:{name:string;code:string;state:string}){
   const status=({ready:'可訂票',assigned:'已交辦',issued:'已出票'} as Record<string,string>)[person.state]
@@ -57,9 +58,9 @@ it('opens an event manager session and never fetches the roster',async()=>{
   expect(api.desk).not.toHaveBeenCalled()
   expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({assignmentId:event.assignmentId,action:'tickets'}),expect.anything())
   expect(document.body.textContent).not.toMatch(/費用|下載|場次設定|一般審核|查閱乘客|完整名冊/)
-  fireEvent.change(screen.getByLabelText('家族'),{target:{value:'北區'}})
-  await waitFor(()=>expect(screen.getByLabelText('家族')).toHaveValue('北區'))
-  fireEvent.change(screen.getByLabelText('家園'),{target:{value:'二園'}})
+  await selectItem(/家族/,/北區/)
+  await waitFor(()=>expect(screen.getByRole('button',{name:/家族/})).toHaveTextContent('北區'))
+  await selectItem(/家園/,/二園/)
   await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
   expect(screen.getByText('合成乙')).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成乙/}))
@@ -68,31 +69,30 @@ it('opens an event manager session and never fetches the roster',async()=>{
   act(()=>window.dispatchEvent(new Event('pagehide')))
   expect(screen.queryByText('合成乙')).toBeNull()
 })
-it('requires confirmation and checks uncertain booking starts by operation ID without replay',async()=>{
+it('checks uncertain purchases by operation ID without replay',async()=>{
   const api=await setup()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('開始訂票'))
-  expect(api.officeView).toHaveBeenCalledTimes(1)
+  api.officeView.mockResolvedValueOnce({...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'})
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'200'}})
   api.officeView.mockRejectedValueOnce(new Error())
-  fireEvent.click(screen.getByText('確認開始訂票'))
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   fireEvent.click(await screen.findByText('查詢原操作'))
-  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
-  const command=api.officeView.mock.calls[1][0].ticketDesk
-  expect(command).toMatchObject({action:'claim',batchId:desk.batchId,codes:[code]})
-  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'status',operationId:command.operationId})
-  expect(api.challenge).toHaveBeenCalledTimes(3)
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(4))
+  const command=api.officeView.mock.calls[2][0].ticketDesk
+  expect(command).toMatchObject({action:'charge',completeBooking:true,batchId:desk.batchId,codes:[code]})
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'status',operationId:command.operationId})
+  expect(api.challenge).toHaveBeenCalledTimes(4)
 })
 it('uses the same form for historical purchases and splits the charge across passengers',()=>{
   const save=vi.fn()
   render(<TicketPurchase names={new Map([[code,'合成甲']])} nextRef="T-0001" nextOrder="O-0001" codes={[code,other]} save={save}/>)
-  expect(screen.getByLabelText('交易日')).toHaveValue(today())
-  expect(screen.getByLabelText('購票日')).toHaveValue(today())
-  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
-  expect(screen.getByLabelText('購票日')).toHaveValue('2026-12-01')
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  expect(screen.queryByText(/進階帳務設定/)).toBeNull()
+  fireEvent.click(screen.getByLabelText('辦公室付款'))
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'201'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   const purchase=save.mock.calls[0][0]
-  expect(purchase).toMatchObject({ref:'T-0001',order:'O-0001',payer:'office',purchaseDate:'2026-12-01',amount:201,
+  expect(purchase).toMatchObject({ref:'T-0001',order:'O-0001',payer:'office',purchaseDate:today(),amount:201,
     lines:[{code,amount:101,ticketNumber:''},{code:other,amount:100,ticketNumber:''}]})
   const xml=ticketSheet([{...purchase,platformOrder:'=<tag>',bookingCode:'00123',notes:'內部備註'}])
   expect(xml).toContain('ss:Type="String">00123')
@@ -100,33 +100,33 @@ it('uses the same form for historical purchases and splits the charge across pas
   expect(xml).not.toMatch(/Formula|內部備註|undefined/)
 })
 
-it('checks the exact visible charge revisions and clears confirmation on segment changes',()=>{
+it('blocks an overlapping purchase and allows the remaining leg',async()=>{
   const save=vi.fn()
   const revision=crypto.randomUUID()
   render(<TicketPurchase names={new Map()} nextRef="T-0002" nextOrder="O-0002" codes={[code]} save={save}
     history={[{revision,ref:'T-0001',order:'O-0001',payer:'office',date:'2026-11-01',amount:200,lines:[{code,leg:'out',amount:200}]}]}/>)
-  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'201'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   expect(save).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('checkbox'))
-  fireEvent.change(screen.getByLabelText('航段'),{target:{value:'back'}})
-  expect(screen.queryByRole('checkbox')).toBeNull()
-  fireEvent.change(screen.getByLabelText('航段'),{target:{value:'out'}})
-  expect(screen.getByRole('checkbox')).not.toBeChecked()
-  fireEvent.click(screen.getByRole('checkbox'))
-  fireEvent.click(screen.getByText('登記並完成訂票'))
-  expect(save.mock.calls[0][0]).toMatchObject({confirmDuplicate:true,reviewedRevisions:[revision]})
+  expect(screen.getByText('儲存購票紀錄')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('此航段已登記購票')
+  await selectItem(/航段/,/回程$/,'去回程')
+  expect(screen.getByText('儲存購票紀錄')).toBeEnabled()
+  await selectItem(/航段/,/^去程/)
+  expect(screen.getByText('儲存購票紀錄')).toBeDisabled()
+  expect(save).not.toHaveBeenCalled()
 })
 
 it('remembers only the operation ID before sending and requires checking before dismissal',async()=>{
   const api=await setup()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('開始訂票'))
+  api.officeView.mockResolvedValueOnce({...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'})
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'200'}})
   api.officeView.mockImplementationOnce(()=>new Promise(()=>{}))
-  fireEvent.click(screen.getByText('確認開始訂票'))
-  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(2))
-  const id=api.officeView.mock.calls[1][0].ticketDesk.operationId
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  const id=api.officeView.mock.calls[2][0].ticketDesk.operationId
   expect(Object.values(sessionStorage)).toContain(id)
   expect(JSON.stringify(sessionStorage)).not.toContain(code)
   act(()=>window.dispatchEvent(new Event('pagehide')))
@@ -138,7 +138,7 @@ it('remembers only the operation ID before sending and requires checking before 
   fireEvent.click(screen.getByText('查詢原操作'))
   fireEvent.click(await screen.findByText(/已與主管核對/))
   expect(Object.values(sessionStorage)).not.toContain(id)
-  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'status',operationId:id})
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'status',operationId:id})
 })
 it('lists all ticket segments, protects administrative notes, and sends changed files back for review',async()=>{
   const api=await setup()
@@ -164,16 +164,17 @@ it('lists all ticket segments, protects administrative notes, and sends changed 
   expect(screen.getAllByText('CHANG TEST')[0]).toBeVisible()
   expect(screen.getByText('同工可見')).toBeVisible()
   expect(screen.queryByText('編輯紀錄')).toBeNull()
-  expect(screen.getByText('請回名單核對最新資料後再開始訂票。')).toBeVisible()
-  expect(document.body.textContent).not.toMatch(/PRIVATE|下載|登記購票|查無可見交易/)
+  expect(screen.getByText('請回名單核對最新資料後再登記購票。')).toBeVisible()
+  expect(document.body.textContent).not.toMatch(/PRIVATE|下載|查無可見交易/)
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
   expect(screen.queryByText('登記購票')).toBeNull()
 })
 it('offers only selected passengers, office and valid external payers to operators',()=>{
   render(<TicketPurchase names={new Map([[code,'甲'],[other,'乙']])} codes={[code]} save={vi.fn()}/>)
-  const select=screen.getByLabelText('付款人') as HTMLSelectElement
-  expect(Array.from(select.options,o=>o.value)).toEqual(['office',code,'external'])
-  fireEvent.change(select,{target:{value:'external'}})
+  expect(screen.getByLabelText("本人刷卡")).toBeChecked()
+  expect(screen.getByLabelText("辦公室付款")).not.toBeChecked()
+  expect(screen.queryByText("搜尋其他報名者")).toBeNull()
+  fireEvent.click(screen.getByLabelText("他人代墊"))
   const payer=screen.getByLabelText('代墊人代號')
   fireEvent.change(payer,{target:{value:other}})
   expect(payer).toBeInvalid()
@@ -188,7 +189,7 @@ it('joins only the exact code for the authorized Excel reconciliation',()=>{
   expect(xml).toContain('ss:Type="Number">400</Data>')
   expect(xml).toContain('ss:Type="String">001122</Data>')
   expect(xml).not.toContain('旁人')
-  for(const cell of ['本人','合成家族','合成家園','10','已出票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
+  for(const cell of ['本人','合成家族','合成家園','10','已購票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
 })
 
 function setupManager(ticketRevision?:string){
@@ -206,7 +207,7 @@ it('refuses a retired operator even when an old summary grants ticket access',()
   const api={officeView:vi.fn()}
   vi.mocked(useAuth).mockReturnValue({profile:{id:crypto.randomUUID()}} as never)
   render(<TicketDesk api={api as never} event={{...event,eventAdmin:false,ticketOperator:true} as never} back={vi.fn()}/>)
-  expect(screen.queryByText('查詢訂票名單')).toBeNull()
+  expect(screen.queryByText('查詢機票名單')).toBeNull()
   expect(api.officeView).not.toHaveBeenCalled()
 })
 it('limits downloads to reconciliation',async()=>{
@@ -216,7 +217,7 @@ it('limits downloads to reconciliation',async()=>{
   fireEvent.click(screen.getByText('匯出與對帳'))
   expect(await screen.findByText('匯出 Excel')).toBeVisible()
   expect(screen.getByRole('table')).toHaveTextContent('500')
-  expect(screen.queryByLabelText('搜尋訂票')).toBeNull()
+  expect(screen.queryByLabelText('搜尋機票')).toBeNull()
 })
 
 it.each([crypto.randomUUID(),undefined])('requires the current flight revision %s when recording a charge',async ticketRevision=>{
@@ -225,12 +226,11 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
     nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValueOnce(assigned).mockResolvedValueOnce({...assigned,ticketRevision,selectedPurchases:[]})
   fireEvent.click(screen.getByText('重新查詢'))
-  await screen.findByText('本人承辦')
+  await waitFor(()=>expect(screen.queryByText('合成乙')).toBeNull())
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('查詢原交易'))
-  fireEvent.click(await screen.findByText('登記購票'))
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'500'}})
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   if(!ticketRevision){
     expect(await screen.findByText('票務版本已失效，請重新查詢。')).toBeVisible()
     expect(api.officeView).toHaveBeenCalledTimes(3)
@@ -241,8 +241,8 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
 })
 
 it.each([
-  ['assigned','訂票中 · 需處理'],
-  ['issued','已出票 · 需處理'],
+  ['assigned','待購票 · 需處理'],
+  ['issued','已購票 · 需處理'],
   [undefined,'需處理']
 ] as const)('preserves %s progress in blocked rows and reconciliation without enabling booking or issuance',async(bookingState,label)=>{
   const api=await setup()
@@ -269,10 +269,10 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[summary]})}
   vi.mocked(useAuth).mockReturnValue({profile:{id:crypto.randomUUID()},api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
   render(<TicketDesk api={api as never} event={summary as never} back={vi.fn()}/>)
-  await screen.findByText('已出票 · 需處理')
-  for(const name of [/需處理 1/,/已出票 1/]){
+  await screen.findByText('已購票 · 需處理')
+  for(const name of [/需處理 1/,/已購票 1/]){
     fireEvent.click(screen.getByRole('button',{name}))
-    expect(screen.getByText('已出票 · 需處理')).toBeVisible()
+    expect(screen.getByText('已購票 · 需處理')).toBeVisible()
     await waitFor(()=>expect(screen.queryByText('合成乙')).toBeNull())
   }
   const select=screen.getByRole('checkbox',{name:/合成甲/})
@@ -282,32 +282,30 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
   await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
   fireEvent.click(await screen.findByText('合成甲'))
   fireEvent.click(await screen.findByText('編輯紀錄'))
-  expect(screen.getByLabelText('電子機票票號')).toBeEnabled()
-  expect(screen.getByLabelText('交易日')).toHaveAttribute('readonly')
-  fireEvent.click(screen.getByText('返回核對'))
-  fireEvent.click(screen.getByText('登記購票'))
-  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2025-12-01'}})
-  expect(screen.getByLabelText('購票日')).toHaveValue('2025-12-01')
+  expect(screen.getByLabelText('電子機票編號')).toBeEnabled()
+  expect(screen.queryByText('交易日')).toBeNull()
+  fireEvent.click(screen.getByText('取消'))
+  expect(screen.queryByText('登記購票')).toBeNull()
+  expect(screen.queryByText(/進階帳務設定/)).toBeNull()
 })
 
 it('checks an assigned passenger before opening a single charge and keeps dates together by default',async()=>{
   const api=await setup()
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValue(current)
-  fireEvent.click(screen.getByText('登記購票'))
-  await screen.findByLabelText('實扣總額')
+  fireEvent.click(screen.getAllByText('登記購票')[1])
+  await screen.findByLabelText('金額')
   expect(api.officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
   expect(screen.queryByText('平分本筆')).toBeNull()
   expect(screen.queryByLabelText('分攤金額')).toBeNull()
-  expect(screen.getByLabelText('交易編號')).not.toBeVisible()
-  fireEvent.change(screen.getByLabelText('購票日'),{target:{value:'2025-11-03'}})
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'12629'}})
+  expect(screen.queryByLabelText('交易編號')).toBeNull()
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'12629'}})
   api.officeView.mockResolvedValueOnce({...current,rows:current.rows.map(r=>r.code===other?{...r,state:'issued',paid:true}:r)})
-  fireEvent.click(screen.getByText('登記並完成訂票'))
-  expect(await screen.findByText('已登記購票，訂票完成')).toBeVisible()
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(await screen.findByText('已登記購票')).toBeVisible()
   expect(screen.queryByRole('button',{name:'完成訂票'})).toBeNull()
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
-  expect(api.officeView.mock.calls[2][0].ticketDesk.purchase).toMatchObject({date:'2025-11-03',purchaseDate:'2025-11-03',amount:12629,lines:[{code:other,amount:12629}]})
+  expect(api.officeView.mock.calls[2][0].ticketDesk.purchase).toMatchObject({date:today(),purchaseDate:today(),payer:other,amount:12629,lines:[{code:other,amount:12629}]})
 })
 
 it('does not open a new charge when another operator has just recorded one',async()=>{
@@ -315,9 +313,23 @@ it('does not open a new charge when another operator has just recorded one',asyn
   const purchase={ref:'T-0001',order:'O-0001',payer:'office',amount:100,date:'2025-01-01',
     revision:crypto.randomUUID(),lines:[{code:other,amount:100,leg:'both'}]}
   api.officeView.mockResolvedValueOnce({...desk,purchases:[purchase],selectedPurchases:[purchase]})
-  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.click(screen.getAllByText('登記購票')[1])
   expect(await screen.findByText('交易或乘客資料已變更，請重新核對。')).toBeVisible()
-  expect(screen.queryByText('登記並完成訂票')).toBeNull()
+  expect(screen.queryByText('儲存購票紀錄')).toBeNull()
+  expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+
+it('shows ticket identifiers as plain text without reading passports or offering copy actions in records',async()=>{
+  const api=await setup()
+  const purchase={order:'O-0001',payer:'office',amount:100,date:'2025-01-01',ref:'T-0001',revision:crypto.randomUUID(),
+    bookingCode:'ABC123',lines:[{code,amount:100,leg:'both',ticketNumber:'123-0000000000'}]}
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],englishName:'TEST NAME',state:'issued',paid:true}],purchases:[purchase]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findByText('已購票',{selector:'.annual-chip'})
+  fireEvent.click(screen.getByText('查看紀錄'))
+  const record=within(await screen.findByRole('dialog'))
+  for(const text of ['TEST NAME','ABC123','123-0000000000'])expect(record.getByText(text)).toBeVisible()
+  expect(record.queryByRole('button',{name:/複製/})).toBeNull()
   expect(api.officeView).toHaveBeenCalledTimes(2)
 })
 
@@ -328,64 +340,72 @@ it('rechecks the full order before opening a ticket number update',async()=>{
   const result={...desk,rows:desk.rows.map(r=>({...r,state:'issued'})),purchases}
   api.officeView.mockResolvedValueOnce(result).mockResolvedValueOnce({...result,selectedPurchases:purchases})
   fireEvent.click(screen.getByText('重新查詢'))
-  fireEvent.click((await screen.findAllByText('補登票號'))[0])
-  expect(await screen.findByLabelText('電子機票票號')).toBeEnabled()
+  await screen.findAllByText('已購票',{selector:'.annual-chip'})
+  fireEvent.click(screen.getAllByText('查看紀錄')[0])
+  fireEvent.click(await screen.findByText('更新購票資訊'))
+  expect(await screen.findByLabelText('電子機票編號')).toBeEnabled()
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'charges',codes:[code,other]})
-  expect(screen.getByLabelText('實扣總額')).toHaveAttribute('readonly')
+  expect(screen.getByLabelText('金額')).toHaveAttribute('readonly')
 })
 
-it('starts booking in one confirmation and shows the server-recorded handler',async()=>{
+it('registers a group from ready with one atomic charge after a read-only lookup',async()=>{
   const api=await setup()
-  expect(document.body.textContent).not.toMatch(/認領|我的案件/)
-  fireEvent.click(screen.getByRole('button',{name:'開始訂票'}))
-  expect(screen.getByText('核對訂票乘客')).toBeVisible()
-  expect(document.body.textContent).not.toMatch(/自動記錄|鎖定|生日|性別/)
-  expect(api.officeView).toHaveBeenCalledTimes(1)
-  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'assigned',mine:true,handler:'合成同工'}]})
-  fireEvent.click(screen.getByRole('button',{name:'確認開始訂票'}))
-  expect(await screen.findByText('合成同工')).toBeVisible()
-  expect(screen.getByText('訂票中',{selector:'span'})).toBeVisible()
-  const command=api.officeView.mock.calls[1][0].ticketDesk
-  expect(command).toMatchObject({action:'claim',codes:[code],batchId:desk.batchId})
-  expect(command).not.toHaveProperty('accountId')
-  expect(api.officeView).toHaveBeenCalledTimes(2)
+  const current={...desk,rows:desk.rows.map(r=>({...r,state:'ready',flightGroup:group,purchaseBasis:r.code})),purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
+  api.officeView.mockResolvedValue(current)
+  fireEvent.click(screen.getByText('重新查詢'))
+  await waitFor(()=>expect(screen.getAllByText('登記購票')).toHaveLength(2))
+  for(const el of screen.getAllByRole('checkbox',{name:/合成/}))fireEvent.click(el)
+  expect(document.body.textContent).not.toMatch(/開始訂票|核對訂票乘客/)
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'201'}})
+  expect(screen.getByPlaceholderText('2 人合計（NT$）')).toHaveValue(201)
+  expect(screen.getByText(/2 人合計 NT\$ 201/)).toBeVisible()
+  expect(screen.getByLabelText('共用訂位代號（PNR）')).toBeEnabled()
+  fireEvent.click(screen.getByLabelText('辦公室付款'))
+  expect(api.officeView.mock.calls.map(([b])=>b.ticketDesk.action)).toEqual(['list','list','charges'])
+  api.officeView.mockResolvedValueOnce({...current,rows:current.rows.map(r=>({...r,state:'issued',paid:true}))})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(await screen.findByText('已登記購票')).toBeVisible()
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',completeBooking:true,codes:[code,other],batchId:desk.batchId,purchase:{lines:[{code,amount:101},{code:other,amount:100}]}})
 })
 
 it('recovers a rejected concurrent purchase with fresh defaults and no automatic write',async()=>{
   const api=await setup()
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValue(current)
-  fireEvent.click(screen.getByText('登記購票'))
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
-  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  fireEvent.click(screen.getAllByText('登記購票')[1])
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'0012300'}})
   api.officeView.mockRejectedValueOnce({name:'OperationsApiError',status:409})
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   const resume=await screen.findByText('繼續未完成的登記')
   api.officeView.mockResolvedValue({...current,nextRef:'T-0002',nextOrder:'O-0002'})
   fireEvent.click(resume)
-  expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
-  expect(screen.getByLabelText('電子機票票號')).toHaveValue('0012300')
-  expect(screen.getByLabelText('交易編號')).toHaveValue('T-0002')
+  expect(await screen.findByLabelText('金額')).toHaveValue(12629)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012300')
+  expect(screen.queryByLabelText('交易編號')).toBeNull()
   expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk.action).toBe('charges')
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  await waitFor(()=>expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk.purchase).toMatchObject({ref:'T-0002',order:'O-0002'}))
 })
 it.each([false,true])('rechecks a hidden draft before restoring it, changed revision %s',async changed=>{
   const api=await setup()
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValue(current)
-  fireEvent.click(screen.getByText('登記購票'))
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
-  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  fireEvent.click(screen.getAllByText('登記購票')[1])
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'0012300'}})
   const hidden=vi.spyOn(document,'hidden','get')
   try{
     hidden.mockReturnValue(true)
     act(()=>document.dispatchEvent(new Event('visibilitychange')))
-    expect(screen.queryByLabelText('實扣總額')).toBeNull()
+    expect(screen.queryByLabelText('金額')).toBeNull()
     expect(JSON.stringify(sessionStorage)).not.toContain('0012300')
     hidden.mockReturnValue(false)
     api.officeView.mockResolvedValue({...current,nextRef:'T-0002',nextOrder:'O-0002',ticketRevision:changed?crypto.randomUUID():current.ticketRevision})
     act(()=>document.dispatchEvent(new Event('visibilitychange')))
     if(!changed){
-      fireEvent.click(await screen.findByText('查詢訂票名單'))
+      fireEvent.click(await screen.findByText('查詢機票名單'))
       await screen.findByText('合成甲')
       api.officeView.mockRejectedValueOnce(new Error('connection lost'))
       fireEvent.click(screen.getByText('繼續未完成的登記'))
@@ -394,21 +414,21 @@ it.each([false,true])('rechecks a hidden draft before restoring it, changed revi
     fireEvent.click(await screen.findByText('繼續未完成的登記'))
     if(changed){
       expect(await screen.findByText('交易或乘客資料已變更，請重新核對。')).toBeVisible()
-      expect(screen.queryByLabelText('實扣總額')).toBeNull()
+      expect(screen.queryByLabelText('金額')).toBeNull()
     }else{
-      expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
-      expect(screen.getByLabelText('電子機票票號')).toHaveValue('0012300')
-      expect(screen.getByLabelText('交易編號')).toHaveValue('T-0002')
-      expect(screen.getByLabelText('內部訂單')).toHaveValue('O-0002')
+      expect(await screen.findByLabelText('金額')).toHaveValue(12629)
+      expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012300')
+      expect(screen.queryByLabelText('交易編號')).toBeNull()
+      expect(screen.queryByLabelText('內部訂單')).toBeNull()
     }
     expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
   }finally{hidden.mockRestore()}
 })
-it('opens a fresh confirmation for the exact roster code without starting it',async()=>{
+it('opens read-only details for the exact roster code without starting it',async()=>{
   const api=await setup()
   render(<TicketDesk api={api as never} event={event as never} focusCode={code} back={vi.fn()}/>)
-  expect(await screen.findByText('確認開始訂票')).toBeVisible()
-  expect(api.officeView.mock.calls.map(([q])=>q.ticketDesk.action)).toEqual(['list','list'])
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  expect(api.officeView.mock.calls.map(([q])=>q.ticketDesk.action)).toEqual(['list','list','detail'])
 })
 
 it.each(['ready','assigned','issued','blocked'])('adds a ticket note without taking ownership in %s',async state=>{
@@ -420,8 +440,8 @@ it.each(['ready','assigned','issued','blocked'])('adds a ticket note without tak
   if(state!=='blocked')api.officeView.mockResolvedValueOnce(detailFor(view.rows[0]))
   fireEvent.click(screen.getByText('合成甲'))
   fireEvent.click(await screen.findByText('同工備註'))
-  expect(screen.getByLabelText('備註範圍')).toHaveValue('ticket')
-  expect(screen.getByLabelText('訂正紀錄')).toBeVisible()
+  expect(screen.getByRole('button',{name:/備註範圍/})).toHaveTextContent('票務')
+  expect(screen.getByRole('button',{name:/訂正紀錄/})).toBeVisible()
   fireEvent.change(screen.getByLabelText('備註內容'),{target:{value:'等候回覆'}})
   api.officeView.mockResolvedValue({...view,notes:[{id:'1',code,audience:'ticket',text:'等候回覆',author:'測試同工',at:'2026-12-21T12:00:00Z'}]})
   fireEvent.click(screen.getByText('儲存備註'))
@@ -434,25 +454,23 @@ it.each(['ready','assigned','issued','blocked'])('adds a ticket note without tak
   expect(screen.getByText(/測試同工 · 2026-12-21T12:00:00Z/,{selector:'p'})).toBeVisible()
 })
 
-it('previews a versioned change before assignment, without a booking batch',async()=>{
+it('requires a flight for unassigned passengers and sends it only with the charge',async()=>{
   const api=await setup()
   const b={...group,id:crypto.randomUUID(),version:crypto.randomUUID(),name:'二組',default:false}
-  const multi={...desk,flightGroups:[group,b],rows:[{...desk.rows[0],flightGroup:undefined},desk.rows[1]]}
-  api.officeView.mockResolvedValueOnce(multi).mockResolvedValueOnce({...multi,flightPreview:{token:desk.batchId,affected:1,unassigned:0,locked:1}})
+  const multi={...desk,flightGroups:[group,b],rows:[{...desk.rows[0],flightGroup:undefined}],purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
+  api.officeView.mockResolvedValue(multi)
   fireEvent.click(screen.getByText('重新查詢'))
-  await screen.findByText('二組',{selector:'option'})
-  expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(7)
-  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
-  fireEvent.change(screen.getByLabelText('安排航班'),{target:{value:b.id}})
-  await screen.findByText('確認航班異動')
-  const preview=api.officeView.mock.calls[2][0].ticketDesk
-  expect(preview).toMatchObject({action:'previewFlight',codes:[code],flightAware:true,flightRevision:desk.flightRevision,flightChange:{kind:'assign',id:b.id}})
-  expect(preview.batchId).toBeUndefined()
-  expect(preview.operationId).toBeUndefined()
-  fireEvent.click(screen.getByText('確認送出'))
-  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(4))
-  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({...preview,action:'applyFlight',previewToken:desk.batchId,operationId:expect.any(String)})
+  await screen.findByRole('button',{name:/篩選航班/})
+  expect(document.body.textContent).not.toMatch(/安排航班|開始訂票/)
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'500'}})
+  expect(screen.getByText('儲存購票紀錄').closest('button')).toBeDisabled()
+  await selectItem(/請選擇航班/,/二組/)
+  expect(api.officeView.mock.calls.map(([b])=>b.ticketDesk.action)).toEqual(['list','list','charges'])
+  api.officeView.mockResolvedValueOnce({...multi,rows:multi.rows.map(r=>({...r,state:'issued',paid:true,flightGroup:b}))})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  await screen.findByText('已登記購票')
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',codes:[code],flightGroupIds:{[code]:b.id},flightRevision:desk.flightRevision,completeBooking:true})
 })
 
 it('only stashes valid values belonging to the requested passenger leg',()=>{
@@ -467,14 +485,14 @@ it('only stashes valid values belonging to the requested passenger leg',()=>{
   expect(draftValues(data,[key])).toEqual({['ticket'+key]:'0000021',payer:'P-1234'})
 })
 
-it('keeps separate outbound and inbound tickets in one receipt',()=>{
+it('keeps separate outbound and inbound tickets in one receipt',async()=>{
   const save=vi.fn()
   render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save} nextRef="T-0001" nextOrder="O-0001"/>)
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'5000'}})
-  fireEvent.click(screen.getByText('分開填去回程'))
-  const numbers=screen.getAllByLabelText('電子機票票號')
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'5000'}})
+  await selectItem(/航段/,/分開填寫/)
+  const numbers=screen.getAllByLabelText('電子機票編號')
   numbers.forEach((n,i)=>fireEvent.change(n,{target:{value:'000'+i}}))
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   expect(save.mock.calls[0][0].lines).toMatchObject([{code,leg:'out',amount:2500,ticketNumber:'0000'},{code,leg:'back',amount:2500,ticketNumber:'0001'}])
 })
 
@@ -494,7 +512,7 @@ it('requires an explicit original receipt check before verifying a legacy flight
   expect(screen.queryByText('登記購票')).toBeNull()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成乙/}))
   expect(screen.queryByText('查詢原交易')).toBeNull()
-  fireEvent.change(screen.getByLabelText('補登已確認航班'),{target:{value:group.id}})
+  await selectItem(/補登已確認航班/,/一組/)
   const save=await screen.findByText('確認送出')
   expect(save).toBeDisabled()
   expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'previewFlight',flightChange:{kind:'verify',id:group.id},codes:[other]})
@@ -523,7 +541,7 @@ it('does not permit one booking for two versions of the same group',async()=>{
   fireEvent.click(screen.getByText('重新查詢'))
   await screen.findByText(/H2/,{selector:'small'})
   for(const name of [/合成甲/,/合成乙/])fireEvent.click(screen.getByRole('checkbox',{name}))
-  expect(screen.getByText('航班或版本不同，請分批訂票。')).toBeVisible()
+  expect(screen.getByText('請確認這些乘客是同一筆付款。')).toBeVisible()
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })
 
@@ -533,12 +551,12 @@ it.each(['recover','expired','revision','revoked'])('captures an unsent foregrou
   try{
     const current={...desk,until:new Date(Date.now()+30000).toISOString(),purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
     api.officeView.mockResolvedValueOnce(current).mockRejectedValueOnce({status:429,retryAfter:scenario==='expired'?20:5})
-    await act(async()=>{fireEvent.click(screen.getByText('登記購票'))})
-    fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'321'}})
-    fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012345'}})
-    fireEvent.change(screen.getByLabelText('平台訂單編號'),{target:{value:'not a valid code'}})
+    await act(async()=>{fireEvent.click(screen.getAllByText('登記購票')[1])})
+    fireEvent.change(screen.getByLabelText('金額'),{target:{value:'321'}})
+    fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'0012345'}})
+    fireEvent.change(screen.getByLabelText('訂單編號'),{target:{value:'not a valid code'}})
     await act(async()=>{await vi.advanceTimersByTimeAsync(15000)})
-    expect(screen.queryByLabelText('實扣總額')).toBeNull()
+    expect(screen.queryByLabelText('金額')).toBeNull()
     expect(screen.getByText('繼續未完成的登記')).toBeDisabled()
     expect(JSON.stringify(sessionStorage)).not.toContain('0012345')
     await act(async()=>{await vi.advanceTimersByTimeAsync(scenario==='expired'?20000:5000)})
@@ -554,10 +572,10 @@ it.each(['recover','expired','revision','revoked'])('captures an unsent foregrou
     expect(screen.queryByText('繼續未完成的登記')).toBeNull()
     expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
     if(scenario==='recover'){
-      expect(screen.getByLabelText('實扣總額')).toHaveValue(321)
-      expect(screen.getByLabelText('電子機票票號')).toHaveValue('0012345')
-      expect(screen.getByLabelText('平台訂單編號')).toHaveValue('')
-    }else expect(screen.queryByLabelText('實扣總額')).toBeNull()
+      expect(screen.getByLabelText('金額')).toHaveValue(321)
+      expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012345')
+      expect(screen.getByLabelText('訂單編號')).toHaveValue('')
+    }else expect(screen.queryByLabelText('金額')).toBeNull()
   }finally{
     api.unmount()
     vi.useRealTimers()
@@ -568,9 +586,9 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
   const api=await setup()
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValue(current)
-  fireEvent.click(screen.getByText('登記購票'))
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
-  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  fireEvent.click(screen.getAllByText('登記購票')[1])
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'0012300'}})
   const limit={status:429,retryAfter:10}
   if(source==='other-tab'){
     api.cooldowns.ticketDesk=Date.now()+10000
@@ -584,7 +602,7 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
   }else{
     if(source==='challenge')api.challenge.mockRejectedValueOnce(limit)
     else api.officeView.mockRejectedValueOnce(limit)
-    fireEvent.click(screen.getByText('登記並完成訂票'))
+    fireEvent.click(screen.getByText('儲存購票紀錄'))
   }
   if(source==='sent'){
     expect(await screen.findByText('查詢原操作')).toBeDisabled()
@@ -593,26 +611,26 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
     expect(await screen.findByText('繼續未完成的登記')).toBeDisabled()
     expect(api.officeView.mock.calls.some(([b])=>b.ticketDesk.action==='charge')).toBe(false)
   }
-  expect(screen.queryByLabelText('實扣總額')).toBeNull()
+  expect(screen.queryByLabelText('金額')).toBeNull()
 },9000)
 
 it('preserves unsent input when the parent roster throttles and unmounts the ticket form first',async()=>{
   const api=await setup(true)
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
   api.officeView.mockResolvedValue(current)
-  fireEvent.click(screen.getByText('登記購票'))
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
-  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  fireEvent.click(screen.getAllByText('登記購票')[1])
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'0012300'}})
   api.query.mockRejectedValueOnce({status:429,retryAfter:1})
   fireEvent.click(screen.getByText('verify roster'))
   const reopen=await screen.findByText('reopen')
-  expect(screen.queryByLabelText('實扣總額')).toBeNull()
+  expect(screen.queryByLabelText('金額')).toBeNull()
   fireEvent.click(reopen)
   const resume=await screen.findByText('繼續未完成的登記')
   await waitFor(()=>expect(resume).toBeEnabled(),{timeout:3000})
   fireEvent.click(resume)
-  expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
-  expect(screen.getByLabelText('電子機票票號')).toHaveValue('0012300')
+  expect(await screen.findByLabelText('金額')).toHaveValue(12629)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012300')
 })
 
 it('keeps the worksheet passenger-scoped, including unpaid children and matching ticket notes only',()=>{
@@ -626,7 +644,7 @@ it('keeps the worksheet passenger-scoped, including unpaid children and matching
   const rows=Array.from(doc.querySelectorAll('Row'),row=>Array.from(row.querySelectorAll('Data'),n=>n.textContent))
   expect(rows.map(row=>row.length)).toEqual([12,12,12])
   expect(rows[1][0]).toContain(code)
-  expect(rows[1].slice(4,6)).toEqual(['待補票號','700'])
+  expect(rows[1].slice(4,6)).toEqual(['已購票','700'])
   expect(rows[1][9]).toContain('0001')
   expect(rows[1][10]).toMatch(/SHARED.*BACK/)
   expect(rows[1][11]).toBe('<new>&')
@@ -637,14 +655,14 @@ it('keeps the worksheet passenger-scoped, including unpaid children and matching
 it('offers the confirmed worksheet even before the first purchase and rechecks export access',async()=>{
   const {officeView,query}=setupManager(crypto.randomUUID())
   fireEvent.click(await screen.findByText('匯出與對帳'))
-  fireEvent.click(await screen.findByText('匯出訂票工作表'))
+  fireEvent.click(await screen.findByText('匯出機票工作表'))
   expect(screen.getByText(/含全場 2 位票務乘客/)).toBeVisible()
   expect(officeView.mock.calls.at(-1)?.[0].ticketDesk.action).toBe('reconcile')
   const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{})
   try{
     query.mockResolvedValueOnce({rows:[]} as never)
-    fireEvent.click(screen.getByText('確認下載訂票工作表'))
-    await waitFor(()=>expect(screen.queryByText('確認下載訂票工作表')).toBeNull())
+    fireEvent.click(screen.getByText('確認下載機票工作表'))
+    await waitFor(()=>expect(screen.queryByText('確認下載機票工作表')).toBeNull())
     expect(click).not.toHaveBeenCalled()
   }finally{click.mockRestore()}
 })
@@ -653,9 +671,9 @@ it.each([true,false])('previews a first flight after collapsing with custom name
   const api=await setup()
   api.officeView.mockResolvedValue({...desk,flightGroups:[],rows:[{...desk.rows[0],flightGroup:undefined}]})
   fireEvent.click(screen.getByText('重新查詢'))
-  await screen.findByText('尚未設定航班')
+  await screen.findAllByText('尚未設定航班')
   expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(6)
-  fireEvent.click(screen.getByRole('button',{name:'新增航班'}))
+  fireEvent.click(screen.getByText('新增航班',{selector:'summary'}))
   expect(screen.queryByLabelText('組別名稱')).toBeNull()
   if(custom){
     fireEvent.click(await screen.findByText('自訂組名'))
@@ -678,19 +696,18 @@ it.each([true,false])('previews a first flight after collapsing with custom name
     kind:'upsert',name:custom?'晨班':'JX725 / JX726',flight:{outFlight:'JX725',outTime:'11:15',backFlight:'JX726',backTime:'17:20'}}})
 })
 
-it('continues after claim through a fresh read and blocks dismissal during a pending purchase',async()=>{
+it('opens directly through a fresh read and blocks dismissal during a pending purchase',async()=>{
   const api=await setup()
   const assigned={...desk,rows:[{...desk.rows[0],state:'assigned',mine:true}],purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
   api.officeView.mockResolvedValue(assigned)
-  fireEvent.click(screen.getByRole('button',{name:'開始訂票'}))
-  fireEvent.click(screen.getByText('確認並接著登記購票'))
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'100'}})
-  expect(api.officeView.mock.calls.map(([b])=>b.ticketDesk.action)).toEqual(['list','claim','charges'])
+  fireEvent.click(screen.getAllByText('登記購票')[0])
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'100'}})
+  expect(api.officeView.mock.calls.map(([b])=>b.ticketDesk.action)).toEqual(['list','charges'])
   api.officeView.mockImplementationOnce(()=>new Promise(()=>{}))
-  fireEvent.click(screen.getByText('登記並完成訂票'))
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
   await waitFor(()=>expect(screen.getByText('關閉')).toBeDisabled())
   fireEvent(screen.getByRole('dialog'),new Event('cancel',{cancelable:true}))
-  expect(screen.getByLabelText('實扣總額')).toHaveValue(100)
+  expect(screen.getByLabelText('金額')).toHaveValue(100)
 })
 
 it('repeats a fresh authorized review for the same passenger from the original record',async()=>{
@@ -707,7 +724,7 @@ it('repeats a fresh authorized review for the same passenger from the original r
 
 it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])('reads %s documents on open without claiming, even without flights',async(state,label)=>{
   const api=await setup()
-  const person={...desk.rows[1],state}
+  const person={...desk.rows[1],state,englishName:'TEST NAME'}
   const current={...desk,rows:[person],flightGroups:[]}
   api.officeView.mockResolvedValueOnce(current)
   fireEvent.click(screen.getByText('重新查詢'))
@@ -716,6 +733,8 @@ it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])
   api.officeView.mockResolvedValueOnce({...current,details:[row]})
   fireEvent.click(screen.getByText('合成乙'))
   expect(await screen.findByText('TESTDOC')).toBeVisible()
+  expect(screen.getByRole('button',{name:'複製護照號碼'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'複製英文姓名'})).toBeEnabled()
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'detail',codes:[other]})
   fireEvent.click(screen.getByText('關閉'))
   await waitFor(()=>expect(screen.queryByText('TESTDOC')).toBeNull())
@@ -781,4 +800,165 @@ it('preserves the group label on edit and rejects a duplicate before preview',as
   fireEvent.click(screen.getByText('預覽異動'))
   expect(await screen.findByText(/請填寫未重複的組別名稱/)).toBeVisible()
   expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+
+async function selectItem(name:RegExp,option:RegExp,exclude?:string){
+  await userEvent.click(screen.getByRole('button',{name}))
+  const choices=await screen.findAllByRole('option',{name:option})
+  await userEvent.click(choices.find(item=>!exclude||!item.textContent?.includes(exclude))!)
+}
+
+it('records personal card, shared PNR and optional channel with no order number',async()=>{
+  const save=vi.fn()
+  render(<TicketPurchase manager names={new Map([[code,'乘客']])} codes={[code]} save={save} nextRef="T-0001" nextOrder="O-0001"/>)
+  expect(screen.getByLabelText('本人刷卡')).toBeChecked()
+  expect(screen.queryByLabelText('代墊人代號')).toBeNull()
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'5400'}})
+  fireEvent.change(screen.getByLabelText('航空公司訂位代號（PNR）'),{target:{value:'test01'}})
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'123-0000000001'}})
+  fireEvent.click(screen.getByText('購票平台與訂單編號'))
+  await selectItem(/購票平台/,/Trip.com/)
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save.mock.calls[0][0]).toMatchObject({platform:'Trip.com',payer:code,bookingCode:'TEST01',platformOrder:'',lines:[{leg:'both',ticketNumber:'123-0000000001'}]})
+})
+
+it('keeps the return ticket on its leg after splitting and merging',async()=>{
+  render(<TicketPurchase names={new Map([[code,'乘客']])} defaultLegs={{[code]:"back"}} codes={[code]} save={vi.fn()} nextRef="T-0002" nextOrder="O-0002"/>)
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'BACK1'}})
+  await selectItem(/航段/,/分開填寫/)
+  const fields=screen.getAllByLabelText('電子機票編號')
+  expect(fields[0]).toHaveValue('')
+  expect(fields[1]).toHaveValue('BACK1')
+  fireEvent.change(fields[1],{target:{value:'BACK2'}})
+  fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[1],{target:{value:'AB12'}})
+  await selectItem(/航段/,/^回程$/)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('BACK2')
+  expect(screen.getByLabelText('個別訂位代號（PNR）')).toHaveValue('AB12')
+})
+it('retains single-leg status in all twelve worksheet columns',()=>{
+  const xml=workSheet([{ref:'T-0001',order:'O-0001',date:'2026-12-21',payer:code,amount:700,
+    lines:[{code,leg:'back',amount:700,ticketNumber:'123-0000000001'}]}],
+    [{code,name:'測試',state:'issued',mine:false}],[])
+  const data=new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('Row')[1].querySelectorAll('Data')
+  expect(data).toHaveLength(12)
+  expect(data[4].textContent).toBe('已購回程')
+  expect(data[9].textContent).toContain('回程')
+})
+it('requires one actual payer for a shared purchase and allows a passenger to cover the group',async()=>{
+  const save=vi.fn()
+  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[code,other]} save={save} nextRef="T-0001" nextOrder="O-0001"/>)
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'800'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save).not.toHaveBeenCalled()
+  await selectItem(/付款人/,/乙/)
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save.mock.calls[0][0]).toMatchObject({payer:other,lines:[{code,amount:400},{code:other,amount:400}]})
+})
+it('preserves immutable third-party payer and original booking fields on edits',()=>{
+  const save=vi.fn()
+  const existing={payer:other,ref:'T-0001',order:'O-0001',date:'2026-01-01',amount:200,platform:'Trip.com',lines:[{code,amount:200,leg:'both' as const}]}
+  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[code]} save={save} existing={existing}/>)
+  expect(screen.queryByLabelText('本人刷卡')).toBeNull()
+  fireEvent.click(screen.getByText('儲存變更'))
+  expect(save.mock.calls[0][0]).toMatchObject(existing)
+})
+it('records just one return after a shared outbound without granting whole-order edits',async()=>{
+  const api=await setup()
+  const shared={ref:'T-0001',order:'O-0001',date:'2026-12-21',payer:code,amount:800,revision:crypto.randomUUID(),
+    lines:[code,other].map(code=>({code,leg:'out',amount:400}))}
+  const current={...desk,rows:desk.rows.map(r=>({...r,flightGroup:group,state:'issued',paid:true})),purchases:[shared]}
+  api.officeView.mockResolvedValueOnce(current).mockResolvedValueOnce({...current,selectedPurchases:[]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findAllByText('已購去程')
+  fireEvent.click(screen.getAllByText('登記購票')[0])
+  expect(await screen.findByRole('button',{name:/航段/})).toHaveTextContent('回程')
+  expect(screen.getByRole('button',{name:/航段/})).not.toHaveTextContent('去回程')
+  expect(screen.queryByText('編輯紀錄')).toBeNull()
+})
+it('allocates by passenger before splitting legs without manual inputs',async()=>{
+  const save=vi.fn()
+  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[other,code]} nextRef="T-0001" nextOrder="O-0001" save={save}/>)
+  fireEvent.click(screen.getByLabelText('辦公室付款'))
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'3001'}})
+  await userEvent.click(screen.getAllByRole('button',{name:/航段/})[1])
+  await userEvent.click(await screen.findByRole('option',{name:/分開填寫/}))
+  expect(screen.queryByLabelText('分攤金額')).toBeNull()
+  expect(screen.queryByText('平分本筆')).toBeNull()
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save.mock.calls[0][0].lines).toMatchObject([{code:other,amount:1500},{code,amount:751},{code,amount:750}])
+})
+it('preserves the original accounting date and IDs when correcting ticket details',()=>{
+  const save=vi.fn()
+  const existing:Purchase={ref:'T-0010',order:'O-0012',date:'2025-02-04',purchaseDate:'2025-02-03',payer:'office',amount:500,lines:[{code,leg:'both',amount:500}]}
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save} existing={existing} nextRef="T-0020" nextOrder="O-0020"/>)
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'123-4567890123'}})
+  fireEvent.click(screen.getByText('儲存變更'))
+  expect(save.mock.calls[0][0]).toMatchObject({...existing,lines:[{...existing.lines[0],ticketNumber:'123-4567890123'}]})
+})
+it('does not save when the ledger did not supply IDs',()=>{
+  const save=vi.fn()
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save}/>)
+  fireEvent.change(screen.getByLabelText('金額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert')).toHaveTextContent('無法取得帳務編號')
+})
+
+it('retains each leg when a return is split, combined and split again',async()=>{
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} defaultLegs={{[code]:'back'}} save={vi.fn()}/>)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    fireEvent.change(screen.getAllByLabelText('電子機票編號')[i],{target:{value:leg+'1'}})
+    fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[i],{target:{value:leg+'2'}})
+  }
+  await selectItem(/航段/,/^去回程$/)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    expect(screen.getAllByLabelText('電子機票編號')[i]).toHaveValue(leg+'1')
+    expect(screen.getAllByLabelText('個別訂位代號（PNR）')[i]).toHaveValue(leg+'2')
+  }
+})
+
+it('restores the matching ticket and PNR on direct leg changes',async()=>{
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} defaultLegs={{[code]:'back'}} save={vi.fn()}/>)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    fireEvent.change(screen.getAllByLabelText('電子機票編號')[i],{target:{value:leg+'1'}})
+    fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[i],{target:{value:leg+'2'}})
+  }
+  await selectItem(/航段/,/^去程$/)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('OUT1')
+  await selectItem(/航段/,/^回程$/)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('BACK1')
+  expect(screen.getByLabelText('個別訂位代號（PNR）')).toHaveValue('BACK2')
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'BACK3'}})
+  await selectItem(/航段/,/^去程$/)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    expect(screen.getAllByLabelText('電子機票編號')[i]).toHaveValue(i?'BACK3':'OUT1')
+    expect(screen.getAllByLabelText('個別訂位代號（PNR）')[i]).toHaveValue(leg+'2')
+  }
+})
+
+it.each([true,false])('saves one mixed receipt and preserves locked routes (locked: %s)',async locked=>{
+  const api=await setup()
+  const b={...group,id:crypto.randomUUID(),version:crypto.randomUUID(),name:'二組',default:false}
+  const current={...desk,flightGroups:[group,b],rows:[{...desk.rows[0],flightGroup:undefined},
+    {...desk.rows[1],state:locked?'assigned':'ready',flightLocked:locked,flightGroup:group}],
+    purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
+  api.officeView.mockResolvedValue(current)
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findByRole('button',{name:/篩選航班/})
+  for(const el of screen.getAllByRole('checkbox',{name:/合成/}))fireEvent.click(el)
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByLabelText('辦公室付款'))
+  await selectItem(locked?/請選擇航班/:/選擇航班.*合成甲/,/二組/)
+  fireEvent.click(screen.getByRole('checkbox',{name:/已核對付款人/}))
+  api.officeView.mockResolvedValueOnce({...current,rows:current.rows.map(r=>({...r,state:'issued',paid:true}))})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  await screen.findByText('已登記購票')
+  const command=api.officeView.mock.calls[3][0].ticketDesk
+  expect(command.flightGroupIds).toEqual({[code]:b.id})
+  expect(command.mixedReceipt).toBe(true)
 })

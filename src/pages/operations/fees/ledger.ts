@@ -22,6 +22,9 @@ export const totalsLabels = {
 export const totalKeys = Object.keys(totalsLabels) as (keyof typeof totalsLabels)[]
 export type Totals = Record<keyof typeof totalsLabels, number>
 export type Action = keyof typeof actions
+// The unified desk registers the purchase. The ledger still shows historical
+// adjustments and supports corrections, deposits and final balance payments.
+export const ticketPosting=(action:Action)=>action==='buy'||action==='change'||action==='return'
 export type Line = {code:string; leg:keyof typeof legs; amount:number}
 export type Command = {
   action:Action; code?:string; amount?:number; other?:number; payer?:string; ref?:string

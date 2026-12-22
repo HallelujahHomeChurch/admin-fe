@@ -49,24 +49,24 @@ it('rejects partial and inconsistent totals',()=>{
   expect(validTotals({...totals,eligible:0})).toBe(false)
 })
 
-it('keeps cancelled bookings visible and reopens a reminder on its due date',()=>{
+it('keeps cancelled bookings visible despite a future legacy reminder',()=>{
   const {table,row}=example()
   row[2]='已取消'
   row[4]='已出票，需追蹤'
   expect(classify(table,row)).toMatchObject({attention:true,chase:true,closed:true})
   const record={bookingId:'a',trackingVersion:'v',revision:'r',recipient:'測試',outcome:'office' as const,followAt:new Date(Date.now()+60000).toISOString()}
   table.tracking={[row[0]]:record}
-  expect(classify(table,row).attention).toBe(false)
+  expect(classify(table,row).attention).toBe(true)
   record.followAt=new Date(Date.now()-60000).toISOString()
   expect(classify(table,row).attention).toBe(true)
 })
 
-it('keeps issued warnings searchable after resolution and reopens when evidence changes',()=>{
+it('clears issued warnings after resolution and reopens when evidence changes',()=>{
   const {table,row}=example()
   row[4]='已出票，需追蹤'
   const record={bookingId:'b',trackingVersion:'v',revision:'r',recipient:'測試'}
   table.tracking={[row[0]]:{...record,outcome:'resolved'}}
-  expect(classify(table,row)).toMatchObject({attention:false,chase:true,ticket:row[4]})
+  expect(classify(table,row)).toMatchObject({attention:false,chase:false,ticket:'已購票'})
   table.tracking[row[0]]={...record,trackingVersion:'next'}
   expect(classify(table,row).attention).toBe(true)
 })
@@ -100,7 +100,7 @@ it('retains every independent document task when a flight is assigned or issued'
   row[4]='已出票，需追蹤'
   table.tracking={[row[0]]:{bookingId:'b',trackingVersion:'v',revision:'r',recipient:'測試',outcome:'resolved'}}
   table.documentTasks={[row[0]]:['review','contact']}
-  expect(classify(table,row)).toMatchObject({ticket:row[4],ready:false,attention:true,tasks:['待同工核對','待確認聯絡方式']})
+  expect(classify(table,row)).toMatchObject({ticket:'已購票',ready:false,attention:true,tasks:['待同工核對','待確認聯絡方式']})
   table.documentTasks[row[0]]=['returned','missing']
   expect(classify(table,row).tasks).toEqual(['待補護照資料','已退件待補正'])
   row[4]='已核對'
@@ -126,7 +126,7 @@ it('separates scheduled follow-ups and completed contact from a change of delega
   row[4]='不適用'
   const version=crypto.randomUUID()
   table.officeCases={[id]:{kind:'contact',version,outcome:'member',followAt:new Date(Date.now()+3600000).toISOString()}}
-  expect(classify(table,row)).toMatchObject({deferred:true,tasks:[],ready:false})
+  expect(classify(table,row)).toMatchObject({tasks:['待聯絡'],ready:false})
   table.officeCases[id].followAt=new Date(Date.now()-60000).toISOString()
   expect(classify(table,row).tasks).toEqual(['待聯絡'])
   table.officeCases[id]={kind:'contact',version,outcome:'independent'}
@@ -137,7 +137,7 @@ it('separates scheduled follow-ups and completed contact from a change of delega
 it.each(['已核對','資料齊備'])('allows complete delegated bookings without a second review (%s)',status=>{
   const {table,row}=example()
   row[4]=status
-  expect(classify(table,row)).toMatchObject({ready:true,attention:false,ticket:'待訂票'})
+  expect(classify(table,row)).toMatchObject({ready:true,attention:false,ticket:'待購票'})
   expect(previewAlignment(table).counts['資料齊備']).toBe(1)
   table.documentTasks={[row[0]]:['returned']}
   expect(classify(table,row)).toMatchObject({ready:false,attention:true})

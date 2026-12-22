@@ -15,7 +15,7 @@ import { WindowManagers } from '../WindowManagers'
 import { AnnualTabs } from '../AnnualTabs'
 import { eligible, hasStudio } from '../StudioApi'
 import { clearFeeDraft, FeeEntry, FeeReturn, type DeskTab, type Destination, type FeeLocation, type FeeMemory, type RosterNames } from './entry'
-import { active, actions, ledger, mayWrite, readScopes, sameAccess, type Command, type FeeGrants, type Scope, type View } from './ledger'
+import { ticketPosting, active, actions, ledger, mayWrite, readScopes, sameAccess, type Command, type FeeGrants, type Scope, type View } from './ledger'
 import { OfficeLedger, postEntry } from './posting'
 import { FeePanel } from './FeePanel'
 import { downloadLedger } from './statement'
@@ -93,6 +93,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   const [names,setNames]=useState(selected.names)
   const [id,pick]=useState(selected.id??memory.interrupted?.eventId)
   const [events,show]=useState<Scope[]>()
+  const [desks,setDesks]=useState<NonNullable<Selection['deskEvent']>[]>([])
   const [revision,refresh]=useState(0)
   const [ended,end]=useState(false)
   const {waiting,stop}=useOfficeCooldown()
@@ -114,12 +115,19 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
     if (cooling()) {fail('查詢次數較多，請稍後再試。'); return}
     const owner=new AbortController()
     const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(15000)])
-    readScopes(api,signal,office).then(items=>{
+    readScopes(api,signal,office).then(async items=>{
       if (signal.aborted || document.hidden) return
       if (source && office && !items.some(s=>sameAccess(source,s))) {
         removeNames(); clearFeeDraft(memory)
         fail('原場次或管理權限已變更，請返回報名管理重新確認。')
         return
+      }
+      // Fees opened from the overview or after suspension have no desk context.
+      // Match fresh authority and version before choosing the ticket workflow.
+      if(office&&items.some(item=>!selected.deskEvent||!sameAccess(selected.deskEvent,item))){
+        const summary=await api.query({},signal)
+        if(signal.aborted||document.hidden)return
+        setDesks(summary.rows.filter(row=>items.some(item=>sameAccess(row,item))))
       }
       show(items)
     }).catch(reason=>{
@@ -131,14 +139,15 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
         ? '目前沒有本場費用權限。' : '無法確認費用場次，請重新查詢或確認服務已支援年會費用。')
     })
     return ()=>owner.abort()
-  },[api,revision,office,source,removeNames,memory])
+  },[api,revision,office,source,removeNames,memory,selected.deskEvent])
   function reload() {
     show(undefined); fail(''); refresh(n=>n+1)
   }
   const scope=events?.find(s=>s.eventId===id)
   const jump=!ended && office && source && scope && sameAccess(source,scope) && selected.endsAt && active(selected.endsAt) && source.authorityId
     ? (tab:DeskTab,code?:string)=>{removeNames();back({...source,authorityId:source.authorityId!,tab,code})} : undefined
-  if (scope) return <LedgerSession deskEvent={jump&&selected.deskEvent?.ticketDeskEnabled?selected.deskEvent:undefined} {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
+  const desk=scope&&(selected.deskEvent&&sameAccess(selected.deskEvent,scope)?selected.deskEvent:desks.find(d=>sameAccess(d,scope)))
+  if (scope) return <LedgerSession deskEvent={desk} {...access} scope={scope} key={scope.eventId} office={office} jump={jump} studio={selected.studio}
     recheck={()=>{end(true);reload()}} backToDesk={(!source || !jump)&&office?()=>back():undefined} endsAt={selected.endsAt} removeNames={removeNames}
     aliases={names?.eventId===scope.eventId && names.eventVersion===scope.eventVersion && active(names.until)?names:undefined}
     back={()=>{removeNames(); memory.location=undefined; clearFeeDraft(memory); pick(undefined); reload()}}/>
@@ -164,6 +173,8 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
   const [view,setView]=useState<View>()
   const capture=useRef<(()=>void)|null>(null)
   const [denied,restrict]=useState(false)
+  // If only the fee window is available, never infer legacy ticket access.
+  const restrictedTickets=!!deskEvent?.ticketDeskEnabled||(office&&!deskEvent)
   const names=aliases?.names
   const [busy,setBusy]=useState(false)
   const {waiting,stop}=useOfficeCooldown()
@@ -231,7 +242,10 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
       const {eventId,eventVersion,authorityId,assignmentId}=scope
       if(memory.expired){memory.expired=false;tell('費用暫存已到期，請重新輸入。')}
       const draft=memory.draft
-      if (draft && (!office || !sameAccess(draft.source,scope) || draft.version!==result.version ||
+      if(draft&&restrictedTickets&&ticketPosting(draft.input.action)){
+        clearFeeDraft(memory)
+        tell('票務作業已調整，未恢復舊票款表單。')
+      }else if (draft && (!office || !sameAccess(draft.source,scope) || draft.version!==result.version ||
         draft.expires<=Date.now() || memory.interrupted)) {
         clearFeeDraft(memory)
         tell('場次、授權、帳目或時間已變更，未恢復上次輸入。')
@@ -249,7 +263,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
       fail([401,403,404,410].includes(registrationFailureStatus(reason))?'目前沒有本場費用權限。':'無法核對最新費用，請重新查詢。')
     }).finally(()=>{if (owner.current===controller) owner.current=null})
     return ()=>{controller.abort();owner.current?.abort()}
-  },[client,scope,revision,api,office,memory,studio,endsAt,removeNames])
+  },[client,scope,revision,api,office,memory,studio,endsAt,removeNames,restrictedTickets])
 
   function reload() {
     owner.current?.abort()
@@ -259,6 +273,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
   async function run(action:'check'|'download'|Command) {
     if (!view || delay || busy || owner.current || document.hidden || memory.interrupted) return
     const write=typeof action!=='string' ? action : undefined
+    if(write&&restrictedTickets&&ticketPosting(write.action))return
     if (!active(view.expiresAt) || (write && !mayWrite(write.action,grants))) return lost()
     const controller=new AbortController()
     owner.current=controller
@@ -330,7 +345,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
       </AdminSectionCard>}
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
-      <FeePanel deskEvent={deskEvent} windows={api} key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
+      <FeePanel restrictedTickets={restrictedTickets} deskEvent={deskEvent?.ticketDeskEnabled?deskEvent:undefined} windows={api} key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
         check={()=>void run('check')} refreshMail={reload} post={command=>run(command)}/>
     </>}

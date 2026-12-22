@@ -82,6 +82,9 @@ importers:
       react:
         specifier: 19.2.7
         version: 19.2.7
+      react-aria:
+        specifier: 3.52.1
+        version: 3.52.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)

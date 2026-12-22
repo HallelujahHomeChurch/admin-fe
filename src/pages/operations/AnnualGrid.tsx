@@ -1,5 +1,6 @@
 import {Button} from '@hallelujahhomechurch/ui'
-import {useCallback, type ReactNode, type Ref} from 'react'
+import {UNSAFE_PortalProvider as PortalProvider} from 'react-aria'
+import {useRef,useCallback, type ReactNode, type Ref} from 'react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 
 export function AnnualGrid({children,headers,className='',gridRef,label}:{
@@ -16,12 +17,16 @@ export function AnnualGrid({children,headers,className='',gridRef,label}:{
 export function Sheet({title,code,close,children,busy}:{title:string;code?:string;close:()=>void;children:ReactNode;busy?:boolean}) {
   const tr = useStaffCopy()
 
+  // A native modal makes the rest of the page inert, including body-level
+  // popovers. Mount shared Select and DatePicker overlays inside this sheet.
+  const dialog=useRef<HTMLDialogElement|null>(null)
   const mount=useCallback((el:HTMLDialogElement|null)=>{
+    dialog.current=el
     if(el&&!el.open) el.showModal()
     return ()=>el?.close()
   },[])
   return <dialog className="annual-sheet" aria-label={code?title+' · '+code:title} ref={mount} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
     <header><h3>{title}{code&&<small>{code}</small>}</h3><Button variant="ghost" isDisabled={busy} onPress={close}>{tr("關閉")}</Button></header>
-    {children}
+    <PortalProvider getContainer={()=>dialog.current}>{children}</PortalProvider>
   </dialog>
 }

@@ -1,3 +1,5 @@
+import { TicketReceipts } from './TicketReceipts'
+import { ticketHistory } from './ticketHistory'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { registrationGrants } from '../registration-finance'
@@ -205,7 +207,7 @@ it('only links an exact participant code and keeps name-free finance navigation 
   expect(locate).toHaveBeenCalledWith(first)
   fireEvent.click(screen.getByText(/^歷次登記/))
   fireEvent.click(await screen.findByText(/T-0001 · O-0001/))
-  expect(screen.queryByRole('button',{name:/平台實退|同訂單再登一筆|沖銷錯帳/})).toBeNull()
+  expect(screen.queryByRole('button',{name:/平台實退|補登另一筆實扣款|沖銷錯帳/})).toBeNull()
 })
 it('navigates outstanding notifications and balances without implicitly posting or closing',()=>{
   const {view}=fixture()
@@ -219,4 +221,32 @@ it('navigates outstanding notifications and balances without implicitly posting 
   expect(screen.getAllByRole('rowheader')).toHaveLength(2)
   expect(screen.queryByRole('button',{name:'確認結案'})).toBeNull()
   expect(post).not.toHaveBeenCalled()
+})
+
+it('records actual change amounts per passenger without splitting the charge',()=>{
+  const post=drawer({action:'change',original:'T-0001'})
+  fill('付款人','office')
+  fill('本筆金額（元）','700')
+  click(first+' · 全程')
+  click(second+' · 全程')
+  expect(screen.queryByText('平分本筆')).toBeNull()
+  expect(screen.getByLabelText(first+' · 全程')).toHaveValue('')
+  expect(screen.getByLabelText(second+' · 全程')).toHaveValue('')
+  fill(first+' · 全程','240')
+  fill(second+' · 全程','460')
+  click('確認登記')
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({action:'change',original:'T-0001',amount:700,
+    lines:[{code:first,leg:'both',amount:240},{code:second,leg:'both',amount:460}]}))
+})
+
+it('keeps receipt history and void available without exposing ticket adjustments on the unified desk',async()=>{
+  const {view}=fixture()
+  const edit=vi.fn()
+  render(<TicketReceipts allowTicketPosting={false} history={ticketHistory(view.entries)}
+    view={view} person={code=>code} focus="" close={vi.fn()} edit={edit}/>)
+  const panel=within(await screen.findByRole('dialog'))
+  expect(panel.getByText(/O-0001/)).toBeVisible()
+  expect(panel.queryByRole('button',{name:/補登另一筆實扣款|改票加價|平台實退/})).toBeNull()
+  expect(panel.getByRole('button',{name:'沖銷錯帳'})).toBeEnabled()
+  expect(edit).not.toHaveBeenCalled()
 })

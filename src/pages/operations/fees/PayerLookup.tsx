@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, Checkbox, Input } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { modes, type Row } from './ledger'
 import './payer.css'
@@ -51,10 +51,10 @@ export function PayerLookup({rows,named,person,onSelectPayer,create}:Props) {
     })}</div>
   }
   return <div className="payer-lookup">
-    {create&&<p>{tr('代墊人也有報名時，請選用報名代號合併計算應退補。選用後會接著填購票資料。')}</p>}
+    {create&&onSelectPayer&&<p>{tr('代墊人也有報名時，請選用報名代號合併計算應退補。選用後會接著填購票資料。')}</p>}
     <small>{tr(named?'姓名僅供本頁查詢。外部代墊人只能用 P 代號查找。':'目前只能查代號，請對照原始名單及付款憑證。')}</small>
     <label>{tr('查本場人員與既有代墊人')}
-      <input type="search" autoComplete="off" value={query} maxLength={100}
+      <Input type="search" autoComplete="off" value={query} maxLength={100}
         placeholder={tr(named?'輸入姓名或代號':'輸入報名代號或 P 代號')}
         onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}
         onChange={e=>{search(e.target.value);list(false);reset()}}/>
@@ -78,7 +78,7 @@ export function PayerLookup({rows,named,person,onSelectPayer,create}:Props) {
       {!exact&&(eligible||create.code)?<details className="payer-new" onToggle={e=>{if(!e.currentTarget.open)reset()}}>
         <summary>{tr('找不到付款人？核對外部代墊人')}</summary>
         <p>{tr('此處只建立外部代號，不會登記扣款。代號建立後無法直接刪除。')}</p>
-        <label>{tr('代墊人代號')}<input name="code" value={create.code} placeholder="P-0001"
+        <label>{tr('代墊人代號')}<Input name="code" value={create.code} placeholder="P-0001"
           readOnly={!eligible} pattern="P-[0-9]{4,8}" required
           onChange={e=>{
             const value=normalize(e.target.value)
@@ -88,10 +88,10 @@ export function PayerLookup({rows,named,person,onSelectPayer,create}:Props) {
         {duplicate?<p role="alert">{tr('代號已存在，請直接選用。')}</p>:<small>{tr('請輸入 P- 開頭，後接 4 至 8 位數字。')}</small>}
         {!eligible&&<p>{tr('請先重新查核付款人。')}</p>}
         {eligible&&<>
-          <label className="fee-confirm"><input type="checkbox" name="checkedNames" required checked={checkedNames}
+          <label className="fee-confirm"><Checkbox name="checkedNames" required checked={checkedNames}
             disabled={!valid} onChange={e=>checkNames(e.target.checked)}/>
             {tr('已核對本場報名名單及原始憑證，確認不是報名者。')}</label>
-          <label className="fee-confirm"><input type="checkbox" name="checkedCodes" required checked={checkedCodes}
+          <label className="fee-confirm"><Checkbox name="checkedCodes" required checked={checkedCodes}
             disabled={!valid} onChange={e=>checkCodes(e.target.checked)}/>
             {tr('已核對既有外部代號，確認是新的代墊人。')}</label>
           <Button type="submit" variant="primary" isDisabled={!valid||!checkedNames||!checkedCodes||create.busy}>

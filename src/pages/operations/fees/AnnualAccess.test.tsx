@@ -33,7 +33,7 @@ function visibility(hidden:boolean){
   act(()=>{document.dispatchEvent(new Event('visibilitychange'))})
 }
 
-function setup({assigned=false,ended=false,available=true,exporting=false,exportOnly=false,mixed=false}={}) {
+function setup({assigned=false,ended=false,available=true,exporting=false,exportOnly=false,mixed=false,unified=false}={}) {
   const {scope,view,people}=fixture()
   const profile={id:crypto.randomUUID(),roles:assigned?[]:['admin'],annualDesk:true,
     permissions:mixed?['operations:registrations:manage','operations:registrations:finance']:
@@ -41,7 +41,7 @@ function setup({assigned=false,ended=false,available=true,exporting=false,export
         exportOnly?['operations:registrations:export']:[]}
   const authorityId=crypto.randomUUID()
   const binding={authorityId,...(assigned?{assignmentId:crypto.randomUUID()}:{})}
-  const summary={...scope,...binding,globalAdmin:!assigned,eventAdmin:assigned,annual:true,paused:false,
+  const summary={...scope,...binding,ticketDeskEnabled:unified,globalAdmin:!assigned,eventAdmin:assigned,annual:true,paused:false,
     officeTables:true,stayLocked:false,roomsEnabled:true,phase:'scheduled',liveCount:3,
     endsAt:new Date(Date.now()+3600000).toISOString(),closesAt:scope.expiresAt,opensAt:scope.expiresAt}
   const office={...scope,...binding}
@@ -75,7 +75,7 @@ function setup({assigned=false,ended=false,available=true,exporting=false,export
 }
 it.each([false,true])('opens bound fee commands through the desk without general permissions, assigned %s',async assigned=>{
   const {query,decide,legacy,office,scope,challenge,view}=setup({assigned})
-  const tabs=['名單','訂票','住宿','費用',...assigned?[]:['報名表單']]
+  const tabs=['名單','機票','住宿','費用',...assigned?[]:['報名表單']]
   const nav=async()=>within(await screen.findByRole('navigation',{name:'報名作業'})).getAllByRole('button').map(b=>b.textContent)
   expect(await nav()).toEqual(tabs)
   await screen.findByRole('navigation',{name:'報名作業'})
@@ -145,7 +145,7 @@ it('retains only safe unsent fields on a short suspension, then discards on stal
   await click('登記購票')
   fill('交易碼','T-0002');fill('訂單碼','O-0002');fill('本筆金額（元）','750')
   await click(/合成同工0.*全程/)
-  await click('平分本筆')
+  expect(screen.queryByText('平分本筆')).toBeNull()
   visibility(true)
   expect(screen.queryByRole('dialog')).toBeNull()
   visibility(false)
@@ -197,13 +197,14 @@ it('returns to 訂票 from multiple legs and restores draft only on the original
   await click(/合成同工0.*去程/)
   fill('航段','back')
   await click(/合成同工0.*回程/)
-  await click('平分本筆')
-  await click(/暫存並回訂票/)
-  await waitFor(()=>expect(screen.getByRole('button',{name:'訂票'})).toHaveAttribute('aria-current','page'))
+  fill('合成同工0 · ABCD1234-01 · 去程','930')
+  fill('合成同工0 · ABCD1234-01 · 回程','970')
+  await click(/暫存並回機票/)
+  await waitFor(()=>expect(screen.getByRole('button',{name:'機票'})).toHaveAttribute('aria-current','page'))
   await click('費用')
   await screen.findByText(/恢復未送出/)
-  expect(screen.getByLabelText(/ABCD1234-01 · 去程/)).toHaveValue('950')
-  expect(screen.getByLabelText(/ABCD1234-01 · 回程/)).toHaveValue('950')
+  expect(screen.getByLabelText(/ABCD1234-01 · 去程/)).toHaveValue('930')
+  expect(screen.getByLabelText(/ABCD1234-01 · 回程/)).toHaveValue('970')
   expect(screen.getByLabelText('付款人')).toHaveValue('office')
   expect(decide).not.toHaveBeenCalled()
   expect(challenge).toHaveBeenCalledTimes(2)
@@ -285,7 +286,7 @@ it('discards a suspended purchase after a ticket changed the ledger source',asyn
   await click('登記購票')
   fill('本筆金額（元）','1900')
   expect(screen.getByText(/訂票或帳目變更後需重新填寫/)).toBeVisible()
-  await click(/暫存並回訂票/)
+  await click(/暫存並回機票/)
   await screen.findByRole('navigation',{name:'報名作業'})
   view.version=crypto.randomUUID()
   await click('費用')
@@ -313,7 +314,7 @@ it('requires both management and export permission even when the office view adv
   await click('費用')
   await screen.findByText('逐人明細')
   expect(screen.queryByText('下載對帳')).toBeNull()
-  expect(await button('登記購票')).toBeEnabled()
+  expect(screen.queryByRole('button',{name:/登記購票|平台實退|改票加價/})).toBeNull()
 })
 
 async function ticketRoster(assigned=false) {
@@ -325,7 +326,7 @@ async function ticketRoster(assigned=false) {
     row[4]='已出票'
   })
   view.entries=[]; view.operationIds=[]
-  await click('訂票')
+  await click('機票')
   await screen.findByRole('checkbox',{name:'選取乘客 '+ctx.people[0]})
   return ctx
 }
@@ -348,7 +349,7 @@ it.each([false,true])('selects a same-name pair once, registers one charge and f
   await click('查詢票款 '+people[0])
   const history=await screen.findByRole('dialog')
   expect(history).toHaveTextContent('T-0001')
-  fireEvent.click(within(history).getByRole('button',{name:'同訂單再登一筆'}))
+  fireEvent.click(within(history).getByRole('button',{name:'補登另一筆實扣款'}))
   await screen.findByLabelText('本筆金額（元）')
   expect(screen.getByLabelText('付款人')).toHaveValue('')
   expect(screen.getByLabelText('訂單碼')).toHaveValue('O-0001')
@@ -383,7 +384,7 @@ it('requires checking the original operation across desks when the response is l
 it('checks the current assignment before revealing fares on the ticket tab',async()=>{
   const ctx=setup({assigned:true})
   ctx.office.assignmentId=crypto.randomUUID()
-  await click('訂票')
+  await click('機票')
   await screen.findByText('無法核對票款，請重新查詢。')
   expect(ctx.query.mock.calls.some(([q])=>q.eventId&&q.annualSettlement)).toBe(false)
   expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
@@ -399,7 +400,7 @@ it('anchors a split-order refund to the selected passenger and preserves the oth
   fill('本筆金額（元）','9201')
   await click('確認登記')
   await click('查詢票款 '+a)
-  await click('同訂單再登一筆')
+  await click('補登另一筆實扣款')
   expect(await screen.findByLabelText('套用全部乘客')).toHaveValue('out')
   expect(screen.getByLabelText('本筆金額（元）')).toHaveValue('')
   await click('關閉')
@@ -430,12 +431,12 @@ it('allows entering a single charge directly from passenger details without rese
   expect(view.entries[0].lines).toEqual([{code:a,leg:'both',amount:8200}])
 })
 
-it.each(['名單','訂票'])('guards close from %s while a charge is outstanding or unconfirmed',async tab=>{
+it.each(['名單','機票'])('guards close from %s while a charge is outstanding or unconfirmed',async tab=>{
   const {people:[a],roster,view,decide}=setup({assigned:true})
   roster.rows[0].splice(3,2,'請辦公室協助訂票','已交辦')
   Object.assign(roster,{batchId:crypto.randomUUID(),officeCases:{[a]:{version:crypto.randomUUID(),kind:'order'}}})
   view.rows[0].booking='assigned'
-  if (tab==='訂票')await click(tab)
+  if (tab==='機票')await click(tab)
   await click('查原訂單')
   const details=within(await screen.findByRole('dialog'))
   expect(details.queryByText('查證未購票')).toBeNull()
@@ -508,4 +509,23 @@ it('does not offer reminders for an older office response',async()=>{
   await click('費用')
   await screen.findByText('逐人明細')
   expect(screen.queryByRole('button',{name:/提醒未確認者/})).toBeNull()
+})
+
+it('does not reopen a legacy ticket form from the standalone office fee list',async()=>{
+  const {legacy}=setup({assigned:true,mixed:true,unified:true})
+  await click('年會費用')
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+  expect(screen.queryByRole('button',{name:'補登另一筆實扣款'})).toBeNull()
+  expect(legacy).not.toHaveBeenCalled()
+})
+
+it('keeps ledger access but never infers legacy ticket writes from a mismatched summary',async()=>{
+  const {office}=setup({assigned:true,mixed:true})
+  office.eventVersion=crypto.randomUUID()
+  await click('年會費用')
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:/登記購票|平台實退|改票加價/})).toBeNull()
 })
