@@ -38,6 +38,8 @@ jobs:
     needs: agent_docs
     if: ${{ !cancelled() && (needs.agent_docs.result != 'success' || needs.agent_docs.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,7 +89,51 @@ jobs:
           find dist -type f -name '*.map' -delete
           test -z "$(find dist -type f -name '*.map' -print -quit)"
       - run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
+      - run: python3 .github/scripts/test-pr-ci-proof.py
       - run: ./scripts/test-ci-concurrency.sh
       - run: ./scripts/test-pnpm-cache-policy.sh
       - run: ./scripts/test-release-policy.sh
       - run: az bicep build --file infra/main.bicep --stdout >/dev/null
+
+  admin-pr-ci:
+    needs: [agent_docs, verify]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require PR verification
+        id: gate
+        env:
+          CLASSIFIER_RESULT: ${{ needs.agent_docs.result }}
+          CLASSIFIER_DOCS_ONLY: ${{ needs.agent_docs.outputs.docs_only }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          VERIFY_DOCS_ONLY: ${{ needs.verify.outputs.docs_only }}
+        run: |
+          [[ "$CLASSIFIER_RESULT" == success ]]
+          if [[ "$CLASSIFIER_DOCS_ONLY" == true && "$VERIFY_RESULT" == skipped ]]; then
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$VERIFY_RESULT" == success && "$VERIFY_DOCS_ONLY" =~ ^(true|false)$ ]]; then
+            if [[ "$VERIFY_DOCS_ONLY" == false ]]; then
+              echo "full=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "full=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "PR validation did not succeed"
+            exit 1
+          fi
+      - if: steps.gate.outputs.full == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: steps.gate.outputs.full == 'true'
+        run: python3 .github/scripts/pr-ci-proof.py record "$RUNNER_TEMP/pr-ci-proof.json"
+      - if: steps.gate.outputs.full == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-pr-ci-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr-ci-proof.json
+          if-no-files-found: error
+          retention-days: 30

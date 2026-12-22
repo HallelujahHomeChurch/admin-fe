@@ -94,13 +94,17 @@ test to Node must preserve its assertions and audit its runtime imports.
 
 ## CI and documentation changes
 
-The required `verify` check always scans dependencies and validates workflow/release
-policies and Bicep. Same-repository PRs and ordinary `main` pushes containing only
-regular, non-executable `README.md` or human Markdown under `docs/` skip application
-install/test/lint/build; documentation-only pushes also skip deployment. Generated,
-fixture, contract, schema, snapshot and test paths, renames, symlinks, mixed changes,
-unknown/malformed events and manual releases use full verification. Production
-still builds its own artifact with production configuration before publishing.
+The required `admin-pr-ci` check records the result of PR CI. Full verification
+runs dependency scanning, application tests, lint, a validation build, policy
+tests and Bicep. Proven human documentation changes can skip application
+verification. Generated, fixture, contract, schema, snapshot and test paths,
+renames, symlinks, mixed changes and unknown events retain full PR verification.
+
+A production release looks up the merged PR and confirms that successful full
+CI checked the same Git tree. The evidence is tied to the CI run and attempt.
+Release builds the production artifact once with production settings and
+verifies the live index and assets. Proven documentation-only pushes skip
+deployment.
 
 ## Scope
 
@@ -138,11 +142,15 @@ headers, and `/api/*` routing.
 ### Static release recovery
 
 Production checks the live main ref before staging and again before the
-conditional index write. A superseded release must stop. If only docs landed
-after the skipped candidate, review and dispatch the current main revision.
-Never rerun historical workflows from before this guard. Use a reviewed revert
-on main for an intentional rollback. The automatic recovery step only restores
-the captured predecessor while the failed candidate still owns the index ETag.
+conditional index write. A superseded release must stop. A manual
+release also requires full CI evidence for the current main tree within the
+30-day evidence retention period. If the current tree only has documentation
+verification, send the next release candidate through full PR CI. Use a reviewed
+revert PR for an intentional rollback. Never rerun historical workflows from
+before the stale-release guard. CI evidence policy changes require a bootstrap
+release with full verification before normal evidence enforcement. The
+automatic recovery step only restores the captured predecessor while the failed
+candidate still owns the index ETag.
 A failed read, conditional-write conflict or ambiguous upload needs inspection
 of the actual origin and public entry point before a new release.
 
