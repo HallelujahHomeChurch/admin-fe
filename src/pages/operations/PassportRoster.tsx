@@ -4,7 +4,7 @@ import type {AdminApi} from '../../lib/api'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {registrationId} from './registration-receipts'
 import {localTime} from './annual-deadlines'
-import {passportLabels, passportStatus, type PassportStatus} from './passport-status'
+import {passportLabels, passportStatus, usePassportRows, type PassportStatus} from './passport-status'
 import {useVisibleOffice} from './office-session'
 
 type Person = {
@@ -68,7 +68,8 @@ function summaries(result: unknown): Person[] {
 export function PassportRoster({api, event, version, assignment, endsAt, busy}: Props) {
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
-  const [rows, show] = useState<Person[]>([])
+  const [loaded, show] = useState<Person[]>([])
+  const rows = usePassportRows(loaded)
   const [query, search] = useState('')
   const [filter, choose] = useState<PassportStatus>()
   const [page, go] = useState(1)

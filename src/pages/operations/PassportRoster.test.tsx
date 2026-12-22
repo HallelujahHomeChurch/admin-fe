@@ -144,3 +144,20 @@ it('distinguishes a confirmed save followed by a failed read', async () => {
   expect(call.mock.calls.map(([q]) => q.Action)).toEqual(['passportList', 'passportRestore', 'passportList'])
   expect(screen.queryByText('Oak')).toBeNull()
 })
+it('moves a missing passport to overdue at its own deadline without another document request', async () => {
+  vi.useFakeTimers()
+  try {
+    const at = Date.now() + 3000
+    const call = mount([{...missing, PassportUntil: new Date(at).toISOString()}, ready])
+    await act(async () => { await vi.advanceTimersByTimeAsync(2999) })
+    click(/待補件 1/)
+    expect(screen.getByText('River')).toBeVisible()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(screen.queryByText('River')).toBeNull()
+    click(/已逾期 1/)
+    expect(screen.getByText('River')).toBeVisible()
+    expect(call).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
