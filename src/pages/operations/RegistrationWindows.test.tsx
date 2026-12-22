@@ -1,3 +1,4 @@
+import { ticketColumns } from './passport-name'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -390,7 +391,7 @@ it('focuses ticket assignment on entry and restores the trigger on cancellation'
   await click(/管理名單/)
   await screen.findByText('正式報名表格')
   api.officeView.mockResolvedValueOnce({...event, view:'tickets', batchId:crypto.randomUUID(), until:new Date(Date.now()+60000).toISOString(),
-    headers:Array.from({length:13},(_,i)=>'欄位'+i), rows:[['A','合成甲',...Array(10).fill('-'),'可訂票']]})
+    headers:ticketColumns, rows:[['A','合成甲',...Array(9).fill('-'),'可訂票']]})
   await click('代訂機票')
   api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
   await click('開始訂票')

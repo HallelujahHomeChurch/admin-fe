@@ -803,3 +803,14 @@ Close only when every balance is zero and every notice is acknowledged.
 Corrections require reopening and a new publication. Prior cash entries
 stay in the journal. Transactions involving the operator or someone they
 assisted require another authorized operator.
+
+### Annual passport name rollout
+
+The current ticket table has twelve columns with one passport name. Load
+the compatible Admin reader before switching Operations. The reader also
+accepts the previous thirteen-column ticket table, combining only complete
+legacy pairs in recorded order. Never infer a surname or duplicate a mononym.
+Ticket detail disclosure, reconfirmation, copy and visibility checks retain
+the selected participant and revision. Both XML exports show the current
+authorized passport name, not an immutable record of a prior ticket spelling.
+The separate travel agency handoff still requires approved split fields.

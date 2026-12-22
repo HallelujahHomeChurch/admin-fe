@@ -1564,6 +1564,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "已核對": "Verified",
   "返回工作名單": "Back to work list",
   "核對本場護照 ·": "Verify passports for this session ·",
+  "護照英文姓名": "Passport name in English",
+  "護照英文姓名 {0}": "Passport name in English · {0}",
   "護照英文姓": "Family name in English",
   "英文名": "Given names in English",
   "國籍": "Nationality",

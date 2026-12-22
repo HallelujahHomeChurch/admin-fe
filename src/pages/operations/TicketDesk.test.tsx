@@ -712,10 +712,11 @@ it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])
   api.officeView.mockResolvedValueOnce(current)
   fireEvent.click(screen.getByText('重新查詢'))
   await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
-  const row=[other,person.name,'TEST','NAME','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',label]
+  const row=[other,person.name,'DE LA CRUZ JUAN','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',label]
   api.officeView.mockResolvedValueOnce({...current,details:[row]})
   fireEvent.click(screen.getByText('合成乙'))
   expect(await screen.findByText('TESTDOC')).toBeVisible()
+  expect(screen.getByText('DE LA CRUZ JUAN')).toBeVisible()
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'detail',codes:[other]})
   fireEvent.click(screen.getByText('關閉'))
   await waitFor(()=>expect(screen.queryByText('TESTDOC')).toBeNull())

@@ -21,7 +21,7 @@ export function worksheetStatus(r:Passenger,count:number,missingTicket:boolean,t
 // Keep identifiers as text and only the amount numeric for spreadsheet totals.
 export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
   const byCode=new Map(people.map(r=>[r.code,r]))
-  const rows=[['姓名','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票票號','訂位代號','交易碼','內部訂單','交易日','付款人','報名編號','航段'],
+  const rows=[['姓名','家族','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票票號','訂位代號','交易碼','內部訂單','交易日','付款人','報名編號','航段'],
     ...items.flatMap(p=>p.lines.map(l=>{
       const r=byCode.get(l.code)
       const groups=r?.groups??[]
@@ -54,7 +54,7 @@ export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]
       joined(p=>p.purchaseDate||p.date),joined(p=>p.platformOrder),joined((_,l)=>l.ticketNumber),
       joined((p,l)=>l.bookingCode||p.bookingCode),latest.get(r.code)]
   })
-  return spreadsheet('訂票工作表',[['姓名','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票票號','訂位代號','票務備註'],...data])
+  return spreadsheet('訂票工作表',[['姓名','家族','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票票號','訂位代號','票務備註'],...data])
 }
 function spreadsheet(name:string,rows:(string|undefined)[][]){
   const content=rows.map((row,index)=>'<Row>'+row.map((v,column)=>{

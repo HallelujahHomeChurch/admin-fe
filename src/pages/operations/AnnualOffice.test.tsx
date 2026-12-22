@@ -1,3 +1,4 @@
+import { ticketColumns } from './passport-name'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
@@ -162,7 +163,7 @@ it('keeps full ticket data out of the menu and returns to the roster after a sta
   await click('查原訂單')
   await screen.findByRole('dialog')
   expect(officeView).toHaveBeenCalledTimes(1)
-  officeView.mockResolvedValueOnce({...data,officeCases:undefined,view:'tickets',headers:headers.slice(0,13),rows:[[code,'合成同名',...Array(10).fill('-'),'已交辦']]})
+  officeView.mockResolvedValueOnce({...data,officeCases:undefined,view:'tickets',headers:ticketColumns,rows:[[code,'合成同名',...Array(9).fill('-'),'已交辦']]})
   await click('確認出票紀錄')
   officeView.mockRejectedValueOnce({status:409})
   await click('確認已出票')
@@ -433,12 +434,13 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   officeCheck.mockImplementation(async b=>({Event:event.eventId,Version:event.eventVersion,Proof:b.proofId,
     Entry:target.entryId,Subject:target.subjectId,Snapshot:target.snapshotId,Checked:false,Until:data.until,
     Document:{Name:'合成同名',Birthday:'1991-02-03',Gender:'測試',Revision:target.snapshotId,
-      Passport:{Family:'SAMPLE',Given:'TEST',Number:'只供檢視',Expiry:'2032-01-02',IssuingCountry:'MYS',Nationality:'TW'}}}))
+      Passport:{PassportName:'SUKARNO',Family:'',Given:'',Number:'只供檢視',Expiry:'2032-01-02',IssuingCountry:'MYS',Nationality:'TW'}}}))
   let resolve!:(row:unknown)=>void
   original.mockImplementationOnce(()=>new Promise(done=>{resolve=done}))
   await click('核對')
   await click('核對護照')
   await screen.findByText(/只供檢視/)
+  expect(screen.getByText('護照英文姓名 SUKARNO')).toBeVisible()
   expect(screen.getByText('國籍 中華民國 核發國 馬來西亞')).toBeVisible()
   await click('查看原單')
   if(mode==='entry'){
