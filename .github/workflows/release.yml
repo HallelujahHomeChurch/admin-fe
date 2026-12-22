@@ -30,8 +30,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test documentation classification
-        run: python3 .github/scripts/test-ci-agent-docs.py
       - name: Classify proven human documentation
         id: diff
         env:

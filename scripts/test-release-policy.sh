@@ -18,7 +18,7 @@ if printf '%s\n' "$proof_job" | grep -Eq 'continue-on-error|id-token|--observe';
   echo 'Production proof must be mandatory and read-only' >&2
   exit 1
 fi
-if grep -Eq 'pnpm (test:run|lint)|Scan dependencies|^  verify:' "$workflow"; then
+if grep -Eq 'pnpm (test:run|lint)|Scan dependencies|test-ci-agent-docs\.py|^  verify:' "$workflow"; then
   echo 'Full verification belongs to PR CI' >&2
   exit 1
 fi
