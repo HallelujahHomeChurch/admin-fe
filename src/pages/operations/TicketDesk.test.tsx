@@ -1,3 +1,4 @@
+import {OfficeCooldowns} from './useOfficeCooldown'
 import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -18,14 +19,15 @@ const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevisi
   rows:[{code,name:'合成甲',mine:false,state:'ready',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
     {code:other,name:'合成乙',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
 async function setup(){
+  const cooldowns:{ticketDesk?:number}={}
   const profile={id:crypto.randomUUID(),permissions:[],roles:[],annualDesk:true}
   const challenge=vi.fn(async()=>crypto.randomUUID())
   const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(desk)}
   vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',profile,
     refreshProfile:vi.fn().mockResolvedValue(profile),api:{registrationOffice:{challenge}},operationsApi:{windows,registrations:{}}} as unknown as ReturnType<typeof useAuth>)
-  const {unmount}=render(<DraftContext.Provider value={createTicketDraftStore()}><TicketDesk api={windows as never} event={event as never} back={vi.fn()}/></DraftContext.Provider>)
+  const {unmount}=render(<OfficeCooldowns.Provider value={cooldowns}><DraftContext.Provider value={createTicketDraftStore()}><TicketDesk api={windows as never} event={event as never} back={vi.fn()}/></DraftContext.Provider></OfficeCooldowns.Provider>)
   await screen.findByText('合成甲')
-  return {...windows,challenge,unmount,profile}
+  return {...windows,challenge,unmount,profile,cooldowns}
 }
 it('opens an event manager session and never fetches the roster',async()=>{
   const api=await setup()
@@ -550,3 +552,35 @@ it.each(['recover','expired','revision','revoked'])('captures an unsent foregrou
     vi.useRealTimers()
   }
 })
+
+it.each(['challenge','summary','sent','other-tab'])('protects purchase input on throttled %s without replay',async source=>{
+  const api=await setup()
+  const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
+  api.officeView.mockResolvedValue(current)
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  const limit={status:429,retryAfter:10}
+  if(source==='other-tab'){
+    api.cooldowns.ticketDesk=Date.now()+10000
+    act(()=>{window.dispatchEvent(new Event('hhc-office-cooldown'))})
+    vi.spyOn(document,'hidden','get').mockReturnValue(true)
+    try{ act(()=>{document.dispatchEvent(new Event('visibilitychange'))}) }
+    finally{vi.restoreAllMocks()}
+  }else if(source==='summary'){
+    api.query.mockRejectedValueOnce(limit)
+    await waitFor(()=>expect(api.query).toHaveBeenCalled(),{timeout:6500})
+  }else{
+    if(source==='challenge')api.challenge.mockRejectedValueOnce(limit)
+    else api.officeView.mockRejectedValueOnce(limit)
+    fireEvent.click(screen.getByText('登記並完成訂票'))
+  }
+  if(source==='sent'){
+    expect(await screen.findByText('查詢原操作')).toBeDisabled()
+    expect(screen.queryByText('繼續未完成的登記')).toBeNull()
+  }else{
+    expect(await screen.findByText('繼續未完成的登記')).toBeDisabled()
+    expect(api.officeView.mock.calls.some(([b])=>b.ticketDesk.action==='charge')).toBe(false)
+  }
+  expect(screen.queryByLabelText('實扣總額')).toBeNull()
+},9000)

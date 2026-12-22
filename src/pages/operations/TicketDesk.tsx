@@ -58,7 +58,7 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
   const visible=useVisibleOffice()
   const clock=useContext(OfficeClock)
   const {waiting,stop}=useOfficeCooldown()
-  const delay=waiting('ticketDesk')
+  const delay=Math.max(waiting('ticketDesk'),waiting('summary'))
   const embedded=!!useContext(TicketRoster)
   const {api:account}=useAuth()
   const [desk,load]=useState<Result & {preview?:Command;initialEdit?:Purchase|null;restore?:DraftFields;start?:string}>()
@@ -87,7 +87,15 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
   })
   const [position,remember]=useState<ViewPosition>()
   const manager=!!(event.globalAdmin||event.eventAdmin)
-  const access=useDeskAccess(api,event,hidden=>{if(!hidden)drafts?.clear();else offer(drafts?.read(draftKey));active.current?.abort();remember(undefined);load(undefined);if(!hidden||!drafts)back()})
+  const access=useDeskAccess(api,event,(hidden,limited)=>{
+    if(limited&&visible())capture.current?.()
+    if(hidden||limited)offer(drafts?.read(draftKey))
+    else drafts?.clear()
+    active.current?.abort()
+    remember(undefined)
+    load(undefined)
+    if((!hidden&&!limited)||!drafts)back()
+  })
   useEffect(()=>()=>active.current?.abort(),[])
   const renew=useEffectEvent(()=>{
     if(!desk||pending||desk.details?.length||desk.preview||reconciled)return
@@ -115,7 +123,7 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
   },[resume])
   async function run(command:Command,shortcut?:Purchase|null,restore?:TicketDraft,focused=false,rejected?:TicketDraft,renewal=false){
     if(active.current&&renewing){tell('正在更新授權，請稍後再試。');return}
-    if(!visible()||waiting('ticketDesk')||active.current||!authorityId||event.paused||!api.officeView)return
+    if(!visible()||waiting('ticketDesk')||waiting('summary')||active.current||!authorityId||event.paused||!api.officeView)return
     if(restore&&drafts?.read(draftKey)!==restore){offer(undefined);tell('草稿已失效，請重新查詢。');return}
     const needsRevision=['transfer','claim','previewFlight','applyFlight','charge'].includes(command.action)
     const ticketRevision=(needsRevision||command.action==='flight')?desk?.ticketRevision:undefined
@@ -236,6 +244,10 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
       }
       remember(undefined);load(undefined)
       if(limited){
+        if(write&&!sent&&visible()&&rejected&&drafts&&draftKey===rejected.scope&&rejected.until>Date.now()){
+          drafts.save(rejected)
+          offer(rejected)
+        }
         if(!write||!sent)tell('查詢暫停，請於倒數結束後重新查詢。')
         else tell('操作結果未確認，請先查詢原操作。')
         return
@@ -281,7 +293,7 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
     {!busy&&pending&&<p>{tr('待核對操作')} <code>{pending}</code>
       {checked&&<Button variant="secondary" onPress={()=>{clearOperation(pending);tell('已清除提示，請重新查詢原單。')}}>{tr('已與主管核對原單，清除提示')}</Button>}
     </p>}
-    {desk&&<fieldset disabled={busy||!!delay} className="ticket-work">
+    {desk&&<fieldset disabled={busy} inert={!!delay} className="ticket-work">
       <Queue capture={capture} recheckRow={recheckRow} preview={desk.preview} resumeActions={resumeActions} start={desk.start} position={position} remember={remember} restore={desk.restore} operationScope={scope} draftKey={draftKey} focusCode={focusCode} initialEdit={desk.initialEdit} reconciled={reconciled} selectedCodes={selectedCodes} key={sequence} desk={desk} manager={manager} person={person} run={(c,shortcut,rejected)=>run(c,shortcut,undefined,false,rejected)} verify={access.verify} allowExport={manager&&allowExport}/>
     </fieldset>}
   </section>

@@ -29,13 +29,13 @@ export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | un
 // Basic review and room requests also contain names. They have no
 // office proof or table expiry, and remain usable without a bound office.
 export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
-  denied: (hidden: boolean) => void) {
+  denied: (hidden: boolean, limited?:boolean) => void) {
   const access = useSummaryAccess(api, event, row => !!event &&
     row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
     (!('canExportTickets' in event && event.canExportTickets===true) || ('canExportTickets' in row && row.canExportTickets===true)) &&
     (!event.globalAdmin || row.globalAdmin === true) &&
-    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), () => denied(false))
+    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), limited => denied(false,limited))
 
   const discard = useEffectEvent(() => {
     access.cancel()
@@ -57,7 +57,7 @@ export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindow
 }
 
 function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | undefined,
-  allowed: (row: RegistrationWindowSummary) => boolean, denied: () => void) {
+  allowed: (row: RegistrationWindowSummary) => boolean, denied: (limited?:boolean) => void) {
   const visible=useVisibleOffice()
   const {waiting,stop}=useOfficeCooldown()
   const monitor = useRef<AbortController | null>(null)
@@ -83,13 +83,13 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     monitor.current = null
   }
 
-  function rejectAccess() {
+  function rejectAccess(limited=false) {
     cancel()
-    denied()
+    denied(limited)
   }
   async function check(apply?: () => void) {
     if (!scope || !visible()) return
-    if(waiting('summary'))return rejectAccess()
+    if(waiting('summary'))return rejectAccess(true)
     if(apply)monitor.current?.abort()
     const request = new AbortController()
     if (apply) interaction.current = request
@@ -106,7 +106,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
       clearWatchdog()
       apply?.()
     } catch(error) {
-      if (!request.signal.aborted){stop('summary',error);rejectAccess()}
+      if (!request.signal.aborted){rejectAccess(stop('summary',error))}
     } finally {
       if (monitor.current === request) monitor.current = null
       if (interaction.current === request) interaction.current = null
