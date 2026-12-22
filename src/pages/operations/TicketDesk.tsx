@@ -79,6 +79,12 @@ function ScopedDesk({recheckRow,onChange,api,event,back,person,focusCode,allowEx
   const capture=useRef<(()=>void)|null>(null)
   const {eventId,eventVersion,authorityId,assignmentId}=event
   const drafts=useTicketDraft()
+  useLayoutEffect(()=>{
+    if(!drafts||person)return
+    const save=()=>{if(visible())capture.current?.()}
+    drafts.captureUnsent=save
+    return ()=>{if(drafts.captureUnsent===save)delete drafts.captureUnsent}
+  },[drafts,person,visible])
   const draftKey=JSON.stringify([scope,authorityId,assignmentId,!!event.globalAdmin,!!event.eventAdmin])
   const [resume,offer]=useState(()=>{
     const saved=drafts?.read(draftKey)

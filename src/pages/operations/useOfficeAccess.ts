@@ -1,3 +1,4 @@
+import {useTicketDraft} from './ticket-draft'
 import {monitorSummary} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
@@ -22,8 +23,14 @@ export function stillReadable(row: RegistrationWindowSummary, table: RosterScope
 // office proof or read a roster. A new interaction never reuses an older check.
 export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | undefined,
   binding: Binding, denied: () => void) {
+  const drafts=useTicketDraft()
   return useSummaryAccess(api, table, row => !!table && Date.parse(table.until) > Date.now() &&
-    stillReadable(row, table, binding), denied)
+    stillReadable(row, table, binding), limited=>{
+      // The parent can unmount a purchase before the child's monitor runs.
+      if(limited)drafts?.captureUnsent?.()
+      else drafts?.clear()
+      denied()
+    })
 }
 
 // Basic review and room requests also contain names. They have no

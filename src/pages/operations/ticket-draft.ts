@@ -9,7 +9,7 @@ export type TicketDraft={
   autoRef:boolean;autoOrder:boolean
   scope:string;until:number;codes:string[];basis:string;fields:DraftFields;editing?:string
 }
-type Store={read:(scope:string)=>TicketDraft|undefined;save:(d:TicketDraft)=>void;clear:()=>void}
+type Store={captureUnsent?:()=>void;read:(scope:string)=>TicketDraft|undefined;save:(d:TicketDraft)=>void;clear:()=>void}
 
 // One in-memory draft per signed-in registration session. Never save the
 // roster, passport, duplicate acknowledgement or a submitted command.

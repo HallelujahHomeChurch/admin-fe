@@ -1,3 +1,5 @@
+import {useOfficeAccess} from './useOfficeAccess'
+import {useState} from 'react'
 import {OfficeCooldowns} from './useOfficeCooldown'
 import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
@@ -18,14 +20,22 @@ const group={id:crypto.randomUUID(),version:crypto.randomUUID(),name:'一組',fl
 const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),batchId:crypto.randomUUID(),until:new Date(Date.now()+60000).toISOString(),
   rows:[{code,name:'合成甲',mine:false,state:'ready',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
     {code:other,name:'合成乙',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
-async function setup(){
+async function setup(parent=false){
   const cooldowns:{ticketDesk?:number}={}
   const profile={id:crypto.randomUUID(),permissions:[],roles:[],annualDesk:true}
   const challenge=vi.fn(async()=>crypto.randomUUID())
   const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(desk)}
   vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',profile,
     refreshProfile:vi.fn().mockResolvedValue(profile),api:{registrationOffice:{challenge}},operationsApi:{windows,registrations:{}}} as unknown as ReturnType<typeof useAuth>)
-  const {unmount}=render(<OfficeCooldowns.Provider value={cooldowns}><DraftContext.Provider value={createTicketDraftStore()}><TicketDesk api={windows as never} event={event as never} back={vi.fn()}/></DraftContext.Provider></OfficeCooldowns.Provider>)
+  const child=<TicketDesk api={windows as never} event={event as never} back={vi.fn()}/>
+  function Roster(){
+    const [closed,close]=useState(false)
+    const access=useOfficeAccess(windows as never,closed?undefined:desk,event,()=>close(true))
+    return closed?<button onClick={()=>close(false)}>reopen</button>:<>
+      <button onClick={()=>access.verify(()=>{})}>verify roster</button>{child}
+    </>
+  }
+  const {unmount}=render(<OfficeCooldowns.Provider value={cooldowns}><DraftContext.Provider value={createTicketDraftStore()}>{parent?<Roster/>:child}</DraftContext.Provider></OfficeCooldowns.Provider>)
   await screen.findByText('合成甲')
   return {...windows,challenge,unmount,profile,cooldowns}
 }
@@ -584,3 +594,22 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
   }
   expect(screen.queryByLabelText('實扣總額')).toBeNull()
 },9000)
+
+it('preserves unsent input when the parent roster throttles and unmounts the ticket form first',async()=>{
+  const api=await setup(true)
+  const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001'}
+  api.officeView.mockResolvedValue(current)
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'12629'}})
+  fireEvent.change(screen.getByLabelText('電子機票票號'),{target:{value:'0012300'}})
+  api.query.mockRejectedValueOnce({status:429,retryAfter:1})
+  fireEvent.click(screen.getByText('verify roster'))
+  const reopen=await screen.findByText('reopen')
+  expect(screen.queryByLabelText('實扣總額')).toBeNull()
+  fireEvent.click(reopen)
+  const resume=await screen.findByText('繼續未完成的登記')
+  await waitFor(()=>expect(resume).toBeEnabled(),{timeout:3000})
+  fireEvent.click(resume)
+  expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
+  expect(screen.getByLabelText('電子機票票號')).toHaveValue('0012300')
+})
