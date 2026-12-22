@@ -332,3 +332,17 @@
 .deadline-review[data-changed=true]{padding-inline-start:.75rem;border-inline-start:3px solid currentColor}
 
 @media(max-width:720px){.annual-line .empty-need{display:none}}
+
+.overseas-links fieldset,.overseas-links article,.overseas-links form {
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.overseas-links label { display: grid; gap: .35rem; max-width: 32rem; }
+.overseas-links input { font: inherit; color: inherit; background: transparent; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; }
+@media(min-width: 48rem) {
+  .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
+  .overseas-links article > div { flex-basis:100%; }
+}

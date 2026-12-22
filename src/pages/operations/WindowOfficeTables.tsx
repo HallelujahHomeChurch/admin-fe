@@ -1,3 +1,4 @@
+import { OverseasLinks } from './OverseasLinks'
 import {OfficeClock,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { TicketTracking } from './TicketTracking'
@@ -443,6 +444,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
+      {account && 'overseas' in account && typeof account.overseas==='function' &&
+        <OverseasLinks key={[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin].join('/')} api={account} event={eventId} version={eventVersion} assignment={event.globalAdmin?undefined:event.assignmentId}/>}
       <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange)=><TicketDesk
           recheckRow={grants.documents?(code)=>{

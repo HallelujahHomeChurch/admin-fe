@@ -155,6 +155,11 @@ export class AdminApi {
   private readonly setAccessToken?: (token: string | null) => void
   private readonly refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
+  overseas(body: unknown,signal: AbortSignal) {
+    return this.request<unknown>('/admin/registrations/overseas', {
+      body, signal, method:'POST', cache:'no-store', redirect:'error', retry:false, csrfRetry:false,
+    })
+  }
   readonly registrationOffice = createRegistrationOfficeClient((path, options) => this.request<unknown>(path, {
     ...options, retry: false, csrfRetry: false,
   }))
