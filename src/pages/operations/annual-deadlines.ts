@@ -63,7 +63,10 @@ export function verifyReview(event: AnnualEvent, cmd: Command, changed: Cutoff[]
 
 export function verifySaved(event: AnnualEvent, cmd: Command, row: AnnualEvent) {
   return row.eventId===event.eventId && row.eventVersion===event.eventVersion &&
-    row.globalAdmin===true && row.authorityId===event.authorityId &&
+    row.authorityId===event.authorityId &&
+    (event.globalAdmin ? row.globalAdmin===true && row.canSetDeadlines===true :
+      row.globalAdmin===false && row.eventAdmin===true && row.canSetBasicDeadlines===true &&
+      !!event.assignmentId && row.assignmentId===event.assignmentId && cmd.assignmentId===event.assignmentId) &&
     !!row.controlVersion && row.controlVersion!==cmd.controlVersion &&
     row.stayLocked===event.stayLocked && row.paused===event.paused &&
     row.intakePaused===event.intakePaused && same(row.endsAt,event.endsAt) &&

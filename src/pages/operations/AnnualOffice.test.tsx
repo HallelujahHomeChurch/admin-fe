@@ -52,14 +52,15 @@ it('rejects unknown codes, non-roster reasons and malformed case records',()=>{
   expect(validExtras({...data,officeCases:{[code]:{...contact,outcome:'member'}}})).toBe(false)
 })
 
-async function desk(data:OfficeTable,documents=true) {
+async function desk(data:OfficeTable,documents=true,ticketDeskEnabled=false) {
+  const active=ticketDeskEnabled?{...event,ticketDeskEnabled}:event
   const challenge=vi.fn(async()=>crypto.randomUUID())
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
   const officeView=vi.fn().mockResolvedValueOnce(data)
   const decide=vi.fn(),original=vi.fn(),rooms=vi.fn(),officeCheck=vi.fn()
-  const api={decide,officeView,desk:original,rooms,officeCheck,query:vi.fn().mockResolvedValue({rows:[event]})} as unknown as WindowProps['api']
+  const api={decide,officeView,desk:original,rooms,officeCheck,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
   const grants={...registrationGrants([]),logistics:true,documents}
-  render(<WindowOfficeTables api={api} grants={grants} binding={{authorityId:event.authorityId!}} event={event} eventId={event.eventId}
+  render(<WindowOfficeTables api={api} grants={grants} binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
     eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
   await screen.findByRole('navigation',{name:'報名作業'})
   return {decide,officeView,challenge,original,rooms,officeCheck}
@@ -619,4 +620,49 @@ it('requires the office to check all original entries before approving a reappli
   decide.mockResolvedValue(entry)
   fireEvent.click(confirm)
   await waitFor(()=>expect(decide).toHaveBeenCalledTimes(1))
+})
+
+it.each(['valid','identity','token','no flight','assigned','extra details','changed flight'])('binds the changed passenger review to the ticket desk and original batch: %s',async scenario=>{
+  const {data,batch}=ticketData()
+  data.deliveryChanged=[code]
+  const {officeView}=await desk(data,true,true)
+  const ticketRevision=crypto.randomUUID(),flightRevision=crypto.randomUUID(),recheckToken=crypto.randomUUID(),batchId=crypto.randomUUID()
+  const flightGroup={name:'合成航班組',id:crypto.randomUUID(),version:crypto.randomUUID(),flight:{outFlight:'TEST-01',backFlight:'TEST-02',outDate:'2027-03-01'}}
+  const passenger={code,name:'合成同名',state:'blocked',changed:true,canRecheck:true,flightGroup}
+  if(scenario==='identity')batch.rows[0][10]='合成異動'
+  const review={...event,until:data.until,batchId,ticketRevision,flightRevision,
+    recheckToken:scenario==='token'?undefined:recheckToken,
+    rows:[{...passenger,flightGroup:scenario==='no flight'?undefined:flightGroup,state:scenario==='assigned'?'assigned':'blocked'}],
+    details:scenario==='extra details'?batch.rows:[batch.rows[0]]}
+  const requests:unknown[]=[]
+  const client=createRegistrationWindowsClient({
+    baseUrl:location.origin,getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>null,
+    async fetcher(input){
+      requests.push(await (input as Request).json())
+      if(requests.length===1)return Response.json(review)
+      if(scenario==='changed flight')return Response.json({code:'conflict'},{status:409})
+      return Response.json({...event,until:data.until,rows:[{...passenger,state:'assigned',mine:true}]})
+    }
+  }).admin
+  officeView.mockImplementation(client.officeView)
+  await click('核對後開始訂票')
+  await waitFor(()=>expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({view:'tickets',ticketDesk:{action:'recheck',codes:[code],flightAware:true}})
+  expect(requests[0]).not.toHaveProperty('booking')
+  if(scenario!=='valid'&&scenario!=='changed flight'){
+    await screen.findByText(/查詢失敗/)
+    expect(screen.queryByText('合成護照甲')).toBeNull()
+    expect(screen.queryByRole('button',{name:'確認開始訂票'})).toBeNull()
+    return
+  }
+  const confirm=await screen.findByRole('button',{name:'確認開始訂票'})
+  expect(confirm).toBeDisabled()
+  expect(screen.getByText('合成護照甲')).toBeVisible()
+  expect(screen.getByText(/TEST-01.*TEST-02/)).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox',{name:/已停用舊檔/}))
+  fireEvent.click(confirm)
+  await screen.findByText(scenario==='valid'?'已開始訂票':/資料或進度已變更/)
+  expect(screen.queryByText('合成護照甲')).toBeNull()
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toMatchObject({ticketDesk:{action:'claim',confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
 })

@@ -26,7 +26,8 @@ export function EditDeadline({ event, api, done }: {
   const active = useRef<AbortController | null>(null)
   useSettingsRequest(busy)
   useEffect(()=>()=>active.current?.abort(),[])
-  const editable = event.canSetDeadlines && event.globalAdmin && authorityId && controlVersion && !event.paused
+  const assigned = !event.globalAdmin && event.eventAdmin && event.canSetBasicDeadlines && event.assignmentId && event.stayChangeUntil && event.supplementUntil
+  const editable = (assigned || event.canSetDeadlines && event.globalAdmin) && authorityId && controlVersion && !event.paused
   const plan = deadlinePlan(event,edits)
   const valid = !!plan?.changed.length && !busy && !failure
   const display = (iso?:string) => iso ? localTime(iso,true) : tr('尚未設定')
@@ -37,7 +38,7 @@ export function EditDeadline({ event, api, done }: {
     const current = deadlinePlan(event,edits)
     if (!editable || !valid || !current?.changed.length || !authorityId || !controlVersion ||
       active.current || document.hidden || apply!==!!preview) return
-    const cmd: Command = {eventId,eventVersion,authorityId,controlVersion,...current.times,
+    const cmd: Command = {eventId,eventVersion,authorityId,controlVersion,...(assigned?{assignmentId:event.assignmentId}:{}),...current.times,
       action: apply ? 'setDeadlines' : 'previewDeadlines'}
     const controller = new AbortController()
     active.current = controller
@@ -73,7 +74,7 @@ export function EditDeadline({ event, api, done }: {
       {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
       {event.supplementUntil && Date.parse(event.supplementUntil)<=Date.now() &&
         <p>{tr('全場補件已截止。已退件者可在個人明細選擇「重開補件」。')}</p>}
-      {!editable && <p>{event.globalAdmin ? tr('目前無法設定，請返回排程重新讀取。') : tr('由全域管理員設定。')}</p>}
+      {!editable && <p>{event.globalAdmin ? tr('目前無法設定，請返回排程重新讀取。') : tr(event.eventAdmin && (!event.stayChangeUntil || !event.supplementUntil)?'請全域管理員先設定補件與住宿期限。':'由全域管理員設定。')}</p>}
       {!preview && <details>
         <summary>{tr('核對場次與精確時間')}</summary>
         <div className="deadline-reference">
@@ -89,7 +90,7 @@ export function EditDeadline({ event, api, done }: {
         const value = event[k]
         const locked = (k==='stayChangeUntil' && event.stayLocked) || (!!value && Date.parse(value)<=Date.now())
         return <div key={k} className="operations-field">
-          {editable ? <label>{labels[k]}
+          {editable && (!assigned || k!=='stayChangeUntil') ? <label>{labels[k]}
             <input type="datetime-local" step="1" disabled={busy || locked || !!failure}
               value={edits[k] ?? localTime(value)} onChange={e=>setEdits({...edits,[k]:e.target.value})}/>
           </label> : <strong>{labels[k]}</strong>}

@@ -60,8 +60,10 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
     return plan?.locked ? tr('已鎖房') : tr('可安排')
   }
   const visible=plan?.people.filter(p=>
-    [p.vacancy?undefined:byCode.get(p.code),p.code,p.room,p.draftRoom,registrationId(p.groupId)?p.groupId:undefined]
+    [p.vacancy?undefined:byCode.get(p.code),p.code,p.room,p.draftRoom,labels.get(p.groupId),registrationId(p.groupId)?p.groupId:undefined]
       .some(v=>v?.toLowerCase().includes(term.trim().toLowerCase())))??[]
+  const matchesByGroup=new Map<string,number>()
+  for(const p of visible)if(!p.vacancy) matchesByGroup.set(p.groupId,(matchesByGroup.get(p.groupId)??0)+1)
   function selectGroup(id:string) {
     choose(id);ask(false);pick('');requireAccess(false)
   }
@@ -156,7 +158,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
         {!visible.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
         {visible.map(p=><div key={p.code}>
           <strong>{p.vacancy?tr('保留空位'):personLabel(p.code)}</strong>
-          {!p.vacancy&&labels.has(p.groupId)&&<span>{tr('同房組')} {labels.get(p.groupId)} · {tr('整組 {0} 人，當晚實配 {1} 人',members.get(p.groupId)?.length??0,placed.get(p.groupId)??0)}</span>}
+          {!p.vacancy&&labels.has(p.groupId)&&<span>{tr('同房組')} {labels.get(p.groupId)} · {tr('整組 {0} 人，當晚實配 {1} 人',members.get(p.groupId)?.length??0,placed.get(p.groupId)??0)} · {tr('符合 {0} 人',matchesByGroup.get(p.groupId)??0)}</span>}
           <p>{tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'} · {reason(p)}</p>
         </div>)}
       </div>

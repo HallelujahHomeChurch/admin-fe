@@ -1,3 +1,4 @@
+import {useAnnualSession} from '../office-session'
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { ArrowLeft } from 'lucide-react'
@@ -87,6 +88,7 @@ export function AnnualFeeGate({children, ...props}:Props & {children:ReactNode})
 export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}) {
   const {api,back,memory}=access
   const {office=false,source}=selected
+  useAnnualSession(office)
   const tr=useStaffCopy()
   const [names,setNames]=useState(selected.names)
   const [id,pick]=useState(selected.id??memory.interrupted?.eventId)
@@ -227,6 +229,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
     ledger(client,scope,signal,undefined,office?api:undefined).then(result=>{
       if (signal.aborted || document.hidden) return
       const {eventId,eventVersion,authorityId,assignmentId}=scope
+      if(memory.expired){memory.expired=false;tell('費用暫存已到期，請重新輸入。')}
       const draft=memory.draft
       if (draft && (!office || !sameAccess(draft.source,scope) || draft.version!==result.version ||
         draft.expires<=Date.now() || memory.interrupted)) {

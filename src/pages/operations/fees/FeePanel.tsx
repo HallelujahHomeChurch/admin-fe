@@ -20,7 +20,7 @@ type Props={
   memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
   refreshMail?:()=>void; locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
 }
-const columns={person:'人員',fee:'團費及其他',received:'團費實收淨額',advanced:'代墊淨額',share:'均攤',balance:'應退補'}
+const columns={person:'人員',fee:'應繳',received:'已收',advanced:'代墊淨額',due:'待收',refund:'待退',balance:'應退補'}
 type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
 const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','未結清','已結清'] as const
@@ -74,10 +74,17 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
     filter==='待本人確認'&&published&&!manual.has(r.code)&&!r.notified ||
     showBalance&&(filter==='應補'&&r.balance>0 || filter==='應退'&&r.balance<0 ||
       filter==='未結清'&&r.balance!==0 || filter==='已結清'&&r.balance===0)))
+  function charges(row:Row){
+    return !showBalance || row.fee===null ? null : row.fee+row.other+row.share+row.personal
+  }
+  const received=(row:Row)=>row.received+row.collected-row.refunded
   const list=sort?sortTableRows(matches,row=>{
     if (sort.key==='person') return who(row.code)
-    if (sort.key==='fee') return row.fee===null?null:row.fee+row.other
-    if (!showBalance && (sort.key==='share'||sort.key==='balance')) return null
+    if (sort.key==='fee') return charges(row)
+    if (sort.key==='received') return received(row)
+    if (sort.key==='due') return showBalance?Math.max(0,row.balance):null
+    if (sort.key==='refund') return showBalance?Math.max(0,-row.balance):null
+    if (!showBalance && sort.key==='balance') return null
     return row[sort.key]
   },sort.direction,tr.locale):matches
   function openEditor(request:Editor) {
@@ -92,7 +99,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
-      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&code&&deskEvent?'登記票款':actions[action])}</Button>
+      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&deskEvent?(code?'登記票款':tickets?'前往訂票':actions.buy):actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')
@@ -161,7 +168,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
         <small>{list.length} / {rows.length}</small>
       </div>
       <table className="fee-table"><thead><tr>
-        {(Object.keys(columns) as Column[]).map(k=>!showBalance&&(k==='balance'||k==='share')
+        {(Object.keys(columns) as Column[]).map(k=>!showBalance&&k!=='person'&&k!=='received'&&k!=='advanced'
           ? <th key={k} data-sort-excluded="detail">{tr(columns[k])}</th>
           : <SortableColumnHeader key={k} direction={sort?.key===k?sort.direction:undefined}
             onSort={()=>order(nextSort(sort,k))}>{tr(columns[k])}</SortableColumnHeader>)}
@@ -170,6 +177,8 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
         const open=row.code===focused
         const refundable=open?deposits.filter(e=>e.code===row.code):[]
         const fields=[
+          ['應繳',charges(row)===null?'—':money(charges(row)!)],['已收',money(received(row))],
+          ['待收',showBalance?money(Math.max(0,row.balance)):'—'],['待退',showBalance?money(Math.max(0,-row.balance)):'—'],
           ['團費',row.fee===null?tr('未設定'):money(row.fee)],['其他費',money(row.other)],['團費已收',money(row.received)],
           ['均攤',showBalance?money(row.share):'—'],['個人改票及取消',money(row.personal)],
           ['代墊淨額',money(row.advanced)],['歷版補款已收',money(row.collected)],['歷版退款已付',money(row.refunded)],
@@ -183,11 +192,13 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
                   {!draft&&' · '+statusText(row)}</small>
               </span>
             </button></th>
-            <td>{row.fee===null?tr('未設定'):money(row.fee+row.other)}</td>
-            <td>{money(row.received)}</td><td>{money(row.advanced)}</td><td>{showBalance?money(row.share):'—'}</td>
+            <td>{charges(row)===null?'—':money(charges(row)!)}</td>
+            <td>{money(received(row))}</td><td>{money(row.advanced)}</td>
+            <td>{showBalance?money(Math.max(0,row.balance)):'—'}</td>
+            <td>{showBalance?money(Math.max(0,-row.balance)):'—'}</td>
             <td><strong className={!showBalance||!row.balance?'':row.balance>0?'fee-warning':'fee-return'}>{amount(row)}</strong></td>
           </tr>
-          {open&&<tr><td colSpan={6} className="fee-expanded">
+          {open&&<tr><td colSpan={7} className="fee-expanded">
             <dl>{fields.map(([k,v])=><div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl>
             {!draft&&<p>{statusText(row)} · {tr(row.self?'本人可查看本版明細。':'請另行人工通知。')}</p>}
             {published&&<MailDetails row={mailByCode.get(row.code)}/>}

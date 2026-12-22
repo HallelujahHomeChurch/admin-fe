@@ -1,3 +1,7 @@
+import {pauseRead} from './office-summary'
+import {useOfficeCooldown} from './useOfficeCooldown'
+import {useVisibleOffice} from './office-session'
+import {useEffectEvent} from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
@@ -10,8 +14,6 @@ import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
 import { windowTimes, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
-import { TicketDesk } from './TicketDesk'
-import { ticketOnly } from './ticket-tools'
 import { WindowDesk } from './WindowDesk'
 import type { AdminApiClient } from '../../auth/auth-context'
 import { canCopy, canEdit, changedMessage, expiredMessage, preset, readWindow, restoreWindow, SourceChanged,
@@ -23,7 +25,7 @@ import { registrationFailureStatus, registrationId } from './registration-receip
 export type WindowRoute = 'overview' | 'list' | { desk: string } | undefined
 function deskKey(item: Summary) {
   return JSON.stringify([item.eventId, item.eventVersion, item.authorityId, item.assignmentId,
-    !!item.globalAdmin, !!item.eventAdmin, !!item.officeTables, ticketOnly(item)])
+    !!item.globalAdmin, !!item.eventAdmin, !!item.officeTables])
 }
 
 export type WindowProps = {
@@ -61,6 +63,11 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const tr = useStaffCopy()
 
   const fees = useContext(FeeEntry)
+  const {waiting,stop}=useOfficeCooldown()
+  const visible=useVisibleOffice()
+  const delay=waiting('summary')
+  const remaining=useEffectEvent(()=>waiting('summary'))
+  const limited=useEffectEvent((error:unknown)=>stop('summary',error))
   const { api, client, memory, directory, directoryAllowed, verify, back, assigned, route } = props
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [feeMode,setFeeMode]=useState<'office'|'legacy'>()
@@ -119,9 +126,36 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         open({state, names, restored: !!restoring, interrupted: restoring?.interrupted})
         return
       }
-      const result = await api.query(pending ? { eventId: pending } : {}, signal)
-      signal.throwIfAborted()
-      if (document.hidden) return
+      async function read() {
+        let retriedLimit=false
+        let network=0
+        for(;;){
+          const seconds=remaining()
+          if(seconds)await pauseRead(seconds*1000,c.signal)
+          if(remaining() || !visible())throw Error()
+          // A server-directed cooldown is not time spent waiting on the API.
+          // Unmount still cancels both the pause and the request.
+          const attempt=AbortSignal.any([c.signal,AbortSignal.timeout(30000)])
+          try{
+            const response=await api.query(pending ? { eventId: pending } : {}, attempt)
+            attempt.throwIfAborted()
+            return response
+          }
+          catch(error){
+            attempt.throwIfAborted()
+            if(limited(error)){
+              if(retriedLimit)throw error
+              retriedLimit=true
+            } else if(error instanceof TypeError && network<2){
+              await pauseRead(500 * 2**network++,c.signal)
+            } else throw error
+          }
+        }
+      }
+      const summary = await read()
+      c.signal.throwIfAborted()
+      if (!visible()) return
+      const result={...summary,rows:summary.rows.filter(row=>row.globalAdmin || row.eventAdmin || !('ticketOperator' in row && row.ticketOperator===true))}
       if (pending) {
         const rows = result.rows.filter(row => row.eventId === pending)
         if (rows.length > 1) throw Error()
@@ -151,7 +185,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
       } else fail("無法核對最新排程，請重新載入。")
     })
     return () => c.abort()
-  }, [api, client, memory, directory, directoryAllowed, verify, revision, target, assigned, route, visit, pending])
+  }, [api, client, memory, directory, directoryAllowed, verify, revision, target, assigned, route, visit, pending, visible])
 
   // Aggregate-only link. Never mount the desk or fetch its roster here.
   if(props.countsOnly){
@@ -163,9 +197,6 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     </AdminEditorPageLayout>
   }
   if (desk) {
-    if(ticketOnly(desk))return <AdminEditorPageLayout title={desk.title} description={tr('代訂機票')}>
-      <TicketDesk key={deskKey(desk)} api={api} event={desk} back={()=>backFromDesk()}/>
-    </AdminEditorPageLayout>
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
     const openRoster = props.openRoster || (full && (!assigned || desk.globalAdmin))
     return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
@@ -174,9 +205,10 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
     actions={<>
       {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
-      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !(list.length&&list.every(ticketOnly)) && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
+      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
       {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
+    {delay>0&&<p role="status">{tr("查詢次數過多，請稍候 {0} 秒。",delay)}</p>}
     {notice && <p role="status">{tr(notice)}</p>}
     {memory && !target && Array.from(memory.pending).map(([id, version]) =>
       <AdminSectionCard key={id} title={tr("待核對排程")}>
@@ -218,7 +250,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           <div className="toolbar-actions">
             {!assigned && !memory?.pending.has(item.eventId) && canEdit(item) && <Button onPress={() => edit({item,copy:false})}>{tr("更改排程與人員")}</Button>}
             {!assigned && !memory?.pending.has(item.eventId) && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>{tr("另建新場次")}</Button>}
-            <Button onPress={() => visit(item)}>{ticketOnly(item)?tr('代訂清單'):tr('管理名單（正式 {0} 筆）', item.liveCount)}</Button>
+            <Button onPress={() => visit(item)}>{tr('管理名單（正式 {0} 筆）', item.liveCount)}</Button>
           </div>
         </AdminSectionCard>)}
       </>}

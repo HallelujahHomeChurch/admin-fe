@@ -330,3 +330,5 @@
 .deadline-review,.deadline-reference{font-variant-numeric:tabular-nums}
 .deadline-reference{font-size:.8125rem}
 .deadline-review[data-changed=true]{padding-inline-start:.75rem;border-inline-start:3px solid currentColor}
+
+@media(max-width:720px){.annual-line .empty-need{display:none}}

@@ -1686,3 +1686,112 @@ it('keeps the finance-only event index independent of ended rosters and fails cl
   expect(api.desk).not.toHaveBeenCalled()
   expect(api.officeView).not.toHaveBeenCalled()
 })
+
+it('does not open the retired ticket-only assignment returned by an older server',async()=>{
+  const former={...event,ticketOperator:true,assignmentId,authorityId:officeAuthority,annual:true,ticketDeskEnabled:true}
+  const api=await setup([],true,former)
+  await waitFor(()=>expect(api.query).toHaveBeenCalled())
+  expect(screen.queryByText('代訂清單')).toBeNull()
+  expect(screen.queryByText(event.title)).toBeNull()
+  expect(api.challenge).not.toHaveBeenCalled()
+  expect(api.desk).not.toHaveBeenCalled()
+})
+
+it('refreshes a visible roster with a new proof and never challenges for five-second summaries',async()=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:false}
+  const api=await setup(['logistics','documents','export'],true,summary)
+  const result=()=>({...event,view:'roster',until:new Date(Date.now()+120000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','續驗會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
+  api.officeView.mockImplementation(async()=>result())
+  vi.useFakeTimers()
+  try{
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(5000)})
+    expect(api.challenge).toHaveBeenCalledTimes(1)
+    await act(async()=>{await vi.advanceTimersByTimeAsync(101000)})
+    expect(api.challenge).toHaveBeenCalledTimes(2)
+    expect(api.officeView).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('續驗會員')).toBeVisible()
+  }finally{vi.useRealTimers()}
+})
+
+it('keeps the initial five-second access deadline across repeated stalled interactions',async()=>{
+  const api=await assignedRoster()
+  api.query.mockImplementation(()=>new Promise(()=>{}))
+  const next=screen.getByRole('button',{name:/下一頁/})
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
+  try{
+    for(let i=0;i<5;i++){
+      fireEvent.click(next)
+      await act(async()=>{await vi.advanceTimersByTimeAsync(1000)})
+    }
+    expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
+  }finally{vi.useRealTimers()}
+})
+
+it('prioritizes an explicit table request over renewal and ignores its late result',async()=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:false}
+  const api=await setup(['logistics','documents','export'],true,summary)
+  const table=()=>({...event,view:'roster',until:new Date(Date.now()+120000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','過期名冊','已核准','自行安排','不適用',...Array(9).fill('-')]]})
+  let finish!:()=>void
+  api.officeView.mockImplementationOnce(async()=>table())
+    .mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve(table())}))
+    .mockImplementationOnce(async()=>({...table(),view:'missing',headers:Array(7).fill('欄位'),rows:[]}))
+  vi.useFakeTimers()
+  try{
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(5000)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(106000)})
+    expect(api.officeView).toHaveBeenCalledTimes(2)
+    const renewal=api.officeView.mock.calls.at(-1)?.[1]
+    expect(renewal.aborted).toBe(false)
+    fireEvent.click(screen.getByText('更多'))
+    await act(async()=>{fireEvent.click(screen.getByText('補件與例外'))})
+    expect(renewal.aborted).toBe(true)
+    expect(api.officeView).toHaveBeenLastCalledWith(expect.objectContaining({view:'missing'}),expect.anything())
+    await act(async()=>finish())
+    expect(screen.queryByText('過期名冊')).toBeNull()
+    expect(api.officeView).toHaveBeenCalledTimes(3)
+  }finally{vi.useRealTimers()}
+})
+
+it('uses a fresh summary timeout after a cooldown longer than 30 seconds',async()=>{
+  const query=vi.fn().mockRejectedValueOnce({status:429,retryAfter:'45'}).mockResolvedValue({rows:[]})
+  const props={api:{query},grants:{},events:[],back:vi.fn()} as unknown as WindowProps
+  vi.useFakeTimers()
+  const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>{
+    const request=new AbortController()
+    setTimeout(()=>request.abort(),ms)
+    return request.signal
+  })
+  try{
+    render(<RegistrationWindows {...props}/>)
+    await act(async()=>{await vi.advanceTimersByTimeAsync(44000)})
+    expect(query).toHaveBeenCalledTimes(1)
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1000)})
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(query.mock.calls[1][1].aborted).toBe(false)
+    expect(screen.queryByText('無法核對最新排程，請重新載入。')).toBeNull()
+  }finally{timeout.mockRestore();vi.useRealTimers()}
+})
+
+it('throttles rapid short-lived roster renewals and still hides the expired table',async()=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:false}
+  const api=await setup(['logistics','documents','export'],true,summary)
+  api.officeView.mockImplementation(async()=>({...event,view:'roster',until:new Date(Date.now()+23000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','短效名冊','已核准','自行安排','不適用',...Array(9).fill('-')]]}))
+  vi.useFakeTimers()
+  try{
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1000)})
+    for(let i=0;i<6;i++)await act(async()=>{await vi.advanceTimersByTimeAsync(8000)})
+    expect(api.challenge).toHaveBeenCalledTimes(6)
+    expect(screen.getByText('短效名冊')).toBeVisible()
+    await act(async()=>{await vi.advanceTimersByTimeAsync(16000)})
+    expect(screen.queryByText('短效名冊')).toBeNull()
+    expect(api.challenge).toHaveBeenCalledTimes(6)
+  }finally{vi.useRealTimers()}
+})

@@ -1,8 +1,9 @@
+import {useAnnualSession} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { ArrowLeft, Settings } from 'lucide-react'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { DeskSettings } from './AnnualWorkspace'
-import { Studio } from './Studio'
+import { Studio, type StudioGuard } from './Studio'
 import { eligible, hasStudio } from './StudioApi'
 import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
@@ -16,7 +17,6 @@ import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Sum
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
-import { TicketDesk } from './TicketDesk'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
 import { phaseLabel, windowTimes, taipei, lastSecond } from './registration-time'
@@ -43,13 +43,20 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const tr = useStaffCopy()
 
   const fees = useContext(FeeEntry)
-  const [operators,showOperators]=useState(false)
+  const studioGuard=useRef<StudioGuard>(null)
+  function leaveStudio(next:()=>void){
+    if(studioGuard.current)studioGuard.current.leave(next)
+    else next()
+  }
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const destination=useContext(FeeReturn)
   const sameDesk=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
     destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId
-  const initial=sameDesk ? destination.tab : '名單'
+  const session=useAnnualSession(!!event.officeTables)
+  const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin])
+  const [restored]=useState(()=>session?.navigation?.key===navigationKey ? session.navigation.position : undefined)
+  const initial=sameDesk ? destination.tab : restored?.tab??'名單'
   const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'?'名單':initial)
   const [editing,setEditing]=useState(initial==='報名表單')
   const [basicOnly, setBasicOnly]=useState(false)
@@ -73,7 +80,13 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const modern=annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
   const [position]=useState<AnnualPosition>(()=>sameDesk && modern && annualFees && destination.code &&
     !event.paused && Date.parse(event.endsAt)>Date.now()
-    ? {jump:{code:destination.code,expires:Date.now()+300000}} : {})
+    ? {jump:{code:destination.code,expires:Date.now()+300000}} : restored??{})
+  useLayoutEffect(()=>{
+    if(session && modern){
+      position.tab=editing?'報名表單':tab
+      session.navigation={key:navigationKey,position}
+    }
+  },[session,modern,navigationKey,position,editing,tab])
   const consumed=useRef(false)
   useLayoutEffect(()=>{
     if (!consumed.current && destination?.code){
@@ -177,11 +190,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
           <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
   return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
-    beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>back()}><ArrowLeft size={20} aria-hidden/></Button>}
+    beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>}
     description={modern?tr(phaseLabel[event.phase])+' ' + tr("· 新報名截止") + ' '+lastSecond(event.closesAt,tr.locale):tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
     actions={<>
       {!modern&&controlButtons}
-      {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => back()}>{tr("返回排程")}</Button>}
+      {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}
       {showFees && (!modern || (!office && !!data)) && !studio && !action && <Button isDisabled={busy} onPress={()=>showFees(event,undefined,annualFees)}>{tr("費用")}</Button>}
       {modern&&<div className="annual-export" ref={setTarget}/>}
       {!action&&!error&&!studio&&edit&&(!modern||!office)&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
@@ -209,15 +222,15 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     </AdminSectionCard> : <>
       <AnnualWorkspace.Provider value={{target,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {studio ? <>
-        {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>{choose(next);setEditing(false)}}
-          fees={showFees?()=>showFees(event,undefined,true):undefined}/></div> :
-        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>setEditing(false)}>返回名單</Button><strong>報名表單</strong></nav>}
-        <Studio api={api} event={event}/>
+        {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>leaveStudio(()=>{choose(next);setEditing(false)})}
+          fees={showFees?()=>leaveStudio(()=>showFees(event,undefined,true)):undefined}/></div> :
+        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>leaveStudio(()=>setEditing(false))}>返回名單</Button><strong>報名表單</strong></nav>}
+        <Studio guard={studioGuard} api={api} event={event}/>
       </> : <>
       <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
       {event.authorityId && <p>{[event.globalAdmin && tr('全域管理員'),event.eventAdmin && tr('單場管理員')].filter(Boolean).join(' · ')}</p>}
       {modern&&<><h3>{tr("報名設定")}</h3><p>{tr("新報名截止 · {0}", lastSecond(event.closesAt,tr.locale))}</p></>}
-      {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId].join('/')} event={event} api={api} done={back}/>}
+      {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
         </details>}
@@ -225,8 +238,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         registrationId(event.authorityId) && registrationId(eventId) && registrationId(eventVersion) &&
         hasGuestPolicy(api) &&
         <WindowGuestPolicy api={api} event={event} discard={discard} monitor={!!office || event.paused} />}
-      {modern&&event.ticketDeskEnabled===true&&!event.paused&&(event.globalAdmin||event.eventAdmin)&&
-        (operators?<TicketDesk api={api} event={event} back={()=>showOperators(false)}/>:<Button onPress={()=>showOperators(true)}>{tr('票務同工與共用航班')}</Button>)}
       {modern && event.globalAdmin && event.authorityId && <h3>{tr("權限設定")}</h3>}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
         {modern&&controlButtons&&controlButtons.some(Boolean)&&<>

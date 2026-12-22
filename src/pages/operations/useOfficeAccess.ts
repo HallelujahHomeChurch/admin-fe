@@ -1,3 +1,7 @@
+import {useTicketDraft} from './ticket-draft'
+import {monitorSummary} from './office-summary'
+import {useOfficeCooldown} from './useOfficeCooldown'
+import {useVisibleOffice} from './office-session'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
@@ -19,21 +23,26 @@ export function stillReadable(row: RegistrationWindowSummary, table: RosterScope
 // office proof or read a roster. A new interaction never reuses an older check.
 export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | undefined,
   binding: Binding, denied: () => void) {
+  const drafts=useTicketDraft()
   return useSummaryAccess(api, table, row => !!table && Date.parse(table.until) > Date.now() &&
-    stillReadable(row, table, binding), denied)
+    stillReadable(row, table, binding), limited=>{
+      // The parent can unmount a purchase before the child's monitor runs.
+      if(limited)drafts?.captureUnsent?.()
+      else drafts?.clear()
+      denied()
+    })
 }
 
 // Basic review and room requests also contain names. They have no
 // office proof or table expiry, and remain usable without a bound office.
 export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
-  denied: (hidden: boolean) => void) {
+  denied: (hidden: boolean, limited?:boolean) => void) {
   const access = useSummaryAccess(api, event, row => !!event &&
     row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
     (!('canExportTickets' in event && event.canExportTickets===true) || ('canExportTickets' in row && row.canExportTickets===true)) &&
-    (!('ticketOperator' in event && event.ticketOperator===true) || ('ticketOperator' in row && row.ticketOperator===true)) &&
     (!event.globalAdmin || row.globalAdmin === true) &&
-    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), () => denied(false))
+    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), limited => denied(false,limited))
 
   const discard = useEffectEvent(() => {
     access.cancel()
@@ -55,9 +64,18 @@ export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindow
 }
 
 function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | undefined,
-  allowed: (row: RegistrationWindowSummary) => boolean, denied: () => void) {
+  allowed: (row: RegistrationWindowSummary) => boolean, denied: (limited?:boolean) => void) {
+  const visible=useVisibleOffice()
+  const {waiting,stop}=useOfficeCooldown()
   const monitor = useRef<AbortController | null>(null)
   const interaction = useRef<AbortController | null>(null)
+  // A new interaction can supersede a read, but cannot buy another five
+  // seconds for unverified data. Reset only on success or scope teardown.
+  const watchdog=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
+  function clearWatchdog(){
+    clearTimeout(watchdog.current)
+    watchdog.current=undefined
+  }
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   function cancelInteraction() {
@@ -66,37 +84,37 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     interaction.current = null
   }
   function cancel() {
+    clearWatchdog()
     cancelInteraction()
     monitor.current?.abort()
     monitor.current = null
   }
 
-  function rejectAccess() {
+  function rejectAccess(limited=false) {
     cancel()
-    denied()
+    denied(limited)
   }
   async function check(apply?: () => void) {
-    if (!scope || document.hidden) return
+    if (!scope || !visible()) return
+    if(waiting('summary'))return rejectAccess(true)
+    if(apply)monitor.current?.abort()
     const request = new AbortController()
     if (apply) interaction.current = request
     else monitor.current = request
-    const timeout = setTimeout(() => {
-      if (!request.signal.aborted) rejectAccess()
-    }, 5000)
-    request.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+    watchdog.current??=setTimeout(rejectAccess,5000)
     try {
-      const { rows } = await api.query({}, request.signal)
+      const { rows } = await (apply ? api.query({}, request.signal):monitorSummary(api,request.signal))
       if (request.signal.aborted) return
       const matched = rows.filter(row => row.eventId === scope.eventId)
-      if (document.hidden || matched.length !== 1 || !allowed(matched[0])) {
+      if (!visible() || matched.length !== 1 || !allowed(matched[0])) {
         rejectAccess()
         return
       }
+      clearWatchdog()
       apply?.()
-    } catch {
-      if (!request.signal.aborted) rejectAccess()
+    } catch(error) {
+      if (!request.signal.aborted){rejectAccess(stop('summary',error))}
     } finally {
-      clearTimeout(timeout)
       if (monitor.current === request) monitor.current = null
       if (interaction.current === request) interaction.current = null
     }

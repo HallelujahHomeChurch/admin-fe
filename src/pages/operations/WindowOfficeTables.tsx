@@ -1,3 +1,4 @@
+import {OfficeClock,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { TicketTracking } from './TicketTracking'
 import { CloseAssignment, OfficeFollowUp } from './OfficeFollowUp'
@@ -82,6 +83,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
 }) {
   const tr = useStaffCopy()
 
+  const visibleOffice=useVisibleOffice()
+  const clock=useContext(OfficeClock)
   const workspace=useContext(AnnualWorkspace)
   const {fees}=workspace
   const [localPosition]=useState<AnnualPosition>({})
@@ -111,6 +114,16 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const [notice, tell] = useState('')
   const [busy, working] = useState(false)
   const current = useRef<AbortController | null>(null)
+  const renewal = useRef<AbortController | null>(null)
+  // Foreground activity takes priority over a speculative read. Never
+  // interrupt a write or another explicit operation.
+  function takeOverRenewal(){
+    if(current.current && current.current===renewal.current){
+      current.current.abort()
+      current.current=null
+      renewal.current=null
+    }
+  }
   const resumePage = useRef<number|undefined>(undefined)
   const download = grants.documents && grants.export && api.officeDownload
   const access = useOfficeAccess(api, table, binding, () => {
@@ -118,6 +131,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     onRevoked()
   })
   function reveal(apply: () => void) {
+    takeOverRenewal()
     if (current.current) return
     access.verify(() => {
       expand(undefined)
@@ -158,10 +172,11 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     current.current = null
     setTask('全部'); working(false); setSort(null); show(undefined); filter(''); go(1); tell('')
   }
+  const suspendTable=useEffectEvent(()=>clearTable())
   const discard = useEffectEvent(() => clear())
   useEffect(() => {
-    function leave() { discard() }
-    function hide() { if (document.hidden) discard() }
+    function leave() { suspendTable() }
+    function hide() { if (document.hidden) suspendTable() }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', leave)
     return () => {
@@ -170,6 +185,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       window.removeEventListener('pagehide', leave)
     }
   }, [])
+  const renew=useEffectEvent(()=>{
+    if(!table || current.current || selected || entry || booking || !visibleOffice() ||
+        Date.parse(table.until)<=Date.now() || waiting('roster') || clock?.nextAutomaticRead())return
+    void run('roster',false,undefined,undefined,undefined,true)
+  })
+  useEffect(()=>{
+    if(!modern || table?.view!=='roster')return
+    const remaining=Date.parse(table.until)-Date.now()
+    if(remaining<=20000)return
+    const timer=setTimeout(renew,remaining-15000)
+    return ()=>clearTimeout(timer)
+  },[modern,table])
   useEffect(() => {
     if (!table) return
     const until = Math.min(Date.parse(table.until), selected?.result ? Date.parse(selected.result.Until) : Infinity)
@@ -179,11 +206,11 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[]) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false) {
     const link=target&&'subjectId' in target?target:undefined
     const expectedState=target&&'expectedState' in target?target.expectedState:undefined
     const targetCode=expectedState?target?.code:undefined
-    if (waiting(action) || !issuer || disabled || current.current || !grants.logistics || !api.officeView ||
+    if (!visibleOffice() || waiting(action) || !issuer || disabled || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     const followUp=command&&'outcome' in command?command:undefined
     if (followUp) {
@@ -193,16 +220,20 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         !grants.documents && (followUp.outcome==='paid'||followUp.outcome==='issued')) return
     }
     if(link && (!modern || !grants.documents || (action!=='roster' && action!=='missing'))) return
-    if(action!=='download' && !preserve) clearTable()
+    if(!renewing)takeOverRenewal()
+    if(current.current)return
+    if(action!=='download' && !preserve && !renewing) clearTable()
     if(preserve){access.cancel();resetTarget();show(undefined);expand(undefined);typeQuery(search ?? '');filter(search ?? '')}
-    tell(''); working(true)
+    if(!renewing){tell(''); working(true)}
     const controller = new AbortController()
     current.current = controller
+    if(renewing)renewal.current=controller
     const { signal } = controller
     try {
+      if(action==='roster')clock?.recordRead()
       const proofId = await issuer.challenge({...binding,eventId, eventVersion, action}, signal)
       signal.throwIfAborted()
-      if (!registrationId(proofId) || document.hidden) throw Error()
+      if (!registrationId(proofId) || !visibleOffice()) throw Error()
       const body = { ...binding,eventId, eventVersion, proofId,...(command?'outcome' in command?{followUp:command}:{booking:command}:{}) }
       if (action === 'download') {
         if (!download) return
@@ -225,7 +256,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           result.headers.length !== { roster: 14, tickets: 13, missing: 7 }[action] ||
           !result.headers.every(h => typeof h === 'string') || !Array.isArray(result.rows) ||
           !result.rows.every(row => Array.isArray(row) && row.length === result.headers.length && row.every(v => typeof v === 'string'))) throw Error()
-      if (!validExtras(result) || document.hidden || (command && !followUp && !registrationId(result.batchId))) throw Error()
+      if (!validExtras(result) || !visibleOffice() || (command && !followUp && !registrationId(result.batchId))) throw Error()
       if(link){
         // Reacquire the selected entry from the new roster, without forwarding
         // a document, proof or confirmation from the inspection.
@@ -289,16 +320,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           preserve?'已處理原單，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))
       }
     } finally {
+      if(renewal.current===controller)renewal.current=null
       if (!signal.aborted) { working(false); current.current = null }
     }
   }
   const loadRoster = useEffectEvent(() => !table && !current.current && run('roster'))
   useEffect(() => {
     if (!openRoster) return
-    const timer = setTimeout(() => void loadRoster(), 0)
+    const timer = setTimeout(() => void loadRoster(), clock?.nextAutomaticRead()??0)
     return () => clearTimeout(timer)
-  }, [openRoster])
+  }, [openRoster,clock])
   async function inspect(person:NonNullable<typeof selected>) {
+    takeOverRenewal()
     if (disabled || !issuer || current.current || !grants.logistics || !grants.documents ||
         !api.officeCheck || document.hidden) return
     access.cancelInteraction()
@@ -411,7 +444,13 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
       <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
-        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange)=><TicketDesk onChange={onChange} focusCode={focusCode} api={api} event={event} person={person} allowExport={event.canExportTickets===true} back={close}/>:undefined}
+        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange)=><TicketDesk
+          recheckRow={grants.documents?(code)=>{
+            if(Date.parse(table.until)<=Date.now())return
+            const matches=table.rows.filter(r=>r[0]===code)
+            if(matches.length===1&&classify(table,matches[0]).recheck)return matches[0]
+          }:undefined}
+          onChange={onChange} focusCode={focusCode} api={api} event={event} person={person} allowExport={event.canExportTickets===true} back={close}/>:undefined}
         inspectAlignment={inspectAlignment}
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
         followUp={(code,record,actions,canRelease)=><OfficeFollowUp canRelease={canRelease} key={record.version} code={code} record={record} documents={grants.documents}
@@ -436,7 +475,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         }}/>
     </div>
   }
-  return <><AdminSectionCard title={tr("正式報名表格")} description={tr("名單最多顯示五分鐘。切換分頁會隱藏資料，回來時會重新確認權限。")}>
+  return <><AdminSectionCard title={tr("正式報名表格")} description={tr("工作時自動確認權限，閒置 15 分鐘後隱藏資料。")}>
     <div className="registration-office sentry-block" data-sentry-block="">
       {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>{tr("返回工作名單")}</Button>}
       {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}
