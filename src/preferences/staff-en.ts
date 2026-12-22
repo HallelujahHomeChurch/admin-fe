@@ -1,5 +1,10 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "自訂組名": "Custom group name",
+  "組別名稱 · {0}": "Group name · {0}",
+  "以去回程班號命名": "Use both flight numbers as the group name",
+  "留空時使用去回程班號": "Leave blank to use both flight numbers",
+  "請填寫未重複的組別名稱，最多 48 字。": "Enter a unique group name of up to 48 characters.",
   "護照資料": "Passport details",
   "複製護照號碼": "Copy passport number",
   "護照號碼已複製": "Passport number copied",

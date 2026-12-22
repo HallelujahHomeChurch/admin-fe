@@ -41,22 +41,47 @@ export function TicketFlights({groups,rows,preview}:{groups:GroupFlight[];rows:{
       {archived.map(({group})=><p key={key(group)}>{group.name} · v{group.version.slice(0,8)} · {itinerary(group.flight)} · {count(group)}</p>)}
     </details>}
     {groups.length>0&&editing===undefined&&<Button variant="secondary" onPress={()=>edit(null)}>{tr('新增航班')}</Button>}
-    {editing!==undefined&&<form key={editing?.id??'new'} className="annual-query" autoComplete="off" onSubmit={e=>{
+    {editing!==undefined&&<FlightForm key={editing?.id??'new'} editing={editing} groups={groups} preview={preview} cancel={()=>edit(undefined)}/>}
+  </details>
+}
+
+function flightName(data:FormData){
+  const read=(key:string)=>String(data.get(key)??'').trim()
+  return read('flightGroupLabel')||(read('outFlight')&&read('backFlight')?read('outFlight')+' / '+read('backFlight'):'')
+}
+
+function FlightForm({editing,groups,preview,cancel}:{editing:GroupFlight|null;groups:GroupFlight[];preview:(change:FlightChange)=>void;cancel:()=>void}){
+  const tr=useStaffCopy()
+  const [custom,setCustom]=useState(!!editing)
+  const [label,setLabel]=useState('')
+  const [error,fail]=useState('')
+  return <form className="annual-query" autoComplete="off" onChange={e=>{
+      fail('')
+      setLabel(flightName(new FormData(e.currentTarget)))
+    }} onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
       const field=(key:string)=>String(data.get(key)??'').trim()
-      preview({kind:'upsert',id:editing?.id,name:field('flightGroupLabel'),flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
+      const name=editing?field('flightGroupLabel'):flightName(data)
+      if(!name||Array.from(name).length>48||groups.some(g=>g.id!==editing?.id&&g.name.toLowerCase()===name.toLowerCase())){
+        setCustom(true)
+        fail('請填寫未重複的組別名稱，最多 48 字。')
+        return
+      }
+      preview({kind:'upsert',id:editing?.id,name,flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
     }}>
-      <label>{tr('組別名稱')}<input required name="flightGroupLabel" autoComplete="off" data-np-ignore="true" maxLength={32} defaultValue={editing?.name}/></label>
       {Object.entries(flightFields).map(([key,label])=><label key={key}>{tr(label)}
         <input name={key} defaultValue={editing?.flight[key]} required maxLength={80} list={key.endsWith('Zone')?'flight-zones':undefined}
           placeholder={key.endsWith('Zone')?'Asia/Taipei':undefined} type={key.endsWith('Date')?'date':key.endsWith('Time')?'time':'text'}/>
       </label>)}
       <datalist id="flight-zones">{['Asia/Taipei','Asia/Kuala_Lumpur','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo'].map(zone=><option key={zone}>{zone}</option>)}</datalist>
-      <Button variant="ghost" type="button" onPress={()=>edit(undefined)}>{tr('取消')}</Button>
+      {custom?<label>{tr('組別名稱')}<input type="search" required={!!editing} name="flightGroupLabel" autoComplete="off" maxLength={48} defaultValue={editing?.name} placeholder={editing?undefined:tr('留空時使用去回程班號')}/></label>:
+        <><span>{label?tr('組別名稱 · {0}',label):tr('以去回程班號命名')}</span>
+          <Button variant="ghost" type="button" onPress={()=>setCustom(true)}>{tr('自訂組名')}</Button></>}
+      {error&&<p role="alert">{tr(error)}</p>}
+      <Button variant="ghost" type="button" onPress={cancel}>{tr('取消')}</Button>
       <Button type="submit">{tr('預覽異動')}</Button>
-    </form>}
-  </details>
+    </form>
 }
 
 // Reader-first and rollback releases accept this only before a grouped plan exists.
