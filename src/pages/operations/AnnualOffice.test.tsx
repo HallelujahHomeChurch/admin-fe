@@ -671,7 +671,7 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'100'}})
   expect(requests).toHaveLength(1)
   await click('儲存購票紀錄')
-  await screen.findByText(scenario==='valid'?'已登記購票':/未登記/)
+  await screen.findByText(scenario==='valid'?'已登記購票':/未能登記。請核對航段、金額和付款人/)
   expect(screen.queryByText('合成護照甲')).toBeNull()
   expect(requests).toHaveLength(2)
   expect(requests[1]).toMatchObject({ticketDesk:{action:'charge',completeBooking:true,confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
