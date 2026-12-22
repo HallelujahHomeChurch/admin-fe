@@ -20,15 +20,20 @@ export function ticketRow(row:string[]) {
   return [row[0],row[1],name,...row.slice(4)]
 }
 
+// Match Account's code-point limits and the annual workbook's XML/Excel
+// constraints. Preserve joiners and internal spacing; never repair the input.
+function readablePart(value:string,limit:number) {
+  return typeof value==='string'&&value.trim()===value&&Array.from(value).length<=limit&&
+    /\p{L}/u.test(value)&&!/_x[0-9a-f]{4}_/i.test(value)&&
+    !/[\p{Cc}\p{Cs}\ufffe\uffff]|(?![\u200c\u200d])\p{Cf}/u.test(value)
+}
+
 // Headerless details cannot prove their layout by length alone: a damaged
 // legacy row can also have 12 fields. Require the authorized passenger name.
 export function verifiedTicketRow(raw:string[],englishName:unknown) {
   const row=ticketRow(raw)
-  // Legacy ticketResult trims the joined string, not each part separately.
-  const parts=raw.length===13?[raw[2],raw[3]]:[raw[2]]
-  if(parts.some(part=>typeof part!=='string'||!/\p{L}/u.test(part)||/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(part)))throw Error()
-  if(parts.length===2)row[2]=parts.join(' ').trim()
-  if(englishName!==row[2])throw Error()
+  if(raw.length===13&&(!readablePart(raw[2],128)||!readablePart(raw[3],128)))throw Error()
+  if(!readablePart(row[2],257)||englishName!==row[2])throw Error()
   return row
 }
 

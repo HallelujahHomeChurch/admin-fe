@@ -9,12 +9,27 @@ it('preserves document text, only composing complete legacy pairs',()=>{
   expect(passportName({...old,PassportName:'JUAN DE LA CRUZ'})).toBe('JUAN DE LA CRUZ')
   expect(passportName({Family:'',Given:'',PassportName:'SUKARNO'})).toBe('SUKARNO')
 })
-it('matches the exact legacy joined name without inferring missing parts',()=>{
-  const row=['A','Guest',' DE LA ',' CRUZ-JR ','2000-01-01','女','TW','001','TW','2030-05-05','phone','email','已出票']
-  expect(verifiedTicketRow(row,'DE LA   CRUZ-JR')[2]).toBe('DE LA   CRUZ-JR')
+const detail=(...parts:string[])=>['A','Guest',...parts,'2000-01-01','女','TW','001','TW','2030-05-05','phone','email','已出票']
+it('matches complete legacy parts exactly, including internal spacing',()=>{
+  const row=detail('DE  LA','CRUZ-JR')
+  expect(verifiedTicketRow(row,'DE  LA CRUZ-JR')[2]).toBe('DE  LA CRUZ-JR')
   expect(()=>verifiedTicketRow(row,'DE LA CRUZ-JR')).toThrow()
-  row[3]='—'
-  expect(()=>verifiedTicketRow(row,'DE LA  —')).toThrow()
+  const part='界'.repeat(128)
+  expect(verifiedTicketRow(detail(part,part),part+' '+part)[2]).toBe(part+' '+part)
+  for(const invalid of ['—',' NAME','NAME ',part+'A']){
+    expect(()=>verifiedTicketRow(detail('QA',invalid),'QA '+invalid.trim())).toThrow()
+    expect(()=>verifiedTicketRow(detail(invalid,'QA'),invalid.trim()+' QA')).toThrow()
+  }
+})
+it('keeps joiners, punctuation, mononyms and 257 Unicode code points intact',()=>{
+  for(const name of ['QA\u200cNAME','QA\u200dNAME','LEE A/L TEST','SUKARNO',"O'BRIEN-WU,  X",'界'.repeat(257),'𠮷'.repeat(257)]){
+    expect(verifiedTicketRow(detail(name),name)[2]).toBe(name)
+  }
+})
+it('rejects unrepresentable or overlong names even when both sources agree',()=>{
+  for(const name of ['', '—',' A','A\u3000','QA\nNAME','QA\u202eNAME','A\u200b','A\ufffe','A\uffff','A\ud800','_x0041_','A_XabCd_','界'.repeat(258),'𠮷'.repeat(258)]){
+    expect(()=>verifiedTicketRow(detail(name),name)).toThrow()
+  }
 })
 it('normalizes the previous ticket columns without moving identity or status',()=>{
   const row=['A','Guest','LIN','YI-EN','2000-01-01','女','TW','001','TW','2030-05-05','phone','email','已出票']
