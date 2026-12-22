@@ -28,9 +28,9 @@ const code='ABCDEF12-01'
 const other='ABCDEF12-02'
 const group={id:crypto.randomUUID(),version:crypto.randomUUID(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}
 const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),batchId:crypto.randomUUID(),until:new Date(Date.now()+60000).toISOString(),
-  rows:[{code,name:'合成甲',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
-    {code:other,name:'合成乙',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
-function detailFor(person:{name:string;code:string;state:string}){
+  rows:[{code,name:'合成甲',englishName:'TEST NAME',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
+    {code:other,name:'合成乙',englishName:'TEST NAME',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
+function detailFor(person:{name:string;code:string;state:string;englishName?:string}){
   const status=({ready:'可訂票',assigned:'已交辦',issued:'已出票'} as Record<string,string>)[person.state]
   return {...desk,rows:[person],details:[[person.code,person.name,'TEST','NAME','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',status]]}
 }
@@ -152,7 +152,7 @@ it('lists all ticket segments, protects administrative notes, and sends changed 
       {...purchase,ref:'T-0003',lines:[{code:other,leg:'out',amount:123,ticketNumber:'0004323'}]}]})
   fireEvent.click(screen.getByText('重新查詢'))
   expect(await screen.findByText('CHEN TEST')).toBeVisible()
-  const assigned=detailFor({...desk.rows[0],state:'assigned'})
+  const assigned=detailFor({...desk.rows[0],state:'assigned',englishName:'CHEN TEST'})
   assigned.details[0].splice(2,2,'CHEN','TEST')
   api.officeView.mockResolvedValueOnce(assigned)
   fireEvent.click(screen.getByText('合成甲'))
@@ -746,6 +746,22 @@ it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])
   fireEvent.click(screen.getByText('關閉'))
   await waitFor(()=>expect(screen.queryByText('TESTDOC')).toBeNull())
   expect(api.officeView).toHaveBeenCalledTimes(3)
+})
+
+it.each(['list','response','blank','conflict','legacy-short'])('discards uncorroborated detail and removes all document actions: %s',async mode=>{
+  const api=await setup()
+  const person={...desk.rows[0],englishName:mode==='list'||mode==='legacy-short'?undefined:'TEST NAME'}
+  api.officeView.mockResolvedValueOnce({...desk,rows:[person]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  await waitFor(()=>expect(screen.queryByText('合成乙')).toBeNull())
+  const response=detailFor({...person,englishName:mode==='list'?'TEST NAME':mode==='blank'?'  ':mode==='conflict'?'OTHER NAME':undefined})
+  if(mode==='legacy-short')response.details[0].splice(3,1)
+  api.officeView.mockResolvedValueOnce(response)
+  fireEvent.click(screen.getByText('合成甲'))
+  await screen.findByText(/查詢失敗/)
+  expect(screen.queryByText('TESTDOC')).toBeNull()
+  expect(screen.queryAllByRole('button',{name:/複製|登記購票|儲存購票/})).toHaveLength(0)
+  expect(api.officeView.mock.calls.map(([q])=>q.ticketDesk.action)).toEqual(['list','list','detail'])
 })
 
 it('prevents copying a stale passport name when the document disagrees with the list',async()=>{

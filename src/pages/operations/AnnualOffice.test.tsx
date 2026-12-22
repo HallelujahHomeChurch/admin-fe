@@ -711,13 +711,16 @@ it('requires the office to check all original entries before approving a reappli
   await waitFor(()=>expect(decide).toHaveBeenCalledTimes(1))
 })
 
-it.each(['valid','identity','token','no flight','assigned','extra details','changed flight'])('binds the changed passenger review to the ticket desk and original batch: %s',async scenario=>{
+it.each(['valid','mononym','punctuation','name conflict','missing name','blank name','unreadable','identity','token','no flight','assigned','extra details','changed flight'])('binds the changed passenger review to the ticket desk and original batch: %s',async scenario=>{
   const {data,batch}=ticketData()
   data.deliveryChanged=[code]
   const {officeView}=await desk(data,true,true)
   const ticketRevision=crypto.randomUUID(),flightRevision=crypto.randomUUID(),recheckToken=crypto.randomUUID(),batchId=crypto.randomUUID()
   const flightGroup={name:'合成航班組',id:crypto.randomUUID(),version:crypto.randomUUID(),flight:{outFlight:'TEST-01',backFlight:'TEST-02',outDate:'2027-03-01'}}
-  const passenger={code,name:'合成同名',state:'blocked',changed:true,canRecheck:true,flightGroup}
+  const fullName=scenario==='mononym'?'SUKARNO':scenario==='punctuation'?"O'NEIL, YI-EN":scenario==='unreadable'?'\u200b':'合成姓 合成名'
+  const englishName=scenario==='name conflict'?'OTHER NAME':scenario==='missing name'?undefined:scenario==='blank name'?' ':fullName
+  if(['mononym','punctuation','unreadable','name conflict'].includes(scenario))batch.rows[0].splice(2,2,fullName)
+  const passenger={code,name:'合成同名',englishName,state:'blocked',changed:true,canRecheck:true,flightGroup}
   if(scenario==='identity')batch.rows[0][10]='合成異動'
   const review={...event,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',until:data.until,batchId,ticketRevision,flightRevision,
     recheckToken:scenario==='token'?undefined:recheckToken,
@@ -738,10 +741,12 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   await waitFor(()=>expect(requests).toHaveLength(1))
   expect(requests[0]).toMatchObject({view:'tickets',ticketDesk:{action:'recheck',codes:[code],flightAware:true}})
   expect(requests[0]).not.toHaveProperty('booking')
-  if(scenario!=='valid'&&scenario!=='changed flight'){
+  if(!['valid','mononym','punctuation','changed flight'].includes(scenario)){
     await screen.findByText(/查詢失敗/)
     expect(screen.queryByText('合成護照甲')).toBeNull()
-    expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+    expect(screen.queryAllByRole('button',{name:/複製|登記購票|儲存購票/})).toHaveLength(0)
+    expect(screen.queryByRole('checkbox',{name:/已停用舊檔/})).toBeNull()
+    expect(requests).toHaveLength(1)
     return
   }
   const confirm=await screen.findByRole('button',{name:'登記購票'})
@@ -753,7 +758,7 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'100'}})
   expect(requests).toHaveLength(1)
   await click('儲存購票紀錄')
-  await screen.findByText(scenario==='valid'?'已登記購票':/未能登記。請核對航段、金額和付款人/)
+  await screen.findByText(scenario==='changed flight'?/未能登記。請核對航段、金額和付款人/:'已登記購票')
   expect(screen.queryByText('合成護照甲')).toBeNull()
   expect(requests).toHaveLength(2)
   expect(requests[1]).toMatchObject({ticketDesk:{action:'charge',completeBooking:true,confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})

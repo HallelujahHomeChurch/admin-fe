@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest'
-import {ticketRow,ticketTable,ticketColumns,passportName} from './passport-name'
+import {ticketRow,ticketTable,ticketColumns,passportName,verifiedTicketRow} from './passport-name'
 import {ticketSheet,workSheet,type Passenger} from './ticket-tools'
 
 it('preserves document text, only composing complete legacy pairs',()=>{
@@ -8,6 +8,13 @@ it('preserves document text, only composing complete legacy pairs',()=>{
   expect(passportName({...old,Given:''})).toBe('')
   expect(passportName({...old,PassportName:'JUAN DE LA CRUZ'})).toBe('JUAN DE LA CRUZ')
   expect(passportName({Family:'',Given:'',PassportName:'SUKARNO'})).toBe('SUKARNO')
+})
+it('matches the exact legacy joined name without inferring missing parts',()=>{
+  const row=['A','Guest',' DE LA ',' CRUZ-JR ','2000-01-01','女','TW','001','TW','2030-05-05','phone','email','已出票']
+  expect(verifiedTicketRow(row,'DE LA   CRUZ-JR')[2]).toBe('DE LA   CRUZ-JR')
+  expect(()=>verifiedTicketRow(row,'DE LA CRUZ-JR')).toThrow()
+  row[3]='—'
+  expect(()=>verifiedTicketRow(row,'DE LA  —')).toThrow()
 })
 it('normalizes the previous ticket columns without moving identity or status',()=>{
   const row=['A','Guest','LIN','YI-EN','2000-01-01','女','TW','001','TW','2030-05-05','phone','email','已出票']

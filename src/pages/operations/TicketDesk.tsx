@@ -1,4 +1,4 @@
-import { ticketColumns as columns, ticketRow } from './passport-name'
+import { ticketColumns as columns, verifiedTicketRow } from './passport-name'
 import {AnnualGrid,Sheet} from './AnnualGrid'
 import { TicketFlights, LegacyFlight } from './TicketFlights'
 import { changeLabels, itinerary, flightLabel, type FlightChange, type GroupFlight } from './ticket-flight'
@@ -186,15 +186,18 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(action==='recheck'||action==='detail'){
         const code=command.codes?.[0]
         if(!Array.isArray(next.details)||next.details.length!==1)throw Error()
-        const row=ticketRow(next.details[0])
-        next.details=[row]
         const passenger=next.rows.find(r=>r.code===code)
-        if(!code||!row||!passenger||next.details?.length!==1||row.length!==columns.length||
-          row[0]!==code||row[1]!==passenger.name||!row.every(value=>typeof value==='string'))throw Error()
+        if(!code||!passenger)throw Error()
+        const row=verifiedTicketRow(next.details[0],passenger.englishName)
+        // Roster rechecks may open directly without an earlier ticket list.
+        const listed=desk?.rows.find(r=>r.code===code)
+        if(row[0]!==code||row[1]!==passenger.name||
+          (listed&&(listed.englishName!==row[2]||listed.name!==row[1])))throw Error()
+        next.details=[row]
         if(action==='detail'){
           const expected=detail?.person
           if(!detail||!expected||!desk||expected.code!==code||expected.name!==passenger.name||
-            (expected.englishName && expected.englishName!==row[2]) || (passenger.englishName && passenger.englishName!==row[2]) ||
+            !listed||expected.englishName!==row[2]||
             expected.state!==passenger.state||passenger.state==='blocked'||passenger.changed||next.recheckToken||
             !registrationId(next.ticketRevision)||next.ticketRevision!==desk.ticketRevision||
             !registrationId(next.flightRevision)||next.flightRevision!==desk.flightRevision||
