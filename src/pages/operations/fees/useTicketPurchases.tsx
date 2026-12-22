@@ -8,7 +8,7 @@ import { useOfficeCooldown } from '../useOfficeCooldown'
 import { stillReadable } from '../useOfficeAccess'
 import { clearFeeDraft } from './entry'
 import { FeeForm, type Editor } from './FeeForm'
-import { actions, active, ledger, readScopes, sameAccess, type Command, type Scope, type View } from './ledger'
+import { ticketPosting, actions, active, ledger, readScopes, sameAccess, type Command, type Scope, type View } from './ledger'
 import { OfficeLedger, postEntry } from './posting'
 import { money, statuses } from './statement'
 import { bookable, ticketHistory } from './ticketHistory'
@@ -42,6 +42,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   const retry=()=>refresh(n=>n+1)
   const current=useEffectEvent(()=>waiting('fees'))
   const limited=useEffectEvent((e:unknown)=>stop('fees',e))
+  const unified=event&&'ticketDeskEnabled' in event&&event.ticketDeskEnabled===true
   const api=access?.api, client=access?.client, memory=access?.memory
   useLayoutEffect(()=>{
     show(undefined); detail(undefined); fail(''); tell(''); edit(undefined); working(false); select([])
@@ -57,7 +58,10 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
       const view=await ledger(client,scope,signal,undefined,api)
       if (!signal.aborted && !document.hidden && active(table.until)) {
         const draft=memory.draft
-        if (draft && (!sameAccess(draft.source,scope) || draft.version!==view.version || draft.expires<=Date.now())) {
+        if(draft&&unified&&ticketPosting(draft.input.action)){
+          clearFeeDraft(memory)
+          tell('票務作業已調整，未恢復舊票款表單。')
+        }else if (draft && (!sameAccess(draft.source,scope) || draft.version!==view.version || draft.expires<=Date.now())) {
           clearFeeDraft(memory)
           tell('原帳或權限已變更，未恢復上次輸入。')
         }
@@ -77,7 +81,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
       // recovery path. Ordinary tab changes never auto-open an old editor.
       if(!document.hidden && !memory.draft && !memory.interrupted) memory.location=undefined
     }
-  },[enabled,event,api,client,memory,table,revision])
+  },[enabled,event,api,client,memory,table,revision,unified])
 
   const view=account?.view
   const history=useMemo(()=>ticketHistory(view?.entries??[]),[view])
@@ -86,14 +90,13 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   if(!enabled || !event || !access || !fees || !memory) return
   const person=(code:string)=>code==='office'?tr('辦公室'):aliases.has(code)?aliases.get(code)+' · '+code:code
   const draft=memory.draft
-  const unified=event&&'ticketDeskEnabled' in event&&event.ticketDeskEnabled===true
   const canEdit=view?.status==='draft' && !memory.interrupted && !busy && !draft && !delay
   const toggle=(code:string)=>{
     if (!canEdit || !candidates.has(code)) return
     select(old=>old.includes(code)?old.filter(v=>v!==code):old.length>=100?old:[...old,code])
   }
   const open=(next:Editor,dismiss?:()=>void)=>{
-    if(!canEdit || !account || next.passengers?.some(code=>!candidates.has(code)))return
+    if((unified&&ticketPosting(next.action)) || !canEdit || !account || next.passengers?.some(code=>!candidates.has(code)))return
     verify(()=>{
       if(!active(account.view.expiresAt) || !active(table.until) || memory.interrupted || memory.draft) return
       const {eventId,eventVersion,authorityId,assignmentId}=account.scope
@@ -103,7 +106,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   }
   const close=()=>{edit(undefined);memory.location=undefined}
   const post=async(command:Command)=>{
-    if(!account || !canEdit || owner.current || document.hidden || !active(table.until) ||
+    if((unified&&ticketPosting(command.action)) || !account || !canEdit || owner.current || document.hidden || !active(table.until) ||
       !sameAccess(event,account.scope) || !['buy','change','return','void','payer'].includes(command.action))return
     const controller=new AbortController()
     owner.current=controller
@@ -132,7 +135,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   const openLedger=()=>verify(()=>fees(table))
   const prompt=memory.interrupted&&!busy
   const register=()=>open({action:'buy',passengers:selection})
-  const continueBelow=selection.length>0 && canEdit && <div className="ticket-continue">
+  const continueBelow=!unified && selection.length>0 && canEdit && <div className="ticket-continue">
     <Button variant="primary" onPress={register}>{tr('登記已選 {0} 人的票款',String(selection.length))}</Button>
   </div>
   const panel=<section className="ticket-costs sentry-block" data-sentry-block="" aria-label={tr('實際票款')}>
@@ -149,7 +152,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
           {view.status==='draft'?<>
             {!unified&&<><b>{tr('已選')} {selection.length} {tr('人')}</b>
             <Button variant="primary" isDisabled={!selection.length||!canEdit} onPress={register}>{tr('登記購票')}</Button></>}
-            <Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('新增代墊人')}</Button>
+            {!unified&&<Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('新增代墊人')}</Button>}
           </>:<Button onPress={openLedger}>{tr(statuses[view.status])} · {tr('前往費用')}</Button>}
           <Button variant="secondary" isDisabled={busy} onPress={()=>verify(()=>detail(''))}>{tr('歷次票款')} · {history.receipts.length}</Button>
           <Button variant="ghost" isDisabled={busy||!!delay||!!selection.length} onPress={retry}>{tr('更新票款')}</Button>
@@ -157,10 +160,10 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         {selection.length>0&&<div className="ticket-chosen">{selection.map(c=>
           <button key={c} type="button" disabled={busy} onClick={()=>toggle(c)} aria-label={tr('移除')+' '+c}>{person(c)} ×</button>)}
           <Button size="sm" variant="ghost" isDisabled={busy} onPress={()=>select([])}>{tr('清除選取')}</Button></div>}
-        {receipt!==undefined&&<TicketReceipts history={history} view={view} person={person} focus={receipt}
+        {receipt!==undefined&&<TicketReceipts allowTicketPosting={!unified} history={history} view={view} person={person} focus={receipt}
           close={()=>detail(undefined)} edit={canEdit?open:undefined}/>}
       </>}
-    {editor&&view&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
+    {editor&&view&&!(unified&&ticketPosting(editor.action))&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
       onUsePayer={unified?undefined:payer=>open({action:'buy',payer,passengers:selection.length?selection:undefined})}/>}
   </section>
   function checkbox(code:string) {
@@ -203,5 +206,6 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         post={async command=>{await post(command);if(command.code&&recorded.current===command)pick(command.code)}}/>}
     </>
   }
-  return {payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
+  const payers=new Map(view?.rows.filter(r=>r.mode!=='pending'&&r.mode!=='payer'&&aliases.has(r.code)).map(r=>[r.code,aliases.get(r.code)!]))
+  return {payers,payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
 }

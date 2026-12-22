@@ -6,13 +6,13 @@ import { TicketRoster } from './ticket-roster'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { OfficeClock, useVisibleOffice } from './office-session'
 import './ticket-sheet.css'
-import { draftBasis, restoredFields, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
+import { draftBasis, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
 import { TicketReport } from './TicketReport'
 import { legs } from './fees/ledger'
-import { downloadTickets, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
+import { downloadTickets, legStatus, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Button, PaginationBar, Input, Checkbox, Select } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useAuth } from '../../auth/auth-context'
 import { useDeskAccess } from './useOfficeAccess'
@@ -32,14 +32,22 @@ type Result={
   purchases?:Purchase[];selectedPurchases?:Purchase[];details?:string[][]
 }
 type ViewPosition={flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;family:string;home:string;anchor?:string;index?:number}
-type Action='recheck'|'flight'|'list'|'claim'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
-type Command={confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;audience?:string;corrects?:string}
+type Action='recheck'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
+type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;audience?:string;corrects?:string}
 type Props={intent?:number;recheckRow?:(code:string)=>string[]|undefined;onChange?:()=>void;api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;focusCode?:string;person?:string}
-
+function remainingLeg(code:string,purchases:Purchase[]){
+  const legs=new Set(purchases.flatMap(p=>p.lines.filter(l=>l.code===code).map(l=>l.leg)))
+  if(legs.size!==1||legs.has('both'))return
+  return legs.has('out')?'back' as const:'out' as const
+}
+function receiptVersions(code:string,purchases:Purchase[]){
+  return JSON.stringify(purchases.filter(p=>p.lines.some(l=>l.code===code)).map(p=>[p.ref,p.revision]).sort())
+}
 function issued(row:Passenger){
   return row.state==='issued'||row.state==='blocked'&&row.bookingState==='issued'
 }
-const canRecord=(r:Passenger)=>r.state==='assigned'||issued(r)
+const allowsChoice=(d:Result,manager:boolean)=>manager&&!!d.flightChangesEnabled&&!!d.flightRevision&&!!d.flightGroups?.length
+const recordable=(r:Passenger,d:Result,manager:boolean)=>(r.state==='ready'&&(!!r.flightGroup||(!r.flightLocked&&allowsChoice(d,manager))))||r.state==='assigned'||issued(r)
 const reads=new Set<Action>(['recheck','previewFlight','list','detail','charges','reconcile','status'])
 // Persist only an opaque operation ID. A hidden tab discards all desk data.
 function savedOperation(key:string){
@@ -69,7 +77,6 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
   const [renewing,renewalBusy]=useState(false)
   useSettingsRequest(busy)
   const [selectedCodes,setCodes]=useState<string[]>([])
-  const afterClaim=useRef<string[]|undefined>(undefined)
   const [reconciled,reconcile]=useState(false)
   const [sequence,refresh]=useState(0)
   const [pending,track]=useState(()=>savedOperation(scope))
@@ -117,13 +124,6 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     const timer=setTimeout(()=>{remember(undefined);load(undefined);tell('查閱期限已到，請重新查詢。')},Date.parse(desk.until)-Date.now())
     return ()=>{clearTimeout(timer);clearTimeout(renewal)}
   },[desk])
-  const continueClaim=useEffectEvent(()=>{
-    const codes=afterClaim.current
-    afterClaim.current=undefined
-    if(desk&&codes?.length&&!pending&&codes.every(code=>desk.rows.some(r=>r.code===code&&r.mine&&r.state==='assigned'&&!r.paid&&r.flightGroup)))
-      void run({action:'charges',codes},null)
-  })
-  useEffect(()=>{continueClaim()},[sequence])
   const openFocused=useEffectEvent(()=>{if(!pending&&!resume&&(!desk||focusCode)){
       if(focusCode)remember(undefined)
       if(focusCode&&recheckRow?.(focusCode))void run({action:'recheck',codes:[focusCode]})
@@ -142,7 +142,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     if(active.current&&renewing){tell('正在更新授權，請稍後再試。');return}
     if(!visible()||waiting('ticketDesk')||waiting('summary')||active.current||!authorityId||event.paused||!api.officeView)return
     if(restore&&drafts?.read(draftKey)!==restore){offer(undefined);tell('草稿已失效，請重新查詢。');return}
-    const needsRevision=['claim','previewFlight','applyFlight','charge'].includes(command.action)
+    const needsRevision=['previewFlight','applyFlight','charge'].includes(command.action)
     const ticketRevision=(needsRevision||command.action==='flight')?desk?.ticketRevision:undefined
     if(needsRevision&&(!registrationId(ticketRevision)||!registrationId(desk?.flightRevision))){
       load(undefined);tell('票務版本已失效，請重新查詢。');return
@@ -168,7 +168,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(!registrationId(proofId)||!visible())throw Error()
       if(command.confirmUpdated&&(!desk||Date.parse(desk.until)<=Date.now()||!registrationId(desk.recheckToken)||
           command.recheckToken!==desk.recheckToken||!recheckRow?.(command.codes![0])))throw Error()
-      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['claim','charge','issue'].includes(action)?desk?.batchId:undefined}}
+      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['charge','issue'].includes(action)?desk?.batchId:undefined}}
       if(write&&operationId){
         const prior=savedOperation(scope)
         if(prior){track(prior);load(undefined);tell('請先查詢原操作。');return}
@@ -194,6 +194,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         if(action==='detail'){
           const expected=detail?.person
           if(!detail||!expected||!desk||expected.code!==code||expected.name!==passenger.name||
+            (expected.englishName && expected.englishName!==row[2]) || (passenger.englishName && passenger.englishName!==row[2]) ||
             expected.state!==passenger.state||passenger.state==='blocked'||passenger.changed||next.recheckToken||
             !registrationId(next.ticketRevision)||next.ticketRevision!==desk.ticketRevision||
             !registrationId(next.flightRevision)||next.flightRevision!==desk.flightRevision||
@@ -203,7 +204,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
           return
         }else{
           const person=recheckRow?.(code)
-          if(!person||!passenger.canRecheck||!passenger.changed||passenger.state!=='blocked'||!passenger.flightGroup||
+          if(!person||!passenger.canRecheck||!passenger.changed||passenger.state!=='blocked'||(!passenger.flightGroup&&!allowsChoice(next,manager))||
             !registrationId(next.recheckToken)||!registrationId(next.batchId)||!registrationId(next.ticketRevision)||!registrationId(next.flightRevision)||
             row[11]!=='可訂票'||!row.every(value=>value.trim())||person[1]!==row[1]||person[7]!==row[9]||
             person[8]!==row[10]||person[9]!==row[4]||person[10]!==row[3])throw Error()
@@ -212,7 +213,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(renewal&&desk){
         if(Date.parse(desk.until)<=Date.now())return
         if(next.ticketRevision!==desk.ticketRevision||next.flightRevision!==desk.flightRevision||
-            selectedCodes.length&&draftBasis(selectedCodes,next)!==draftBasis(selectedCodes,desk)){
+            selectedCodes.length&&(!draftBasis(selectedCodes,next)||draftBasis(selectedCodes,next)!==draftBasis(selectedCodes,desk))){
           tell('資料已變更，請重新查詢後核對。')
           return
         }
@@ -220,7 +221,6 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         return
       }
       if(action==='previewFlight'&&(!registrationId(next.flightPreview?.token)||next.ticketRevision!==desk?.ticketRevision||next.flightRevision!==desk?.flightRevision))throw Error()
-      if(action==='claim'&&!command.codes?.every(c=>next.rows.some(r=>r.code===c&&r.mine&&r.state==='assigned')))throw Error()
       if((command.completeBooking||action==='issue')&&!command.codes?.every(c=>next.rows.some(r=>r.code===c&&issued(r))))throw Error()
       if(action==='status'){
         if(typeof next.completed!=='boolean')throw Error()
@@ -228,18 +228,24 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         clearOperation(operationId);tell('原操作已完成，請重新查詢。');return
       }
       if(write)clearOperation(operationId)
-      if(action==='claim'&&shortcut===null)afterClaim.current=command.codes
-      if(write&&resume&&command.codes?.some(code=>resume.codes.includes(code))&&['charge','amend','issue','claim'].includes(action)){
+      if(write&&resume&&command.codes?.some(code=>resume.codes.includes(code))&&['charge','amend','issue'].includes(action)){
         drafts?.clear();offer(undefined)
       }
       reconcile(action==='reconcile')
       // Open a shortcut only after an authorized, fresh whole-order lookup.
       let target:Purchase|null|undefined
       if(action==='charges'&&shortcut!==undefined){
-        const eligible=command.codes?.every(c=>next.rows.some(r=>r.code===c&&canRecord(r)))
+        const eligible=command.codes?.every(c=>next.rows.some(r=>r.code===c&&recordable(r,next,manager)))
         if(eligible&&next.selectedPurchases&&next.purchases){
           if(shortcut===null){
-            if(!next.selectedPurchases.length&&!next.purchases.some(p=>p.lines.some(l=>command.codes?.includes(l.code))))target=null
+            const code=command.codes?.length===1?command.codes[0]:undefined
+            const missing=code&&remainingLeg(code,next.purchases)
+            const unchanged=code&&desk&&missing&&missing===remainingLeg(code,desk.purchases??[])&&
+              next.rows.some(r=>r.code===code&&r.state==='issued'&&r.paid&&r.flightGroup)&&
+              receiptVersions(code,desk.purchases??[])===receiptVersions(code,next.purchases)&&
+              desk.ticketRevision===next.ticketRevision&&desk.flightRevision===next.flightRevision
+            if(unchanged||(!next.selectedPurchases.length&&!next.purchases.some(p=>p.lines.some(l=>command.codes?.includes(l.code)))&&
+              command.codes?.every(c=>next.rows.some(r=>r.code===c&&!r.paid&&(!r.flightLocked||r.flightGroup)))))target=null
           }else{
             target=next.selectedPurchases.find(p=>p.ref===shortcut.ref&&p.revision===shortcut.revision&&p.lines.every(l=>command.codes?.includes(l.code)))
           }
@@ -254,14 +260,14 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         offer(undefined)
         const original=restore.editing?next.selectedPurchases?.find(p=>p.ref===restore.editing):null
         if(unchanged&&original!==undefined){
-          target=original;restored=restoredFields(restore,next)
+          target=original;restored=restore.fields
           tell('已恢復草稿，請核對後送出。')
         }else tell('交易或乘客資料已變更，請重新核對。')
       }
-      const start=focused&&focusCode&&next.rows.some(r=>r.code===focusCode&&r.state==='ready'&&r.flightGroup)?focusCode:undefined
-      setCodes(action==='previewFlight'?command.codes??[]:start?[start]:action==='charges'&&(!restore||restored)?command.codes??[]:[])
+      const start=focused&&focusCode&&next.rows.some(r=>r.code===focusCode&&r.state==='ready')?focusCode:undefined
+      setCodes(action==='previewFlight'?command.codes??[]:action==='recheck'?command.codes??[]:action==='charges'&&(!restore||restored)?command.codes??[]:[])
       refresh(n=>n+1);load({...next,preview:action==='previewFlight'?{...command,action:'applyFlight'}:undefined,initialEdit:target,restore:restored,start})
-      if(write)tell(action==='claim'?'已開始訂票':command.completeBooking?'已登記購票，訂票完成':'已儲存')
+      if(write)tell(command.completeBooking?'已登記購票':'已儲存')
     }catch(reason){
       if(controller.signal.aborted||detail?.signal.aborted)return
       const status=registrationFailureStatus(reason)
@@ -292,7 +298,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(write&&sent&&[400,401,403,404,409,410,422].includes(status))clearOperation(operationId)
       if(status===401||status===403){tell('權限或資料已變更，請重新查詢。');return}
       if([400,404,409,410,422].includes(status)){
-        tell(action==='charge'?'未登記。請查原交易與航段、確認分攤和付款人，已入帳請查詢原交易並更新票號。':'資料或進度已變更，請核對最新版後再操作。')
+        tell(action==='charge'?'未能登記。請核對航段、金額和付款人。若已入帳，請從「查看紀錄」更新資料。':'資料或進度已變更，請核對最新版後再操作。')
         return
       }
       if(write&&!sent&&signal.aborted===false&&reason instanceof DOMException&&['QuotaExceededError','SecurityError'].includes(reason.name)){
@@ -313,7 +319,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       {!embedded&&<Button variant="ghost" onPress={back} isDisabled={busy}>{tr(person?'關閉備註':'返回')}</Button>}
       {event.paused?<p>{tr('本場已暫停。')}</p>:pending?
         <Button isDisabled={busy||!!delay} onPress={()=>run({action:'status',operationId:pending})}>{tr('查詢原操作')}</Button>:
-        <Button variant={desk||resume?'secondary':'primary'} isDisabled={busy||!!delay} onPress={()=>run({action:'list'})}>{tr(desk?'重新查詢':person?'查詢備註':'查詢訂票名單')}</Button>}
+        <Button variant={desk||resume?'secondary':'primary'} isDisabled={busy||!!delay} onPress={()=>run({action:'list'})}>{tr(desk?'重新查詢':person?'查詢備註':'查詢機票名單')}</Button>}
       {desk&&<Button variant="ghost" isDisabled={busy} onPress={()=>{active.current?.abort();remember(undefined);load(undefined)}}>{tr('隱藏資料')}</Button>}
     </div>
     {!!delay&&<p role="status">{tr('請等候 {0} 秒',delay)}</p>}
@@ -355,10 +361,10 @@ function PassengerDocument({person,read}:{person:Passenger;read:ReadDetail}){
   return <section className="ticket-detail">
     <h4>{tr('護照資料')}</h4>
     <dl>{[2,6,8,3,4,5,7,9,10].map(i=><div key={i}>
-      <dt>{tr(columns[i])}</dt><dd>{row[i]||'—'} {i===6&&<button type="button" className="annual-view" onClick={async()=>{
-        try{await navigator.clipboard.writeText(row[6]);notify('護照號碼已複製')}
+      <dt>{tr(columns[i])}</dt><dd>{row[i]||'—'} {(i===2||i===6)&&<button type="button" className="annual-view" onClick={async()=>{
+        try{await navigator.clipboard.writeText(row[i]);notify(i===2?'名稱已複製':'護照號碼已複製')}
         catch{notify('請選取文字複製')}
-      }}>{tr('複製護照號碼')}</button>}</dd>
+      }}>{tr(i===2?'複製英文姓名':'複製護照號碼')}</button>}</dd>
     </div>)}</dl>
     {notice&&<small role="status">{tr(notice)}</small>}
   </section>
@@ -368,6 +374,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const tr=useStaffCopy()
   const drafts=useTicketDraft()
   const roster=useContext(TicketRoster)
+  const [copied,copyStatus]=useState('')
   const [receiptChecked,checkReceipt]=useState(false)
   const changeEnabled=manager&&desk.flightChangesEnabled===true&&!!desk.flightRevision
   const extras=new Map(roster?.extras.map(r=>[r.code,r]))
@@ -383,13 +390,13 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
     if(names.has(name))duplicates.add(name)
     names.add(name)
   }
-  const [expanded,expand]=useState<string>()
-  const [copied,copyStatus]=useState('')
+  const [recordOnly,setRecordOnly]=useState(false)
+  const [expanded,expand]=useState<string|undefined>(start)
   const grid=useRef<HTMLDivElement>(null)
   const [scope,filter]=useState(position?.scope??'全部')
   const [sort,order]=useState(position?.sort??'編號')
   const [direction,setDirection]=useState<SortDirection>(position?.direction??'asc')
-  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票票號','訂位代號','票務備註']
+  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','票務備註']
   function changeSort(key:string){
     verify(()=>{order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');search(input);go(1)})
   }
@@ -397,18 +404,20 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const [input,typeSearch]=useState(term)
   const [codes,select]=useState<string[]>(selectedCodes)
   const [note,setNote]=useState(person)
-  const [confirm,ask]=useState<Command|undefined>(preview??(start?{action:'claim',codes:[start]}:undefined))
+  const [confirm,ask]=useState<Command|undefined>(preview)
+  const [audience,setAudience]=useState(person?'admin':'ticket')
+  const [correction,setCorrection]=useState('')
   const [updated,confirmUpdate]=useState(false)
   const [restored,resetDraft]=useState(restore)
   const [editing,edit]=useState<Purchase|null|undefined>(initialEdit)
   function reset(){select([]);setNote(undefined);edit(undefined);ask(undefined)}
   const org=useAffiliation(rows.flatMap(r=>r.groups??[]),verify,()=>{search(input);go(1)},position)
-  const canClaim=(r:Passenger)=>r.state==='ready'&&!!r.flightGroup
+  const blocked=(r:Passenger)=>extras.get(r.code)?.blockedReason
+  const canRecord=(r:Passenger)=>!blocked(r)&&recordable(r,desk,manager)
+  const readyForPurchase=(r:Passenger)=>r.state==='ready'&&canRecord(r)
   const filters:Record<string,(r:Passenger)=>boolean>={
-    '全部':()=>true,'待安排':r=>r.state==='ready'&&!r.flightGroup,'待訂票':r=>canClaim(r),'訂票中':r=>r.state==='assigned','已扣款待出票':r=>!!r.paid&&r.state==='assigned',
-    '已出票':issued,'需處理':r=>r.state==='blocked',
-    '待補票號':r=>!!byCode.get(r.code)?.some(({line})=>!line.ticketNumber),
-    '已排追蹤':r=>!!(r.followAt||extras.get(r.code)?.followAt),
+    '全部':()=>true,'待購票':r=>readyForPurchase(r)||r.state==='assigned'&&!r.paid,
+    '已購票':issued,'需處理':r=>r.state==='blocked'||!!blocked(r),
     '已選取':r=>codes.includes(r.code)
   }
   for(const item of extras.values())for(const task of item.tasks)filters[task]=r=>!!extras.get(r.code)?.tasks.includes(task)
@@ -425,8 +434,8 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       case '英文名字':return r.englishName
       case '購票日期':return lines?.map(l=>l.purchase.purchaseDate||l.purchase.date).sort()[0]
       case '訂單編號':return lines?.map(l=>l.purchase.platformOrder).join()
-      case '電子機票票號':return lines?.map(l=>l.line.ticketNumber).join()
-      case '訂位代號':return lines?.map(l=>l.line.bookingCode||l.purchase.bookingCode).join()
+      case '電子機票編號':return lines?.map(l=>l.line.ticketNumber).join()
+      case '航空公司訂位代號（PNR）':return lines?.map(l=>l.line.bookingCode||l.purchase.bookingCode).join()
       case '票務備註':return desk.notes?.find(n=>n.code===r.code&&n.audience==='ticket')?.text
       default:return r.code
     }
@@ -444,8 +453,8 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
     byCode.set(line.code,list)
   }
   const matching=input!==term?[]:sortTableRows(rows.filter(r=>(!flight||(r.flightGroup?.id??'pending')===flight)&&org.matches(r.groups)&&
-    [r.name,r.code,r.handler,affiliation(r.groups),r.englishName,r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,r.followAt||extras.get(r.code)?.followAt,
-      ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
+    [r.name,r.code,affiliation(r.groups),r.englishName,r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,
+      ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platform,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code&&(manager||n.audience==='ticket')).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))),values,direction,tr.locale)
   const results=matching.filter(filters[scope]??filters['全部'])
   const pages=Math.max(1,Math.ceil(results.length/20))
@@ -453,11 +462,34 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const visible=results.slice(20*(current-1),20*current)
   const selected=rows.filter(r=>codes.includes(r.code))
   const hidden=selected.filter(r=>!results.includes(r))
+  const [choice,setChoice]=useState(restore?.flightChoice)
   const mixed=new Set(selected.map(r=>[r.flightGroup?.id,r.flightGroup?.version].join('/'))).size>1
+  const [individual,setIndividual]=useState<Record<string,string>>(restore?.individual??{})
+  const editable=editing===null&&allowsChoice(desk,manager)?selected.filter(r=>
+    !r.flightLocked&&!r.paid&&(r.state==='ready'||!!desk.recheckToken)):[]
+  const completeRoutes=selected.every(r=>r.flightGroup)
+  const preset=editable[0]?.flightGroup?.id
+  const chosen=choice??(editable.some(r=>r.flightGroup?.id!==preset)?'individual':preset)??(groups.length===1?groups[0].id:'')
+  const flightOptions=groups.map(g=>({id:g.id,label:[g.name,g.flight.outFlight+' / '+g.flight.backFlight,g.flight.outDate,g.flight.outTime].filter(Boolean).join(' · ')}))
+  const individualChoice=(r:Passenger)=>individual[r.code]??r.flightGroup?.id??''
+  const changes:Record<string,string>={}
+  const routed=selected.map(r=>{
+    if(!editable.includes(r))return r
+    const id=chosen==='individual'?individualChoice(r):chosen
+    const flightGroup=groups.find(g=>g.id===id)
+    if(flightGroup&&(flightGroup.id!==r.flightGroup?.id||flightGroup.version!==r.flightGroup.version))changes[r.code]=flightGroup.id
+    return {...r,flightGroup}
+  })
+  const flightGroupIds=Object.keys(changes).length?changes:undefined
+  const routeRequired=editable.length>0&&routed.some(r=>!r.flightGroup)
+  const receiptKey=routed.map(r=>r.flightGroup?.version).join('/')
+  const keepMixed=!routeRequired&&new Set(routed.map(r=>r.flightGroup?.id+'/'+r.flightGroup?.version)).size>1
   const missingSnapshot=(r:Passenger)=>!!r.flightLocked&&!r.flightGroup
   const verifiedGroups=desk.flightGroups?.filter(g=>g.flight.outZone&&g.flight.backZone)??[]
   const canVerify=(r:Passenger)=>changeEnabled&&r.canVerifyFlight&&missingSnapshot(r)&&r.state==='assigned'&&!r.paid&&!byCode.has(r.code)
   function clear(choice='全部'){verify(()=>{org.clear();setFlight('');search('');typeSearch('');filter(choice);go(1)})}
+  const hasUnpurchasedLeg=selected.every(r=>!missingSnapshot(r)&&
+    (!r.paid&&!byCode.has(r.code)||issued(r)&&!!remainingLeg(r.code,purchases??[])))
   const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(r=>canRecord(r)&&(!r.paid&&!missingSnapshot(r)||byCode.has(r.code)))
   const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
@@ -476,8 +508,9 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const batch=useRef<HTMLDivElement>(null)
   function selectForFlight(code:string){
     select([code])
-    requestAnimationFrame(()=>batch.current?.querySelector('select')?.focus())
+    requestAnimationFrame(()=>batch.current?.querySelector<HTMLButtonElement>('.hhc-select__trigger')?.focus())
   }
+  const dirty=useRef(!!restore)
   const formStart=useRef<HTMLHeadingElement>(null)
   useEffect(()=>{
     if(editing!==undefined||confirm||note||desk.details?.length)formStart.current?.focus()
@@ -485,20 +518,19 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   if(purchases&&allowExport&&reconciled)return <TicketReport rows={desk.rows} purchases={purchases}
     back={()=>submit({action:'list'})} download={worksheet=>verify(()=>downloadTickets(purchases,desk.rows,desk.until,worksheet?desk.notes??[]:undefined))}/>
   if(confirm)return <div className="ticket-confirm">
-    <h3 tabIndex={-1} ref={formStart}>{tr(({claim:'核對訂票乘客',issue:'完成訂票',applyFlight:'確認航班異動'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
-    {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)} · {r.flightGroup?flightLabel(r.flightGroup):tr(r.flightLocked?'歷史航班未知':'待安排')}</p>)}
+    <h3 tabIndex={-1} ref={formStart}>{tr(({issue:'完成舊單',applyFlight:'確認航班異動'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
+    {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)} · {r.flightGroup?flightLabel(r.flightGroup):tr(r.flightLocked?'歷史航班未知':'—')}</p>)}
     {confirm.flightChange&&desk.flightPreview&&<>
       <p>{tr(changeLabels[confirm.flightChange.kind])} · {desk.flightGroups?.find(g=>g.id===confirm.flightChange?.id)?.name??tr(confirm.flightChange.kind==='upsert'?'新增':'待安排')} {confirm.flightChange.name&&' → '+confirm.flightChange.name}</p>
       {desk.flightGroups?.filter(g=>g.id===confirm.flightChange?.id).map(g=><p key={g.id}>{itinerary(g.flight)}</p>)}
       {confirm.flightChange.flight&&<p>{itinerary(confirm.flightChange.flight)}</p>}
-      {confirm.flightChange.kind==='verify'&&<label><input type="checkbox" checked={receiptChecked} onChange={e=>checkReceipt(e.target.checked)}/>
+      {confirm.flightChange.kind==='verify'&&<label><Checkbox checked={receiptChecked} onChange={e=>checkReceipt(e.target.checked)}/>
         {tr('我已核對原始憑證、乘客與去回班次。補登後即鎖定，不會新增扣款。')}</label>}
       <p>{tr('影響 {0} 人，待安排 {1} 人，已鎖定 {2} 人',desk.flightPreview.affected,desk.flightPreview.unassigned,desk.flightPreview.locked)}</p>
     </>}
 
     <div className="ticket-footer"><Button variant="secondary" onPress={()=>ask(undefined)}>{tr('返回核對')}</Button>
-    {confirm.action==='claim'&&<Button variant="secondary" onPress={()=>{ask(undefined);run(confirm,null)}}>{tr('確認並接著登記購票')}</Button>}
-    <Button isDisabled={confirm.flightChange?.kind==='verify'&&!receiptChecked} onPress={()=>submit(confirm)}>{tr(confirm.action==='claim'?'確認開始訂票':confirm.action==='issue'?'完成訂票':'確認送出')}</Button></div>
+    <Button isDisabled={confirm.flightChange?.kind==='verify'&&!receiptChecked} onPress={()=>submit(confirm)}>{tr(confirm.action==='issue'?'完成舊單':'確認送出')}</Button></div>
   </div>
   if(note)return <div>
     <h3 tabIndex={-1} ref={formStart}>{tr('同工備註')} · {passenger?.name} {note}</h3>
@@ -508,15 +540,15 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
     {(manager||passenger)&&<form autoComplete="off" onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
-      const corrects=String(data.get('corrects')||'')||undefined
+      const corrects=notes.find(n=>n.id===correction)?.id
       submit({action:'note',codes:[note],text:String(data.get('text')).trim(),corrects,
-        audience:notes.find(n=>n.id===corrects)?.audience??(manager?String(data.get('audience')):'ticket')})
+        audience:notes.find(n=>n.id===corrects)?.audience??(manager?audience:'ticket')})
     }}>
       <p>{tr('請勿填寫護照號碼或卡號。')}{canCorrect&&tr('訂正保留原文與原權限。')}</p>
       <div className="annual-query">
-        {manager&&<select aria-label={tr('備註範圍')} name="audience" defaultValue={person?'admin':'ticket'}><option value="admin">{tr('行政')}</option><option value="ticket">{tr('票務')}</option></select>}
-        {canCorrect&&<select name="corrects" aria-label={tr('訂正紀錄')}><option value="">{tr('新增備註')}</option>{notes.map(n=><option value={n.id} key={n.id}>{tr('訂正')} · {n.author} · {n.at}</option>)}</select>}
-        <input aria-label={tr('備註內容')} required maxLength={500} name="text"/>
+        {manager&&<Select label={tr('備註範圍')} selectedKey={audience} onSelectionChange={setAudience} items={[{id:'admin',label:tr('行政')},{id:'ticket',label:tr('票務')}]}/>}
+        {canCorrect&&<Select label={tr('訂正紀錄')} selectedKey={notes.some(n=>n.id===correction)?correction:'new'} onSelectionChange={setCorrection} items={[{id:'new',label:tr('新增備註')},...notes.map(n=>({id:n.id,label:tr('訂正')+' · '+n.author+' · '+n.at}))]}/>}
+        <Input aria-label={tr('備註內容')} required maxLength={500} name="text"/>
         <Button type="submit">{tr('儲存備註')}</Button>
       </div>
     </form>}
@@ -524,18 +556,33 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   function snapshot(fields:DraftFields):TicketDraft|undefined{
     const basis=draftBasis(codes,desk)
     if(!basis||!drafts||savedOperation(operationScope))return
-    return {scope:draftKey,codes,basis,autoRef:fields.values.ref===desk.nextRef,
-      autoOrder:fields.values.order===desk.nextOrder,until:Date.parse(desk.until),fields,editing:editing?.ref}
+    return {scope:draftKey,codes,basis,until:Date.parse(desk.until),fields:{...fields,flightChoice:choice,individual},editing:editing?.ref}
   }
-  function closePurchase(){resetDraft(undefined);edit(undefined);if(!editing&&codes.length===1)select([])}
-  if(editing!==undefined)return <Sheet title={tr(editing?'更新票號':'登記購票')} close={closePurchase} busy={busy}>
+  function closePurchase(){
+    if(dirty.current&&!window.confirm(tr('捨棄尚未儲存的購票資料？')))return
+    dirty.current=false
+    resetDraft(undefined)
+    setChoice(undefined)
+    setIndividual({})
+    edit(undefined)
+    if(!desk.recheckToken&&!editing&&codes.length===1)select([])
+  }
+  if(editing!==undefined)return <Sheet title={tr(editing?'更新購票資訊':'登記購票')} close={closePurchase} busy={busy}>
     {(busy||renewing||notice)&&<p role="status">{busy?tr('核對權限與資料中…'):renewing?tr('正在更新授權，請稍後再試。'):tr(notice)}</p>}
-    {selected.map(r=><small className="booking-person" key={r.code}>{r.name} · {r.code} · {r.englishName}<br/>{r.flightGroup?itinerary(r.flightGroup.flight).split(' ／ ').map((leg,i)=><span key={i}>{leg}</span>):tr('歷史航班未知')}</small>)}
-    <TicketPurchase pending={busy||renewing} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&mixed} restore={restored} stash={fields=>{
+    {editable.length>0&&multi&&<div className="purchase-flight">
+      <Select label={tr(editable.length===selected.length?'航班':'尚未鎖定的乘客航班')} placeholder={tr('請選擇航班')} selectedKey={chosen}
+        onSelectionChange={id=>{dirty.current=true;setChoice(id)}}
+        items={editable.length>1?[...flightOptions,{id:'individual',label:tr('依乘客分別選擇')}]:flightOptions}/>
+      {chosen==='individual'&&editable.map(r=><Select key={r.code} label={duplicates.has(r.name)?r.name+' · '+r.code:r.name}
+        placeholder={tr('選擇航班')} selectedKey={individualChoice(r)} items={flightOptions}
+        onSelectionChange={id=>{dirty.current=true;setIndividual({...individual,[r.code]:id})}}/>)}
+    </div>}
+    <PurchaseRoute passengers={editing?selected.filter(r=>editing.lines.some(l=>l.code===r.code)):routed} choosing={routeRequired}/>
+    <TicketPurchase receiptKey={receiptKey} dirty={dirty} defaultLegs={editing?undefined:Object.fromEntries(codes.map(c=>[c,remainingLeg(c,purchases??[])]))} pending={busy||renewing||routeRequired||selected.some(r=>!!blocked(r))} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&keepMixed} restore={restored} stash={fields=>{
       const draft=snapshot(fields)
       if(draft)drafts?.save(draft)
-    }} headingRef={formStart} cancel={closePurchase} manager={manager} history={authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map(desk.rows.map(r=>[r.code,r.name]))} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({
-      action:editing?'amend':'charge',mixedReceipt:!editing&&mixed||undefined,completeBooking:editing?undefined:true,purchase,codes:editing?
+    }} headingRef={formStart} cancel={closePurchase} manager={manager} history={purchases??authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map([...(roster?.payers??[]),...desk.rows.map(r=>[r.code,r.name] as const)])} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({
+      action:editing?'amend':'charge',...(desk.recheckToken?{confirmUpdated:true as const,recheckToken:desk.recheckToken}:{}),flightGroupIds,mixedReceipt:!editing&&keepMixed||undefined,completeBooking:editing?undefined:true,purchase,codes:editing?
         [...new Set(authorized?.filter(p=>p.order===editing.order).flatMap(p=>p.lines.map(l=>l.code)))]:codes
     },undefined,snapshot(fields))}/>
   </Sheet>
@@ -543,12 +590,12 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const updatedFlight=updatedCode?desk.rows.find(r=>r.code===updatedCode)?.flightGroup:undefined
   if(desk.details?.length)return <section className="ticket-detail">
     <h3 tabIndex={-1} ref={formStart}>{tr('乘客資料')}</h3>
-    {updatedFlight&&<><p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次訂票只使用剛查詢的新版。')}</p>
-      <p>{flightLabel(updatedFlight)} · {itinerary(updatedFlight.flight)}</p></>}
-    {desk.details?.map(row=><dl key={row[0]}>{row.map((v,i)=><div key={i}><dt>{tr(columns[i])}</dt><dd>{i===11&&v==='已交辦'?tr('訂票中'):v}</dd></div>)}</dl>)}
-    {updatedFlight&&updatedCode&&<><label><input type="checkbox" checked={updated} onChange={e=>confirmUpdate(e.target.checked)}/>
-      {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料與去回航班無誤。')}</label>
-      <Button isDisabled={!updated} onPress={()=>submit({action:'claim',codes:[updatedCode],confirmUpdated:true,recheckToken:desk.recheckToken})}>{tr('確認開始訂票')}</Button></>}
+    {updatedCode&&<><p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次訂票只使用剛查詢的新版。')}</p>
+      {updatedFlight?<p>{flightLabel(updatedFlight)} · {itinerary(updatedFlight.flight)}</p>:<p>{tr('請在登記購票時選擇航班。')}</p>}</>}
+    {desk.details?.map(row=><dl key={row[0]}>{row.map((v,i)=><div key={i}><dt>{tr(columns[i])}</dt><dd>{i===11&&v==='已交辦'?tr('待購票'):v}</dd></div>)}</dl>)}
+    {updatedCode&&<><label><Checkbox checked={updated} onChange={e=>confirmUpdate(e.target.checked)}/>
+      {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料。')}</label>
+      <Button isDisabled={!updated||!checked} onPress={()=>edit(null)}>{tr('登記購票')}</Button></>}
     <Button variant="secondary" onPress={()=>submit({action:'list'})}>{tr('返回清單')}</Button>
   </section>
   return <>
@@ -562,38 +609,37 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       {changeEnabled&&<TicketFlights rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>submit({action:'previewFlight',flightChange})}/>}
     </div>
     <div className="annual-query booking-query" data-multi={multi}>
-      <input type="search" aria-label={tr('搜尋訂票')} placeholder={tr('姓名、票號、訂單或備註')} autoComplete="off" value={input} onChange={e=>{const v=e.target.value;typeSearch(v);verify(()=>{search(v);go(1)},250)}}/>
+      <Input type="search" aria-label={tr('搜尋機票')} placeholder={tr('姓名、票號、訂單或備註')} autoComplete="off" value={input} onChange={e=>{const v=e.target.value;typeSearch(v);verify(()=>{search(v);go(1)},250)}}/>
       {org.fields}
-      <select aria-label={tr('訂票排序')} value={sort} onChange={e=>{changeSort(e.target.value)}}>
-        {['編號','姓名','家族／家園',...headings.slice(1)].map(k=><option key={k} value={k}>{tr(k)}</option>)}
-      </select>
-      {multi&&desk.flightGroups&&<select aria-label={tr('篩選航班')} value={flight} onChange={e=>{const v=e.target.value;verify(()=>{setFlight(v);search(input);go(1)})}}>
-        <option value="">{tr('全部航班')}</option><option value="pending">{tr('待安排')}</option>
-        {Array.from(new Map([...desk.flightGroups,...rows.flatMap(r=>r.flightGroup?[r.flightGroup]:[])].map(g=>[g.id,g.name])),([id,name])=><option key={id} value={id}>{name}</option>)}
-      </select>}
+      <Select hideLabel label={tr('機票排序')} selectedKey={sort} onSelectionChange={changeSort}
+        items={['編號','姓名','家族／家園',...headings.slice(1)].map(id=>({id,label:tr(id)}))}/>
+      {multi&&desk.flightGroups&&<Select hideLabel label={tr('篩選航班')} selectedKey={flight||'all'} onSelectionChange={v=>verify(()=>{setFlight(v==='all'?'':v);search(input);go(1)})}
+        items={[{id:'all',label:tr('全部航班')},...Array.from(new Map([...desk.flightGroups,...rows.flatMap(r=>r.flightGroup?[r.flightGroup]:[])].map(g=>[g.id,g.name])),([id,label])=>({id,label}))]}/>}
       {(input||org.active||flight||scope!=='全部')&&<Button variant="ghost" onPress={()=>clear()}>{tr('清除篩選')}</Button>}
 
     </div>
-    <div className="ticket-bar"><div className="annual-shortcuts">{Object.keys(filters).filter(k=>['全部','待訂票','訂票中','已出票','需處理'].includes(k)||scope===k||matching.some(filters[k])).map(k=>
+    <div className="ticket-bar"><div className="annual-shortcuts">{Object.keys(filters).filter(k=>['全部','待購票','已購票','需處理'].includes(k)||scope===k||matching.some(filters[k])).map(k=>
       <button key={k} aria-pressed={scope===k} onClick={()=>verify(()=>{filter(k);search(input);go(1)})}>{tr(k)} <b>{matching.filter(filters[k]).length}</b></button>)}</div>
     {results.length!==rows.length&&<p className="annual-hint">{tr('符合 {0} 人',results.length)}</p>}
     <small>{tr('同一人可有多項待辦。')}</small>
 
     </div>
     {checked&&!authorized.length&&codes.some(c=>byCode.has(c))&&<p>{tr('查無可更新交易，請先核對同單乘客是否全部選取。')}</p>}
-    <AnnualGrid label={tr('訂票工作表')} gridRef={grid} className={'booking-list'+(multi?' multiple':'')}
-      headers={['姓名','英文姓名',...(multi?['航班']:[]),'訂票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
+    <AnnualGrid label={tr('機票工作表')} gridRef={grid} className={'booking-list'+(multi?' multiple':'')}
+      headers={['姓名','英文姓名',...(multi?['航班']:[]),'購票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
     {visible.map(r=>{
       const lines=byCode.get(r.code)??[]
       const extra=extras.get(r.code)
-      const available=authorizedCodes.has(r.code)
+      const available=authorizedCodes.has(r.code)&&!blocked(r)
+      const showDocument=!recordOnly&&available&&manager&&!person&&r.state!=='blocked'&&!r.changed
       const last=desk.notes?.find(n=>n.code===r.code&&n.audience==='ticket')
       const amount=lines.reduce((sum,l)=>sum+l.line.amount,0).toLocaleString('zh-TW')
-      const open=()=>verify(()=>{copyStatus('');expand(r.code)})
+      const open=(recordOnly=true)=>verify(()=>{copyStatus('');setRecordOnly(recordOnly);expand(r.code)})
       const unassigned=r.state==='ready'&&!r.flightGroup
       const old=r.flightGroup&&!groups.some(g=>g.id===r.flightGroup?.id&&g.version===r.flightGroup.version)
-      const missingTicket=lines.some(({line})=>!line.ticketNumber)
-      const label=!available&&extra?tr(extra.status):worksheetStatus(r,lines.length,missingTicket,tr)
+
+      const missingLeg=r.state==='issued'&&r.paid&&r.flightGroup&&remainingLeg(r.code,purchases??[])
+      const label=blocked(r)?tr(blocked(r)!):unassigned?tr(groups.length?'待購票':'尚未設定航班'):missingLeg?legStatus(lines.map(e=>e.line.leg),tr):!available&&extra?tr(extra.status):worksheetStatus(r,lines.length,tr)
       function update(p:Purchase){
         const group=purchases?.filter(item=>item.order===p.order)??[p]
         run({action:'charges',codes:[...new Set(group.flatMap(item=>item.lines.map(l=>l.code)))]},p)
@@ -601,75 +647,68 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       function next(){
         const action=(text:string,fn:()=>void)=><button className="annual-action" onClick={fn}>{tr(text)}</button>
         if(!codes.length){
-          if(r.state==='blocked'&&r.changed&&r.canRecheck&&r.flightGroup&&recheckRow?.(r.code))
-            return action('核對後開始訂票',()=>submit({action:'recheck',codes:[r.code]}))
-          if(extra?.action)return extra.action
-          if(canClaim(r))return action('開始訂票',()=>{select([r.code]);ask({action:'claim',codes:[r.code]})})
-          if(unassigned&&multi&&changeEnabled&&!r.flightLocked)return action('安排航班',()=>selectForFlight(r.code))
-          if(unassigned&&!groups.length&&changeEnabled)return action('新增航班',()=>{
-            const setup=grid.current?.closest('.ticket-work')?.querySelector<HTMLElement>('.ticket-setup summary')
-            if(!setup?.parentElement?.hasAttribute('open'))setup?.click()
-            setup?.scrollIntoView?.({block:'center'})
-            setup?.focus()
-          })
-          if(canVerify(r)&&verifiedGroups.length)return action('補登已確認航班',()=>selectForFlight(r.code))
+          if(blocked(r)&&!lines.length)return <small>{tr('請至名單處理')}</small>
+          if(unassigned&&!groups.length)return <small>{tr('請先設定航班')}</small>
           if(canRecord(r)&&!missingSnapshot(r)&&!r.paid&&!lines.length)
             return action('登記購票',()=>run({action:'charges',codes:[r.code]},null))
-          if(r.state==='assigned'&&r.paid&&lines.length&&(manager||r.mine))
-            return action('完成訂票',()=>{select([r.code]);ask({action:'issue',codes:[r.code]})})
-          if(canRecord(r)&&missingTicket&&lines.length===1)return action('補登票號',()=>update(lines[0].purchase))
+          if(!blocked(r)&&missingLeg)return action('登記購票',()=>run({action:'charges',codes:[r.code]},null))
         }
-        return <button className="annual-action annual-view" onClick={open}>{tr('查看詳情')}</button>
+        return <button className="annual-action annual-view" onClick={()=>open()}>{tr('查看紀錄')}</button>
       }
       return <div className="annual-line" tabIndex={-1} data-passenger={r.code} key={r.code}>
         <div className="annual-name">
-          <input type="checkbox" aria-label={r.name+' '+r.code} checked={codes.includes(r.code)} disabled={!available||(codes.length>=100&&!codes.includes(r.code))}
+          <Checkbox aria-label={r.name+' '+r.code} checked={codes.includes(r.code)} disabled={!available||(codes.length>=100&&!codes.includes(r.code))}
             onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/>
-          <button onClick={open}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{duplicates.has(r.name)&&<small>{r.code}</small>}</button>
+          <button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{duplicates.has(r.name)&&<small>{r.code}</small>}</button>
         </div>
         <span data-label={tr('英文姓名')}>{r.englishName||'—'}</span>
-        {multi&&<span data-label={tr('航班')}>{r.flightGroup?.name||tr(r.flightLocked?'歷史航班未知':'待安排')}</span>}
-        <div data-label={tr('訂票進度')}><span className="annual-chip" data-attention={r.state==='blocked'||missingTicket}>{label}</span>
-          {(r.handler||r.mine)&&<small>{r.handler||tr('本人承辦')}</small>}
+        {multi&&<span data-label={tr('航班')}>{r.flightGroup?.name||tr(r.flightLocked?'歷史航班未知':'—')}</span>}
+        <div data-label={tr('購票進度')}><span className="annual-chip" data-attention={r.state==='blocked'}>{label}</span>
           {!multi&&missingSnapshot(r)&&<small>{tr('歷史航班未知')}</small>}
           {old&&<small>{tr('原航班')} · {r.flightGroup?.flight.outFlight}</small>}
           {r.paid&&!lines.length&&<small>{tr('已扣款，請管理員核對')}</small>}
-          {(r.followAt||extra?.followAt)&&<small>{r.followAt||extra?.followAt}</small>}
         </div>
         <span data-label={tr('票款')} className="booking-money" data-empty={!lines.length}>{lines.length?amount:''}</span>
         <div data-label={tr('購票資訊')} data-empty={!lines.length&&!last}>
-          {lines.length?<button onClick={open}>{lines[0].purchase.purchaseDate||lines[0].purchase.date}
+          {lines.length?<button onClick={()=>open()}>{lines[0].purchase.purchaseDate||lines[0].purchase.date}
             <small>{lines[0].line.bookingCode||lines[0].purchase.bookingCode}{lines.length>1?' +'+(lines.length-1):''}</small></button>:null}
-          {last&&<button className="annual-view" onClick={open}>{tr('有備註')}</button>}
+          {last&&<button className="annual-view" onClick={()=>open()}>{tr('有備註')}</button>}
         </div>
         {next()}
         {expanded===r.code&&<Sheet busy={busy} title={r.name} code={r.code} close={()=>expand(undefined)}>
           <dl>
             <dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)||'—'}</dd>
-            <dt>{tr('英文姓名')}</dt><dd>{r.englishName||'—'}
-              {r.englishName&&<button className="annual-view" onClick={async()=>{
+            {!showDocument&&<><dt>{tr('英文姓名')}</dt><dd>{r.englishName||'—'}
+              {!recordOnly&&r.englishName&&<button className="annual-view" onClick={async()=>{
                 try{await navigator.clipboard.writeText(r.englishName!);copyStatus('名稱已複製')}
                 catch{copyStatus('請選取文字複製')}
               }}>{tr('複製英文姓名')}</button>}
-              {copied&&<small role="status">{tr(copied)}</small>}
-            </dd>
-            <dt>{tr('航班')}</dt><dd>{r.flightGroup?itinerary(r.flightGroup.flight):tr(r.flightLocked?'歷史航班未知':'待安排')}</dd>
-            <dt>{tr('訂票進度')}</dt><dd>{label} {r.handler||(r.mine?tr('本人承辦'):'')}</dd>
+              {!recordOnly&&copied&&<small role="status">{tr(copied)}</small>}
+            </dd></>}
+            <dt>{tr('航班')}</dt><dd>{r.flightGroup?itinerary(r.flightGroup.flight):tr(r.flightLocked?'歷史航班未知':'—')}</dd>
+            <dt>{tr('購票進度')}</dt><dd>{label}</dd>
           </dl>
-          {available&&manager&&!person&&r.state!=='blocked'&&!r.changed&&<PassengerDocument person={r} read={readDetail}/>}
+          {showDocument&&<PassengerDocument person={r} read={readDetail}/>}
+          {!codes.length&&canRecord(r)&&!missingSnapshot(r)&&!r.paid&&!lines.length&&<Button onPress={()=>{expand(undefined);run({action:'charges',codes:[r.code]},null)}}>{tr('登記購票')}</Button>}
+          {!codes.length&&!blocked(r)&&<>
+            {r.state==='blocked'&&r.changed&&r.canRecheck&&(r.flightGroup||allowsChoice(desk,manager))&&recheckRow?.(r.code)&&
+              <Button onPress={()=>submit({action:'recheck',codes:[r.code]})}>{tr('核對異動資料')}</Button>}
+            {canVerify(r)&&verifiedGroups.length>0&&<Button onPress={()=>{expand(undefined);selectForFlight(r.code)}}>{tr('補登已確認航班')}</Button>}
+            {r.state==='assigned'&&r.paid&&lines.length>0&&(manager||r.mine)&&<Button onPress={()=>{expand(undefined);select([r.code]);ask({action:'issue',codes:[r.code]})}}>{tr('完成舊單')}</Button>}
+          </>}
           {canVerify(r)&&<p>{tr(verifiedGroups.length?'請單選此人，依原始憑證補登航班後再登記購票。':'請先在管理航班確認去回程時區，再補登此人航班。')}</p>}
-          {r.state==='blocked'&&r.changed&&<p>{tr('請回名單核對最新資料後再開始訂票。')}</p>}
+          {r.state==='blocked'&&r.changed&&<p>{tr('請回名單核對最新資料後再登記購票。')}</p>}
           {lines.map(({purchase:p,line:l},i)=><section key={p.ref+'-'+i}>
             <h4>{tr(legs[l.leg])} · NT$ {l.amount.toLocaleString('zh-TW')}</h4>
             <dl>
               <dt>{tr('購票日期')}</dt><dd>{p.purchaseDate||p.date}</dd>
-              <dt>{tr('訂單編號')}</dt><dd>{p.platformOrder||'—'}</dd>
-              <dt>{tr('電子機票票號')}</dt><dd>{l.ticketNumber||'—'}</dd>
-              <dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||p.bookingCode||'—'}</dd>
-              <dt>{tr('交易碼')}</dt><dd>{p.ref} · {p.order}</dd>
-              <dt>{tr('付款人')}</dt><dd>{p.payer==='office'?tr('辦公室'):p.payer}</dd>
+              <dt>{tr('航空公司訂位代號（PNR）')}</dt><dd>{l.bookingCode||p.bookingCode||'—'}</dd>
+              <dt>{tr('電子機票編號')}</dt><dd>{l.ticketNumber||'—'}</dd>
+              {p.platform&&<><dt>{tr('購票平台')}</dt><dd>{p.platform}</dd></>}
+              {p.platformOrder&&<><dt>{tr('訂單編號')}</dt><dd>{p.platformOrder}</dd></>}
+              <dt>{tr('付款人')}</dt><dd>{p.payer==='office'?tr('辦公室'):desk.rows.find(row=>row.code===p.payer)?.name??roster?.payers?.get(p.payer)??p.payer}</dd>
             </dl>
-            {canRecord(r)&&!codes.length&&<Button variant="secondary" onPress={()=>update(p)}>{tr('更新票號')}</Button>}
+            {canRecord(r)&&!codes.length&&<Button variant="secondary" onPress={()=>update(p)}>{tr('更新購票資訊')}</Button>}
             {canRecord(r)&&checked&&authorized.some(a=>a.ref===p.ref&&a.revision===p.revision)&&
               <Button variant="secondary" onPress={()=>{expand(undefined);edit(authorized.find(a=>a.ref===p.ref))}}>{tr('編輯紀錄')}</Button>}
           </section>)}
@@ -689,23 +728,43 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       <strong>{tr('已選 {0} 人',selected.length)}</strong>
       <Button variant="ghost" onPress={reset}>{tr('取消選取')}</Button>
       {hidden.length?<Button onPress={()=>clear('已選取')}>{tr('核對隱藏的 {0} 人',hidden.length)}</Button>:<>
-      {mixed&&<small>{tr('航班或版本不同，請分批訂票。')}</small>}
-      {changeEnabled&&desk.flightGroups&&desk.flightGroups.length>1&&selected.every(r=>!r.flightLocked)&&<select value="" aria-label={tr('安排航班')} onChange={e=>submit({action:'previewFlight',flightChange:{kind:'assign',id:e.target.value==='pending'?undefined:e.target.value},codes})}>
-        <option disabled value="">{tr('安排航班')}</option>
-        {desk.flightGroups.map(g=><option key={g.id} value={g.id}>{flightLabel(g)}</option>)}
-        {desk.flightGroups.length>1&&<option value="pending">{tr('待安排')}</option>}
-      </select>}
-      {verifiedGroups.length>0&&selected.length===1&&canVerify(selected[0])&&<select value="" aria-label={tr('補登已確認航班')} onChange={e=>submit({action:'previewFlight',flightChange:{kind:'verify',id:e.target.value},codes})}>
-        <option disabled value="">{tr('補登已確認航班')}</option>
-        {verifiedGroups.map(g=><option key={g.id} value={g.id}>{g.name} · {itinerary(g.flight)}</option>)}
-      </select>}
-      {!mixed&&selected.length===codes.length&&selected.every(canClaim)&&<Button onPress={()=>ask({action:'claim',codes})}>{tr('開始訂票')}</Button>}
+      {mixed&&completeRoutes&&<small>{tr('請確認這些乘客是同一筆付款。')}</small>}
+      {verifiedGroups.length>0&&selected.length===1&&canVerify(selected[0])&&<Select label={tr('補登已確認航班')} hideLabel placeholder={tr('補登已確認航班')} selectedKey="" onSelectionChange={id=>submit({action:'previewFlight',flightChange:{kind:'verify',id},codes})}
+        items={verifiedGroups.map(g=>({id:g.id,label:g.name+' · '+itinerary(g.flight)}))}/>}
       {canRecordSelection&&<>
-        {checked?selected.every(r=>!missingSnapshot(r))&&<Button onPress={()=>edit(null)}>{tr(mixed?'已實扣跨班核對':'登記購票')}</Button>:
+        {checked?hasUnpurchasedLeg&&<Button onPress={()=>edit(null)}>{tr('登記購票')}</Button>:
+          selected.every(r=>readyForPurchase(r)||r.state==='assigned'&&!!r.flightGroup&&!r.paid&&!byCode.has(r.code))?<Button onPress={()=>run({action:'charges',codes},null)}>{tr('登記購票')}</Button>:
           <Button onPress={()=>submit({action:'charges',codes})}>{tr('查詢原交易')}</Button>}
       </>}
       </>}
-      {!canRecordSelection&&selected.some(r=>r.state==='ready')&&selected.some(r=>r.state!=='ready')&&<small>{tr('請分開選取待訂票與已開始訂票的乘客。')}</small>}
     </div>}
   </>
+}
+
+
+function PurchaseRoute({passengers,choosing}:{passengers:Passenger[];choosing?:boolean}){
+  const tr=useStaffCopy()
+  const groups=new Map<string,Passenger[]>()
+  for(const p of passengers){
+    const key=p.flightGroup?p.flightGroup.id+p.flightGroup.version:'legacy'
+    groups.set(key,[...(groups.get(key)??[]),p])
+  }
+  return <div className="purchase-route">
+    {Array.from(groups,([key,people])=>{
+      const flight=people[0].flightGroup?.flight
+      return <div key={key} className="purchase-itinerary">
+        <div className="purchase-identity">
+          {people.length===1?<><strong>{people[0].name}</strong><span>{people[0].englishName}</span><small>{people[0].code}</small></>:
+          <><strong>{tr('已選 {0} 人',people.length)}</strong><span>{people.map(p=>p.name).join('、')}</span></>}
+        </div>
+        {flight?<div className="purchase-legs">{(['out','back'] as const).map(leg=>
+          <div key={leg} title={flight[leg+'Zone']}>
+            <span>{tr(legs[leg])}</span>
+            <b>{flight[leg+'Flight']}</b>
+            <span>{flight[leg+'Route']}</span>
+            <time>{flight[leg+'Date']?.slice(5).replace('-','/')} {flight[leg+'Time']}</time>
+          </div>)}</div>:<span>{tr(choosing?'選擇航班後顯示去回程':'歷史航班未知')}</span>}
+      </div>
+    })}
+  </div>
 }

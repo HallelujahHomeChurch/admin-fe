@@ -55,7 +55,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
   const nav=await screen.findByRole('navigation',{name:'報名作業'})
-  expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','訂票','住宿'])
+  expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','機票','住宿'])
   expect(screen.queryByText(/試用新版|切回原版/)).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('button',{name:'返回排程'})).toBeVisible()

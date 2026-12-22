@@ -7,9 +7,8 @@ export type FollowUp={bookingId:string;trackingVersion:string;revision:string;re
 const documentReasons = ['review','missing','contact','returned'] as const
 type DocumentReason = typeof documentReasons[number]
 export type CaseOutcome = 'office'|'member'|'independent'|'paid'|'issued'
-export const caseLabels: Record<CaseOutcome,string> = {
-  office:'等辦公室處理', member:'等本人回覆', independent:'已確認自行安排',
-  paid:'已付款待出票', issued:'平台已出票待核實',
+export const caseLabels: Record<'paid'|'issued',string> = {
+  paid:'已付款待核實', issued:'平台已購票待核實',
 }
 export type OfficeCase = {
   version:string
@@ -20,7 +19,7 @@ export type OfficeCase = {
 }
 export type OrderDecision = 'verifiedIssued'|'voided'
 export type CaseUpdate = {code:string; version:string} & (
-  {outcome:CaseOutcome; followAt?:string} | {outcome:OrderDecision; confirmed:true}
+  {outcome:'independent'} | {outcome:OrderDecision; confirmed:true}
 )
 export function needsOrderDecision(record?:OfficeCase) {
   return record?.kind==='order' && (record.outcome==='paid'||record.outcome==='issued')
@@ -57,8 +56,7 @@ export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
       ? ticket==='已出票'||ticket==='已出票，需追蹤'
       : !/^已(交辦|出票)/.test(ticket))
   }
-  return !!saved && saved.version!==update.version && saved.outcome===update.outcome &&
-    (!update.followAt || Date.parse(saved.followAt??'')===Date.parse(update.followAt))
+  return !!saved && saved.version!==update.version && saved.kind==='contact' && saved.outcome===update.outcome
 }
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]

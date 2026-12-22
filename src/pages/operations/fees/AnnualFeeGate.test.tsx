@@ -143,7 +143,7 @@ it('records a split purchase and keeps the original issuer and private fields ou
   expect(screen.queryByRole('button',{name:/FFAA0003-01 .*去程/})).toBeNull()
   await click(/ABCD1234-01 .*去程/)
   await click(/ABCD1234-02 .*去程/)
-  await click('平分本筆')
+  expect(screen.queryByText('平分本筆')).toBeNull()
   set('ABCD1234-01 · 去程','222')
   await click('確認登記')
   expect(await screen.findByText(/合計須等於本筆交易/)).toBeVisible()
@@ -294,17 +294,39 @@ it('keeps original tickets for approved switches to independent travel and exclu
   expect(panel.getByText(/未退金額列入個人費用/)).toBeVisible()
 })
 
-it('preserves the original ledger order while the general shortcut opens the ticket desk',async()=>{
+it('routes new purchases exclusively to the ticket desk while retaining original receipt actions',async()=>{
   const {view,scope}=fixture()
   const tickets=vi.fn()
-  const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect'])
+  const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect','operations:registrations:refund'])
   render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
     tickets={tickets} memory={{}} capture={{current:null}} view={view} grants={grants}
     busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
-  await click('前往訂票')
+  await click('前往機票')
   expect(tickets).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByText(/^歷次登記/))
-  fireEvent.click(await screen.findByText('同訂單再登一筆'))
-  expect(await screen.findByLabelText('訂單碼')).toHaveValue('O-0001')
+  await screen.findByText('沖銷錯帳 · T-0001')
+  await click(/ABCD1234-01/)
+  fireEvent.click(screen.getByText(/^此人歷次登記/))
+  await waitFor(()=>expect(screen.getAllByText('沖銷錯帳 · T-0001')).toHaveLength(2))
+  expect(screen.queryByText('補登另一筆實扣款')).toBeNull()
+  expect(screen.queryByRole('button',{name:/登記票款|登記購票/})).toBeNull()
+  fireEvent.click(screen.getByText('代墊與票款'))
+  expect(screen.queryByRole('button',{name:/改票加價|平台實退/})).toBeNull()
+  await click('新增代墊人')
+  await click('列出全部代號')
+  expect(screen.queryByRole('button',{name:/選用/})).toBeNull()
+  expect(screen.queryByLabelText('訂單碼')).toBeNull()
   expect(tickets).toHaveBeenCalledTimes(1)
+})
+
+it.each(['buy','return','change'] as const)('does not revive a legacy %s draft when the enabled desk is unavailable',action=>{
+  const {view,scope}=fixture()
+  const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect','operations:registrations:refund'])
+  const memory:FeeMemory={draft:{version:view.version,source:{...scope,office:true},expires:Date.now()+60000,
+    input:{action,fields:{amount:'500'}}}}
+  render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
+    memory={memory} capture={{current:null}} view={view} grants={grants}
+    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
+  expect(screen.queryByRole('button',{name:/登記購票|前往機票/})).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

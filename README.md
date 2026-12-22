@@ -677,14 +677,7 @@ reconciliation download require separate management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
-Open 訂票 on a supported annual event. Use 新增航班 for the first itinerary. A single group applies automatically to eligible requests. For multiple groups, select passengers and use 安排航班. Preview and confirm changes. An earlier booking keeps its recorded itinerary.
-Select the name to open details and ticket notes. Search covers either flight, orders, ticket numbers and booking codes. Family and home are filters, not additional columns.
-Check the flight and current assignment before entering passenger details.
-Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
-charge including past purchases. Check original transactions before adding
-another charge. 更新交易資料與票號 updates an existing purchase. 登記並完成訂票 posts the purchase and completes booking atomically. Participant payments remain separate.
-Unknown results must be checked against the original operation and order.
-確認並接著登記購票 opens the purchase form after a fresh order lookup. It never submits the purchase itself.
+Open 機票 and use 新增航班 to set up the first itinerary. Select a name to check the latest passenger details before buying externally. 登記購票 opens the form for one or several passengers. A single itinerary is automatic. For multiple groups choose one itinerary for the transaction or preserve existing mixed assignments after checking the receipt. Existing locked bookings retain their snapshots. Selection alone does not write to Operations. Saving records the fare, locks identity and captures flight details in one transaction. Use 查看紀錄 to update ticket numbers or booking codes. Resolve registration holds in 名單. Verify uncertain results against the existing operation before any retry.
 Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude administrative notes and use Excel XML with numeric amounts and text identifiers.
 
 ### Annual workspace and assisted review
@@ -773,12 +766,7 @@ listing and removing assignments through the existing management service.
 Additions remain in the live desk. The normal event finance routes and
 older annual server mode keep their named permissions.
 
-In 訂票 select passengers across pages or open one passenger. 登記購票
-records a single real charge in the same journal as 費用. Check the order,
-payer, legs and per-passenger amounts before posting. Use 新增代墊人 first
-for an external payer. 歷次票款 links changes, returns and reversals to the
-original receipt. A second charge on the same order reuses passengers and
-legs but requires its own payer, amount and confirmation. Contextual ledger entries record money only. Use the ticket desk for a new purchase that completes booking.
+In 機票 select the passengers on a single receipt. Enter the actual payer and total once. New records distribute whole currency units by passenger and leg automatically. Historical amounts remain unchanged. Registration records the charge in the 費用 ledger. The annual desk does not offer a supplementary charge on the same purchase or new ticket refunds and change fees.
 
 Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
 For up to five minutes the same tab can keep unsent codes, dates, leg
