@@ -17,5 +17,9 @@ it('distinguishes overlapping original and requested group prefixes',()=>{
 it('renders the pending target in roster output without replacing current placement',()=>{
   expect(roomLabel({choice:'office',pending:{choice:'friends',create:true}})).toContain('建立新同房組')
   expect(validRoom({choice:'friends',create:true,invitationInvalid:true})).toBe(false)
+  expect(validRoom({choice:'family',awaitingHost:true})).toBe(true)
+  const revoked={choice:'friends',awaitingHost:true,invitationInvalid:true} as const
+  expect(validRoom(revoked)).toBe(true)
+  expect(validRoom(revoked,true)).toBe(false)
   expect(validRoom({choice:'office',awaitingHost:true})).toBe(false)
 })

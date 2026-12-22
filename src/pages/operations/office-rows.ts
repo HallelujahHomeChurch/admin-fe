@@ -67,10 +67,12 @@ export function roomLabel(stay:Stay, tr: (source: string) => string = text => te
     (stay.room?' '+tr('· 有配房紀錄')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+(groups?.get(stay.groupId)??stay.groupId.slice(0,8).toUpperCase()) : stay.choice==='office'?'':' '+tr('· 待定')) +
     (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr,groups)+(roomDecision(stay.pending).label?' · '+tr(roomDecision(stay.pending).label):''):'')
 }
-export function validRoom(stay:Stay & RoomIntent) {
+export function validRoom(stay:Stay & RoomIntent, pending=false) {
   const flags=[stay.create,stay.invitationInvalid,stay.awaitingHost]
-  if(flags.some(f=>f!==undefined&&typeof f!=='boolean') || flags.filter(Boolean).length>1 ||
-    (flags.some(Boolean)&&stay.choice!=='friends'))return false
+  if(flags.some(f=>f!==undefined&&typeof f!=='boolean') ||
+    ((pending || stay.create) && flags.filter(Boolean).length>1) ||
+    ((stay.create || stay.invitationInvalid || (pending && stay.awaitingHost)) && stay.choice!=='friends') ||
+    (stay.awaitingHost && stay.choice==='office'))return false
   return (stay.room===undefined || typeof stay.room==='string') && ['office','family','friends'].includes(stay.choice) &&
     (stay.groupId===undefined || (stay.choice!=='office' && registrationId(stay.groupId)))
 }
@@ -99,7 +101,7 @@ export function validExtras(table:OfficeTable) {
     (!t.followAt||Number.isFinite(Date.parse(t.followAt))))))return false
   return Object.entries(table.flightRequests??{}).every(([code,text])=>codes.has(code) && typeof text==='string' && !!text.trim()) &&
     Object.entries(table.stays??{}).every(([code,stay])=>codes.has(code) && registrationId(stay.entryId) &&
-      code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending) && !('pending' in stay.pending)))) &&
+      code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending,true) && !('pending' in stay.pending)))) &&
     Object.entries(table.needs??{}).every(([code,text])=>codes.has(code) && typeof text==='string') &&
     (!table.deliveryChanged || table.deliveryChanged.every(code=>codes.has(code))) &&
     Object.entries(table.targets??{}).every(([code,target])=>codes.has(code) &&

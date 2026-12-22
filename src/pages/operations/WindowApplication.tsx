@@ -50,7 +50,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       if (row.participants && (row.participants.length!==people.length ||
         new Set(row.participants.map(p=>p.position)).size!==people.length ||
         row.participants.some(p=>('pendingFlightOptionId' in p && !flightLabel(p.pendingFlightOptionId)) ||
-          !!p.pendingStay && (!validRoom(p.pendingStay) ||
+          !!p.pendingStay && (!validRoom(p.pendingStay,true) ||
           (p.pendingStay.affectedPositions?.some(position=>!people.some(r=>Number(r[0].split('-')[1])===position))) || p.ticketChange==='pending'||p.state!=='active') || !p.position || !people.some(r=>Number(r[0].split('-')[1])===p.position)))) throw Error()
       if(total!==1 || rows.length!==1 || row.entryId!==entryId || row.mode!=='live' || !registrationId(row.entryVersion)) throw Error()
       if(expectedSubject){

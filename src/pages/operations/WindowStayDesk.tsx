@@ -8,9 +8,9 @@ import { groupLabels,roomDecision,type RoomIntent } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
 
 type Request = RoomIntent & {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
-function validRequest(room:Request) {
+function validRequest(room:Request,pending=false) {
   const ids=room.familySubjects
-  return validRoom(room) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
+  return validRoom(room,pending) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
     ids.every(registrationId) && new Set(ids).size===ids.length))
 }
 function selectionChange(before:Request,after:Request,tr:ReturnType<typeof useStaffCopy>) {
@@ -46,7 +46,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
       if(signal.aborted)return
       if(typeof result.locked!=='boolean'||!Number.isSafeInteger(result.total)||result.total<0||
         !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRequest(r) &&
-        (!('groups' in r) || (Array.isArray(r.groups) && r.groups.every(g=>g && registrationId(g.groupId) && Number.isSafeInteger(g.people) && g.people>0))) && (!r.pending||(validRequest(r.pending) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
+        (!('groups' in r) || (Array.isArray(r.groups) && r.groups.every(g=>g && registrationId(g.groupId) && Number.isSafeInteger(g.people) && g.people>0))) && (!r.pending||(validRequest(r.pending,true) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
       if(page>1&&!result.rows.length)go(1)
       else load(result)
     }).catch(error=>{if(!signal.aborted)tell(failure(error,'無法讀取同房需求。'))})
