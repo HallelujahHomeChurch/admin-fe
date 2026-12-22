@@ -668,7 +668,7 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   expect(requests[1]).toMatchObject({ticketDesk:{action:'claim',confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
 })
 
-it.each([undefined,' ','-'])('uses the receipt when the applicant is unavailable (%s)',name=>{
+it.each([undefined,' ','-','資料待確認'])('uses the receipt when the applicant is unavailable (%s)',name=>{
   const other='AAAAAAAA-02'
   const applicant=person(code)
   applicant[1]=name??''

@@ -100,7 +100,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     tr("核准只取消報名，不會自動退票或退款。請核對訂票與住宿安排。") :
     tr("拒絕後仍保留原報名及名額。")}</p>
   return <section ref={region} tabIndex={-1} className="registration-office" aria-label={tr("報名原單")}>
-    <h3>{tr("{0} · 報名原單 · 共 {1} 人", applicant && applicant !== '-' ? applicant : receipt, people.length)}</h3>
+    <h3>{tr("{0} · 報名原單 · 共 {1} 人", applicant && applicant !== '-' && applicant !== '資料待確認' ? applicant : receipt, people.length)}</h3>
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))
       const {subjectId,revision}=person??{}
