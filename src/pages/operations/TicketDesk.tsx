@@ -564,12 +564,6 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
     edit(undefined)
     if(!desk.recheckToken&&!editing&&codes.length===1)select([])
   }
-  function copyValue(value?:string){
-    return value?<>{value} <button type="button" className="annual-view" aria-label={tr('複製')+' '+value} onClick={async()=>{
-      try{await navigator.clipboard.writeText(value);copyStatus('已複製')}
-      catch{copyStatus('請選取文字複製')}
-    }}>{tr('複製')}</button></>:'—'
-  }
   if(editing!==undefined)return <Sheet title={tr(editing?'更新購票資訊':'登記購票')} close={closePurchase} busy={busy}>
     {(busy||renewing||notice)&&<p role="status">{busy?tr('核對權限與資料中…'):renewing?tr('正在更新授權，請稍後再試。'):tr(notice)}</p>}
     {editable.length>0&&multi&&<div className="purchase-flight">
@@ -681,11 +675,11 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
           <dl>
             <dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)||'—'}</dd>
             <dt>{tr('英文姓名')}</dt><dd>{r.englishName||'—'}
-              {r.englishName&&<button className="annual-view" onClick={async()=>{
+              {!recordOnly&&r.englishName&&<button className="annual-view" onClick={async()=>{
                 try{await navigator.clipboard.writeText(r.englishName!);copyStatus('名稱已複製')}
                 catch{copyStatus('請選取文字複製')}
               }}>{tr('複製英文姓名')}</button>}
-              {copied&&<small role="status">{tr(copied)}</small>}
+              {!recordOnly&&copied&&<small role="status">{tr(copied)}</small>}
             </dd>
             <dt>{tr('航班')}</dt><dd>{r.flightGroup?itinerary(r.flightGroup.flight):tr(r.flightLocked?'歷史航班未知':'—')}</dd>
             <dt>{tr('購票進度')}</dt><dd>{label}</dd>
@@ -704,8 +698,8 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
             <h4>{tr(legs[l.leg])} · NT$ {l.amount.toLocaleString('zh-TW')}</h4>
             <dl>
               <dt>{tr('購票日期')}</dt><dd>{p.purchaseDate||p.date}</dd>
-              <dt>{tr('航空公司訂位代號（PNR）')}</dt><dd>{copyValue(l.bookingCode||p.bookingCode)}</dd>
-              <dt>{tr('電子機票編號')}</dt><dd>{copyValue(l.ticketNumber)}</dd>
+              <dt>{tr('航空公司訂位代號（PNR）')}</dt><dd>{l.bookingCode||p.bookingCode||'—'}</dd>
+              <dt>{tr('電子機票編號')}</dt><dd>{l.ticketNumber||'—'}</dd>
               {p.platform&&<><dt>{tr('購票平台')}</dt><dd>{p.platform}</dd></>}
               {p.platformOrder&&<><dt>{tr('訂單編號')}</dt><dd>{p.platformOrder}</dd></>}
               <dt>{tr('付款人')}</dt><dd>{p.payer==='office'?tr('辦公室'):desk.rows.find(row=>row.code===p.payer)?.name??roster?.payers?.get(p.payer)??p.payer}</dd>

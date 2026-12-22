@@ -4,7 +4,7 @@ import {useState} from 'react'
 import {OfficeCooldowns} from './useOfficeCooldown'
 import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll,afterAll,expect, it, vi } from 'vitest'
 import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
@@ -316,6 +316,20 @@ it('does not open a new charge when another operator has just recorded one',asyn
   fireEvent.click(screen.getAllByText('登記購票')[1])
   expect(await screen.findByText('交易或乘客資料已變更，請重新核對。')).toBeVisible()
   expect(screen.queryByText('儲存購票紀錄')).toBeNull()
+  expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+
+it('shows ticket identifiers as plain text without reading passports or offering copy actions in records',async()=>{
+  const api=await setup()
+  const purchase={order:'O-0001',payer:'office',amount:100,date:'2025-01-01',ref:'T-0001',revision:crypto.randomUUID(),
+    bookingCode:'ABC123',lines:[{code,amount:100,leg:'both',ticketNumber:'123-0000000000'}]}
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],englishName:'TEST NAME',state:'issued',paid:true}],purchases:[purchase]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findByText('已購票',{selector:'.annual-chip'})
+  fireEvent.click(screen.getByText('查看紀錄'))
+  const record=within(await screen.findByRole('dialog'))
+  for(const text of ['TEST NAME','ABC123','123-0000000000'])expect(record.getByText(text)).toBeVisible()
+  expect(record.queryByRole('button',{name:/複製/})).toBeNull()
   expect(api.officeView).toHaveBeenCalledTimes(2)
 })
 
@@ -710,7 +724,7 @@ it('repeats a fresh authorized review for the same passenger from the original r
 
 it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])('reads %s documents on open without claiming, even without flights',async(state,label)=>{
   const api=await setup()
-  const person={...desk.rows[1],state}
+  const person={...desk.rows[1],state,englishName:'TEST NAME'}
   const current={...desk,rows:[person],flightGroups:[]}
   api.officeView.mockResolvedValueOnce(current)
   fireEvent.click(screen.getByText('重新查詢'))
@@ -719,6 +733,8 @@ it.each([['ready','可訂票'],['assigned','已交辦'],['issued','已出票']])
   api.officeView.mockResolvedValueOnce({...current,details:[row]})
   fireEvent.click(screen.getByText('合成乙'))
   expect(await screen.findByText('TESTDOC')).toBeVisible()
+  expect(screen.getByRole('button',{name:'複製護照號碼'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'複製英文姓名'})).toBeEnabled()
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'detail',codes:[other]})
   fireEvent.click(screen.getByText('關閉'))
   await waitFor(()=>expect(screen.queryByText('TESTDOC')).toBeNull())
