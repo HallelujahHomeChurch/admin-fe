@@ -6,12 +6,13 @@ import { createContext } from 'react'
 export type AnnualTab = Exclude<DeskTab,'報名表單'>
 
 // A desk is keyed to the authenticated session and the current event/authority.
-// Never retain queries, display names, documents, or an unsubmitted action.
+// Never persist queries, display names, documents, or an unsubmitted action.
 export type AnnualPosition = {
+  tab?:DeskTab
   jump?: {code:string; expires:number}
   place?: {
     expires:number; tab:AnnualTab; scope:string; sort:string; group:string
-    page:number; code?:string; neighbor?:string
+    page:number; query?:string; code?:string; neighbor?:string
   }
 }
 

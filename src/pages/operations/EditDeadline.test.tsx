@@ -109,3 +109,19 @@ it('requires a fresh read after a confirmed write and never retries it',async()=
   expect(deadlines).toHaveBeenCalledTimes(2)
   expect(done).not.toHaveBeenCalled()
 })
+
+it('binds both steps to the assignment and keeps the precise stay cutoff read only',async()=>{
+  const assigned={globalAdmin:false,eventAdmin:true,assignmentId:crypto.randomUUID(),canSetBasicDeadlines:true,canSetDeadlines:false,stayChangeUntil:'2090-03-31T16:00:00.000123Z'}
+  const {deadlines,query,done}=setup(assigned)
+  expect(screen.queryByLabelText('住宿、同房與活動資料')).toBeNull()
+  const next={...event,...assigned,closesAt:'2089-12-31T16:00:00.000Z'}
+  const review={...next,previous:{...old,stayChangeUntil:assigned.stayChangeUntil},changed:['closesAt']}
+  deadlines.mockReset().mockResolvedValueOnce({...review,applied:false}).mockResolvedValueOnce({...review,applied:true})
+  query.mockResolvedValue({rows:[{...next,controlVersion:crypto.randomUUID()}]})
+  fireEvent.change(screen.getByLabelText('新增報名'),{target:{value:'2090-01-01T00:00'}})
+  click('預覽影響')
+  await screen.findByText('確認儲存')
+  click('確認儲存')
+  await waitFor(()=>expect(done).toHaveBeenCalledOnce())
+  for(const [cmd] of deadlines.mock.calls)expect(cmd).toMatchObject({assignmentId:assigned.assignmentId,stayChangeUntil:assigned.stayChangeUntil})
+})

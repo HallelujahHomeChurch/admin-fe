@@ -640,8 +640,13 @@ every 60 seconds. Both loops pause in the background.
 Use the current global administrator role or a current assignment for one event.
 The administration list and authority are checked again after a change. A former
 assignment never becomes valid when the person is added again. Opening the basic
-desk after a rejected sensitive operation requires a separate request. Only a
-page number is retained for recovery after a rate limit. The server must bind
+desk after a rejected sensitive operation requires a separate request. Only retry deadlines are shared across tabs. Failed proof requests and
+writes require an explicit retry or result check. A visible active roster
+requests a new proof before expiry, without extending the original grant.
+The annual workspace warns after 14 minutes of inactivity and locks at 15.
+The tab clock includes time in the background and during sleep. On return,
+fresh authority and version checks precede restoration of temporary
+navigation or eligible form fields. No passport or confirmation is saved. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
 
@@ -664,15 +669,15 @@ the protected annual form.
 
 ### Annual ticket work
 
-A ticket-only assignment opens 代訂清單 without the full roster or journal.
-All ticket operators and managers for this event see its delegated passengers,
-English names, per-leg purchases and ticket notes. Any operator for this event
-can record and update purchases for assigned or issued cases without a transfer. Current operators can add ticket notes to any passenger visible on this event’s ticket desk without starting or transferring a booking. Each entry retains its author and time. Corrections still require the handler or a manager. Administrative notes and the
+Only global or current event managers can enter ticketing. A historical
+ticket-only assignment no longer grants access. Managers can record and
+update purchases for eligible cases and append attributed notes without a
+transfer. Transfer targets must have a current event assignment. Administrative notes and the
 reconciliation download require separate management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
-For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual event.
+Open 訂票 on a supported annual event. Use 管理航班 to set up the first itinerary when the protected roster is available.
 Check the flight and current assignment before entering passenger details.
 Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
 charge including past purchases. Check original transactions before adding

@@ -18,6 +18,7 @@ export type FeeLocation = {
   eventId:string; eventVersion:string; office:boolean; endsAt?:string; studio?:boolean; authorityId?:string; assignmentId?:string
 }
 export type FeeMemory = {
+  expired?:boolean
   interrupted?:{eventId:string; operationId:string; action:Action; office?:boolean}
   location?:FeeLocation
   draft?:{expires:number; version:string; input:FeeInput; source:FeeLocation}

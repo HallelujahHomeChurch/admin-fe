@@ -37,7 +37,8 @@ export function useFeeDraft(capture:Capture,memory:FeeMemory,view:View,action:Ac
     const input=draftInput(new FormData(form.current),view,action,code,original)
     clearFeeDraft(memory)
     memory.draft={input,version:view.version,expires,source:memory.location}
-    memory.expiry=setTimeout(()=>clearFeeDraft(memory),Math.max(0,expires-Date.now()))
+    memory.expired=false
+    memory.expiry=setTimeout(()=>{clearFeeDraft(memory);memory.expired=true},Math.max(0,expires-Date.now()))
   },[action,code,memory,original,view])
   useImperativeHandle(capture,()=>save,[save])
   useLayoutEffect(()=>{

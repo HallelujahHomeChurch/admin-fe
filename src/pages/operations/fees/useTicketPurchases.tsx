@@ -37,6 +37,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
   const [notice,tell]=useState('')
   const [revision,refresh]=useState(0)
   const owner=useRef<AbortController|null>(null)
+  const recorded=useRef<Command|undefined>(undefined)
   const capture=useRef<(()=>void)|null>(null)
   const retry=()=>refresh(n=>n+1)
   const current=useEffectEvent(()=>waiting('fees'))
@@ -111,6 +112,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
     try {
       const next=await postEntry(access.client,memory,account.scope,account.view,command,signal,access.api)
       if(signal.aborted || document.hidden)return
+      recorded.current=command
       show({...account,view:next})
       if(command.action!=='payer' || selection.some(code=>!next.rows.some(r=>r.code===code&&bookable(r))))select([])
       close()
@@ -192,5 +194,14 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
     if(total?.amount)return 'outstanding'
     return total?.paid.size?'returned':'clear'
   }
-  return {panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
+  function payerPanel(pick:(code:string)=>void) {
+    if(!view||!memory||!canEdit&&!editor)return panel
+    return <>
+      <Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('查詢或新增代墊人')}</Button>
+      {editor?.action==='payer'&&<FeeForm {...{view,editor,busy,memory,person,capture,close}} named={!!aliases.size}
+        onUsePayer={code=>{close();pick(code)}}
+        post={async command=>{await post(command);if(command.code&&recorded.current===command)pick(command.code)}}/>}
+    </>
+  }
+  return {payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
 }

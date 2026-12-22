@@ -79,3 +79,10 @@
 .studio-columns aside p{font-size:.9rem;line-height:1.6}
 .studio-columns nav a{background:var(--admin-surface-well);margin-block:.4rem}
 @media(max-width:720px){.studio-controls button{flex:auto;min-height:44px}.studio-meta{align-items:start}.studio-columns{gap:.65rem}}
+
+@media(max-width:720px) {
+  .studio-top {position:sticky;top:var(--admin-header-height,0);background:var(--admin-workspace-bg);z-index:3;max-height:42dvh;overflow:auto}
+  .studio-top .admin-section-card {padding:.65rem}
+  .studio-top .studio-meta p {margin-block:.35rem}
+  .studio-canvas .admin-section-card {scroll-margin-top:calc(42dvh + var(--admin-header-height,0px))}
+}

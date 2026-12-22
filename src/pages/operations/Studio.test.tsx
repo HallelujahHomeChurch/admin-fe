@@ -1,3 +1,5 @@
+import { act,createRef } from 'react'
+import type { StudioGuard } from './Studio'
 import { encodeTemplate, decodeTemplate, generalForm } from './StudioTransfer'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -154,4 +156,31 @@ it('copies regular activity questions while stripping member fields and refusing
   expect(copied.Pages[0].Questions.map(q => q.Kind)).toEqual(['single','short'])
   query.mockResolvedValueOnce({ rows:[{ ...source, authorityId:uuid() }], window })
   await expect(generalForm(api, source)).rejects.toThrow()
+})
+
+it.each(['儲存後離開','捨棄變更'])('protects a dirty form and supports %s',async choice=>{
+  const {api,call}=setup()
+  const guard=createRef<StudioGuard>()
+  const next=vi.fn()
+  const modal=HTMLDialogElement.prototype.showModal
+  HTMLDialogElement.prototype.showModal=function(){ this.open=true }
+  try{
+    call.mockResolvedValueOnce({...base,draft,publishLocked:true})
+      .mockImplementationOnce(input=>Promise.resolve({...base,revision:uuid(),draft:input.form,publishLocked:true}))
+    render(<Studio guard={guard} api={api} event={event}/>)
+    await click('讀取附加題目')
+    fireEvent.change(await screen.findByLabelText('頁面標題'),{target:{value:'測試離開'}})
+    act(()=>guard.current!.leave(next))
+    await click('繼續編輯')
+    expect(next).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('頁面標題')).toHaveValue('測試離開')
+    act(()=>guard.current!.leave(next))
+    await click(choice)
+    if(choice==='儲存後離開')await screen.findByText(/已儲存草稿，尚未發布/)
+    expect(call).toHaveBeenCalledTimes(choice==='儲存後離開'?2:1)
+    expect(next).toHaveBeenCalledOnce()
+  }finally{
+    if(modal)HTMLDialogElement.prototype.showModal=modal
+    else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal')
+  }
 })

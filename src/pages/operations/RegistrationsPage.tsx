@@ -1,3 +1,4 @@
+import { OfficeClock, useOfficeClock } from './office-session'
 import { createTicketDraftStore, DraftContext } from './ticket-draft'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
@@ -20,7 +21,7 @@ import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
-import { OfficeCooldowns } from './useOfficeCooldown'
+import { OfficeCooldowns,useCooldownChannel } from './useOfficeCooldown'
 import { AnnualFeeGate, AnnualFeeLink } from './fees/AnnualFeeGate'
 import { clearFeeDraft, type FeeMemory } from './fees/entry'
 import { RegistrationFees } from './RegistrationFees'
@@ -89,12 +90,23 @@ function RegistrationSession(props: Session) {
   const [draftStore]=useState(createTicketDraftStore)
   const [memory] = useState(() => new WindowMemory())
   const [cooldowns]=useState({})
+  useCooldownChannel(cooldowns)
   const [feeMemory] = useState<FeeMemory>({})
   const route = useRef<WindowRoute>(undefined)
   const retries = useState<Record<string, string>>({})
   const editor = useRef<EditorDraft | undefined>(undefined)
   const [draft, setDraft] = useState<NewEventDraft>()
   const [revision, setRevision] = useState(0)
+  const tr=useStaffCopy()
+  const lock=useCallback(()=>{
+    memory.clearDraft()
+    clearFeeDraft(feeMemory)
+    feeMemory.location=undefined
+    editor.current=undefined
+    draftStore.clear()
+    setDraft(undefined)
+  },[memory,feeMemory,draftStore])
+  const {clock,state}=useOfficeClock(lock)
   const [hidden, setHidden] = useState(document.hidden)
   const [page, setPage] = useState(1)
   useLayoutEffect(() => {
@@ -113,7 +125,6 @@ function RegistrationSession(props: Session) {
       setHidden(false)
       setRevision(value => value + 1)
     }
-    window.addEventListener('pagehide', draftStore.clear)
     window.addEventListener('pagehide', suspend)
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', resume)
@@ -124,16 +135,20 @@ function RegistrationSession(props: Session) {
       memory.clearDraft()
       memory.pending.clear()
       draftStore.clear()
-      window.removeEventListener('pagehide', draftStore.clear)
       window.removeEventListener('pagehide', suspend)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [memory,feeMemory,draftStore])
   if (hidden) return null
-  return <DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  if(state==='locked')return <AdminSectionCard title={tr('閒置已滿 15 分鐘，已隱藏資料並清除暫存。')}>
+    <Button onPress={()=>{clock.restart();setRevision(n=>n+1)}}>{tr('重新確認權限')}</Button>
+  </AdminSectionCard>
+  return <OfficeClock.Provider value={clock}>
+    {state==='warning' && <p role="alert">{tr('已閒置 14 分鐘，請操作畫面以繼續工作。')}</p>}
+    <DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
-    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider>
+    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider></OfficeClock.Provider>
 }
 
 function Workspace({ memory, route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {

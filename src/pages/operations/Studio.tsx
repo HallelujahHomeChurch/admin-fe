@@ -1,5 +1,5 @@
 import './Studio.css'
-import { useEffect, useRef, useState } from 'react'
+import { useImperativeHandle, type Ref, useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminSectionCard } from '../../components/patterns'
@@ -14,12 +14,13 @@ import { StudioPreview } from './StudioPreview'
 import { StudioTemplates } from './StudioTemplates'
 import { StudioAnswers } from './StudioAnswers'
 
-export function Studio({ api, event }: { api: WindowProps['api']; event: Summary }) {
+export type StudioGuard = { leave:(next:()=>void)=>void }
+export function Studio({ api, event, guard }: { guard?:Ref<StudioGuard>; api: WindowProps['api']; event: Summary }) {
   if (!hasStudio(api) || !eligible(event)) return null
-  return <Editor key={[event.eventId, event.eventVersion, event.authorityId].join('/')} api={api} event={event}/>
+  return <Editor guard={guard} key={[event.eventId, event.eventVersion, event.authorityId].join('/')} api={api} event={event}/>
 }
 
-function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope>[0] }) {
+function Editor({ api, event, guard }: { guard?:Ref<StudioGuard>; api: StudioApi; event: Parameters<typeof scope>[0] }) {
   const [current, update] = useState<Result>()
   const [draft, setDraft] = useState<Form>()
   const [preview, confirm] = useState<Result>()
@@ -33,7 +34,19 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
   const request = useRef<AbortController | null>(null)
   const invalid = draft && formProblem(draft.Pages)
   const diff = draft && differences(current?.published, draft)
-  const dirty = draft !== current?.draft
+  const dirty = !!draft && draft !== current?.draft
+  const [destination,leave]=useState<()=>void>()
+  useImperativeHandle(guard,()=>({leave(next){
+    if(request.current || busy || destination)return
+    if(dirty)leave(()=>next)
+    else next()
+  }}),[dirty,busy,destination])
+  useEffect(()=>{
+    if(!dirty&&!busy)return
+    function protect(e:BeforeUnloadEvent){e.preventDefault();e.returnValue=true}
+    window.addEventListener('beforeunload',protect)
+    return ()=>window.removeEventListener('beforeunload',protect)
+  },[dirty,busy])
   useEffect(() => () => request.current?.abort(), [])
   useDeskAccess(api, current || busy ? event : undefined, hidden => {
     if (hidden && !busy && !answers) {
@@ -47,6 +60,7 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
     fail('已隱藏表單，請重新讀取並核對權限。')
   })
   function clear() {
+    leave(undefined)
     update(undefined)
     setDraft(undefined)
     confirm(undefined)
@@ -104,7 +118,10 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
         setDraft(result.draft ?? result.published ?? { ID: crypto.randomUUID(), Pages: [page()] })
         include(false)
         show(false)
-        if (action === 'save') notify('已儲存草稿，尚未發布。')
+        if (action === 'save') {
+          notify('已儲存草稿，尚未發布。')
+          if(destination){leave(undefined);destination()}
+        }
         if (action === 'publish') notify('新版已發布，原報名資料與先前答卷均已保留。')
       }
     } catch {
@@ -120,6 +137,18 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
     }
   }
   return <>
+    {destination&&<dialog aria-label="尚未儲存草稿" className="annual-sheet" ref={el=>{if(el&&!el.open)el.showModal()}}
+      onCancel={e=>{e.preventDefault();if(!busy)leave(undefined)}}>
+      <h3>尚未儲存草稿</h3>
+      {invalid&&<p>請先修正題目再儲存。</p>}
+      {error&&<p role="alert">{error}</p>}
+      <div className="toolbar-actions">
+        <Button isDisabled={busy||!!invalid} onPress={()=>run('save')}>儲存後離開</Button>
+        <Button variant="secondary" isDisabled={busy} onPress={()=>{leave(undefined);destination()}}>捨棄變更</Button>
+        <Button variant="ghost" isDisabled={busy} onPress={()=>leave(undefined)}>繼續編輯</Button>
+      </div>
+    </dialog>}
+    <div className="studio-top">
     <AdminSectionCard title="附加題目" actions={!busy&&current&&draft&&!answers?<div className="toolbar-actions studio-controls">
         <Button variant="secondary" isDisabled={!!invalid} onPress={() => show(!simulate)}>{simulate ? '回到編輯' : '預覽填寫'}</Button>
         <Button variant={dirty?'primary':'secondary'} isDisabled={!!invalid || !dirty} onPress={() => run('save')}>儲存草稿</Button>
@@ -136,6 +165,7 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
       </div>
       {!simulate&&!answers&&<small>請勿要求填寫證件號碼或其他敏感資料。</small>}
     </AdminSectionCard>
+    </div>
     {!busy && answers && <StudioAnswers {...answers} go={n => run('answers', n)} close={() => display(undefined)}/>}
     {!busy && current && draft && !answers && <>
       <div className="studio-editor">

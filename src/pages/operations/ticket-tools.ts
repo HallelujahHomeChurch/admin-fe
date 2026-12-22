@@ -1,18 +1,14 @@
 import { legs } from './fees/ledger'
 import type { Group } from './Affiliation'
 export const states={ready:'待訂票',assigned:'訂票中',issued:'已出票',blocked:'需處理'}
-export type Passenger={code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
-import type { AnnualEvent } from './EditDeadline'
+export type Passenger={canRecheck?:boolean;canVerifyFlight?:boolean;followAt?:string;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
+import type { GroupFlight } from './ticket-flight'
 import type { Purchase } from './TicketPurchase'
 // Keep the follow-up flag visible alongside the recorded booking progress.
 export function ticketProgress(row:Passenger,tr:(s:string)=>string=s=>s){
   const status=tr(states[row.state])
   if(row.state!=='blocked'||(row.bookingState!=='assigned'&&row.bookingState!=='issued'))return status
   return tr(states[row.bookingState])+' · '+status
-}
-
-export function ticketOnly(event:AnnualEvent){
-  return !event.globalAdmin&&!event.eventAdmin&&'ticketOperator' in event&&event.ticketOperator===true
 }
 
 // Keep identifiers as text and only the amount numeric for spreadsheet totals.
