@@ -33,3 +33,13 @@ it('resumes a pending generation without replaying the password', async () => {
     Assignment: id,
   })
 })
+it('prefills Taipei cutoff and warns when organizer access expires earlier', async () => {
+  const overseas = vi.fn().mockResolvedValue([])
+  render(<OverseasLinks api={{overseas}} event={id} version={id} deadline="2027-03-31T16:00:00Z" />)
+  fireEvent.click(screen.getByText('海外團體連結'))
+  fireEvent.click(await screen.findByText('建立連結'))
+  const expiry = screen.getByLabelText(/有效至/) as HTMLInputElement
+  expect(expiry.value).toMatch(/^2027-04-01T00:00/)
+  fireEvent.change(expiry, {target: {value: '2027-02-01T00:00'}})
+  expect(screen.getByText(/負責人須提早/)).toBeTruthy()
+})

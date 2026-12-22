@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import type {AdminApi} from '../../lib/api'
+import {localTime} from './annual-deadlines'
 import {taipei} from './registration-time'
 import {registrationId} from './registration-receipts'
 
@@ -20,17 +21,21 @@ export function OverseasLinks({
   event,
   version,
   assignment,
+  deadline,
 }: {
   api: Pick<AdminApi, 'overseas'>
   event: string
   version: string
   assignment?: string
+  deadline?: string
 }) {
   const tr = useStaffCopy()
   const [links, setLinks] = useState<Link[]>()
   const [edit, setEdit] = useState<Link | null>()
   const [staff, show] = useState<{id: string; people: Person[]}>()
   const [busy, setBusy] = useState(false)
+  const [search, query] = useState('')
+  const [early, warn] = useState(false)
   const [notice, setNotice] = useState('')
   const roomIds = [...new Set(staff?.people.map((p) => p.Room).filter(registrationId))]
   const current = useRef<AbortController | null>(null)
@@ -38,6 +43,8 @@ export function OverseasLinks({
   function close() {
     current.current?.abort()
     current.current = null
+    query('')
+    warn(false)
     setLinks(undefined)
     setEdit(undefined)
     show(undefined)
@@ -49,6 +56,8 @@ export function OverseasLinks({
     const request = new AbortController()
     current.current = request
     setBusy(true)
+    warn(false)
+    query('')
     show(undefined)
     setNotice('')
     const call = (Action: string, more?: Record<string, unknown>) =>
@@ -70,6 +79,8 @@ export function OverseasLinks({
       if (!request.signal.aborted) setLinks(rows as Link[])
     } catch {
       if (!request.signal.aborted) {
+        query('')
+        warn(false)
         setLinks(undefined)
         setEdit(undefined)
         setNotice(
@@ -97,87 +108,108 @@ export function OverseasLinks({
           <p>{tr('僅交給團體負責人。請分開傳送連結與密碼。變更設定會登出負責人。')}</p>
           {edit === undefined ? (
             <>
-              <Button onPress={() => setEdit(null)}>{tr('建立連結')}</Button>
-              {links.map((l) => (
-                <article key={l.ID}>
-                  <strong>{l.Label}</strong> ·{' '}
-                  {tr(
-                    l.Pending
-                      ? '待同步'
-                      : l.Paused
-                        ? '已停用'
-                        : Date.parse(l.Expires) <= Date.now()
-                          ? '已過期'
-                          : '有效',
-                  )}{' '}
-                  · {taipei(l.Expires)}
-                  {l.Pending ? (
-                    <Button onPress={() => void run('resume', l)}>{tr('繼續同步')}</Button>
-                  ) : (
-                    <>
-                      <Button
-                        variant="ghost"
-                        onPress={() => {
-                          show(undefined)
-                          setEdit(l)
-                        }}
-                      >
-                        {tr('修改設定')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onPress={() =>
-                          void run('configure', l, {Label: l.Label, Expires: l.Expires, Paused: !l.Paused})
-                        }
-                        isDisabled={l.Paused && Date.parse(l.Expires) <= Date.now()}
-                      >
-                        {tr(l.Paused ? '重新啟用' : '停用')}
-                      </Button>
-                      {!l.Paused && Date.parse(l.Expires) > Date.now() && (
+              <Button
+                onPress={() => {
+                  warn(false)
+                  setEdit(null)
+                }}
+              >
+                {tr('建立連結')}
+              </Button>
+              {links.length > 1 && (
+                <label>
+                  {tr('搜尋團體')}
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => query(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+              )}
+              {links
+                .filter((l) => l.Label.toLowerCase().includes(search.trim().toLowerCase()))
+                .map((l) => (
+                  <article key={l.ID}>
+                    <strong>{l.Label}</strong> ·{' '}
+                    {tr(
+                      l.Pending
+                        ? '待同步'
+                        : l.Paused
+                          ? '已停用'
+                          : Date.parse(l.Expires) <= Date.now()
+                            ? '已過期'
+                            : '有效',
+                    )}{' '}
+                    · {taipei(l.Expires)}
+                    {l.Pending ? (
+                      <Button onPress={() => void run('resume', l)}>{tr('繼續同步')}</Button>
+                    ) : (
+                      <>
                         <Button
                           variant="ghost"
-                          onPress={async () => {
-                            try {
-                              await navigator.clipboard.writeText(overseasUrl(l.ID, location.hostname))
-                              setNotice('已複製連結')
-                            } catch {
-                              setNotice('無法複製連結')
-                            }
+                          onPress={() => {
+                            show(undefined)
+                            warn(!!deadline && Date.parse(l.Expires) < Date.parse(deadline))
+                            setEdit(l)
                           }}
                         >
-                          {tr('複製連結')}
+                          {tr('修改設定')}
                         </Button>
-                      )}
-                      <Button variant="ghost" onPress={() => void run('staff', l)}>
-                        {tr('查看團員')}
-                      </Button>
-                      {staff?.id === l.ID && (
-                        <div>
-                          <p>
-                            {staff.people.length} {tr('人')} · {tr('待補護照')}{' '}
-                            {staff.people.filter((p) => !p.Provided).length}
-                          </p>
-                          {staff.people.map((p) => (
-                            <p key={p.Code}>
-                              {p.Code} · {p.Name} · {tr(p.Provided ? '護照已填' : '待補護照')} ·{' '}
-                              {tr(
-                                p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
-                              )}{' '}
-                              {registrationId(p.Room) && (
-                                <>
-                                  {' '}
-                                  {roomIds.indexOf(p.Room) + 1} (
-                                  {staff.people.filter((x) => x.Room === p.Room).length})
-                                </>
-                              )}
+                        <Button
+                          variant="ghost"
+                          onPress={() =>
+                            void run('configure', l, {Label: l.Label, Expires: l.Expires, Paused: !l.Paused})
+                          }
+                          isDisabled={l.Paused && Date.parse(l.Expires) <= Date.now()}
+                        >
+                          {tr(l.Paused ? '重新啟用' : '停用')}
+                        </Button>
+                        {!l.Paused && Date.parse(l.Expires) > Date.now() && (
+                          <Button
+                            variant="ghost"
+                            onPress={async () => {
+                              try {
+                                await navigator.clipboard.writeText(overseasUrl(l.ID, location.hostname))
+                                setNotice('已複製連結')
+                              } catch {
+                                setNotice('無法複製連結')
+                              }
+                            }}
+                          >
+                            {tr('複製連結')}
+                          </Button>
+                        )}
+                        <Button variant="ghost" onPress={() => void run('staff', l)}>
+                          {tr('查看團員')}
+                        </Button>
+                        {staff?.id === l.ID && (
+                          <div>
+                            <p>
+                              {staff.people.length} {tr('人')} · {tr('待補護照')}{' '}
+                              {staff.people.filter((p) => !p.Provided).length}
                             </p>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </article>
-              ))}
+                            {staff.people.map((p) => (
+                              <p key={p.Code}>
+                                {p.Code} · {p.Name} · {tr(p.Provided ? '護照已填' : '待補護照')} ·{' '}
+                                {tr(
+                                  p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
+                                )}{' '}
+                                {registrationId(p.Room) && (
+                                  <>
+                                    {' '}
+                                    {roomIds.indexOf(p.Room) + 1} (
+                                    {staff.people.filter((x) => x.Room === p.Room).length})
+                                  </>
+                                )}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </article>
+                ))}
             </>
           ) : (
             <form
@@ -189,7 +221,10 @@ export function OverseasLinks({
                   Label: data.get('label'),
                   Password: data.get('password'),
                   Paused: edit?.Paused ?? false,
-                  Expires: new Date(data.get('expires') + '+08:00').toISOString(),
+                  Expires:
+                    edit && localTime(edit.Expires) === data.get('expires')
+                      ? edit.Expires
+                      : new Date(data.get('expires') + '+08:00').toISOString(),
                 })
               }}
             >
@@ -203,14 +238,17 @@ export function OverseasLinks({
                   required
                   type="datetime-local"
                   name="expires"
-                  defaultValue={
-                    edit
-                      ? new Date(Date.parse(edit.Expires) + 28800000).toISOString().slice(0, 16)
-                      : undefined
+                  step="1"
+                  defaultValue={localTime(edit?.Expires ?? deadline)}
+                  onChange={(e) =>
+                    warn(!!deadline && Date.parse(e.target.value + '+08:00') < Date.parse(deadline))
                   }
                 />
               </label>
               <label>
+                {early && (
+                  <strong role="status">{tr('連結會在護照及住宿期限前失效，負責人須提早完成補件。')}</strong>
+                )}
                 {tr(edit ? '新密碼（留空沿用）' : '密碼')}
                 <input
                   required={!edit}
