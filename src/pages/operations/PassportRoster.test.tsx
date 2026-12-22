@@ -156,6 +156,8 @@ it('moves a missing passport to overdue at its own deadline without another docu
     expect(screen.queryByText('River')).toBeNull()
     click(/已逾期 1/)
     expect(screen.getByText('River')).toBeVisible()
+    click('展延護照期限')
+    expect(screen.getByLabelText('展延至（台灣時間）')).toBeVisible()
     expect(call).toHaveBeenCalledTimes(1)
   } finally {
     vi.useRealTimers()

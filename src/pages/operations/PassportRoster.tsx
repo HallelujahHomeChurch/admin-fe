@@ -289,7 +289,7 @@ export function PassportRoster({api, event, version, assignment, endsAt, busy}: 
                 </Button>
               )}
             </div>
-            {person === p && selected && (
+            {selected && person?.Entry === p.Entry && person.Subject === p.Subject && person.Revision === p.Revision && (
               <div className="passport-detail">
                 {selected.action === 'passportRead' ? (
                   doc && (
