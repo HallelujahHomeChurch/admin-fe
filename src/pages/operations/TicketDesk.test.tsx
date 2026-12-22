@@ -649,29 +649,33 @@ it('offers the confirmed worksheet even before the first purchase and rechecks e
   }finally{click.mockRestore()}
 })
 
-it('keeps the zero-flight prompt openable after collapsing a new flight',async()=>{
+it.each([true,false])('previews a first flight after collapsing with custom name %s',async custom=>{
   const api=await setup()
   api.officeView.mockResolvedValue({...desk,flightGroups:[],rows:[{...desk.rows[0],flightGroup:undefined}]})
   fireEvent.click(screen.getByText('重新查詢'))
   await screen.findByText('尚未設定航班')
   expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(6)
   fireEvent.click(screen.getByRole('button',{name:'新增航班'}))
-  const name=await screen.findByLabelText('組別名稱')
-  fireEvent.change(name,{target:{value:'晨班'}})
+  expect(screen.queryByLabelText('組別名稱')).toBeNull()
+  if(custom){
+    fireEvent.click(await screen.findByText('自訂組名'))
+    fireEvent.change(screen.getByLabelText('組別名稱'),{target:{value:'晨班'}})
+  }
+  const name=await screen.findByLabelText(custom?'組別名稱':'去程航線')
   const summary=screen.getByText('新增航班',{selector:'summary'})
   fireEvent.click(summary)
   expect(name).not.toBeVisible()
   fireEvent.click(summary)
   expect(name).toBeVisible()
-  expect(name).toHaveValue('晨班')
-  expect(name).toHaveAttribute('name','flightGroupLabel')
+  if(custom)expect(name).toHaveValue('晨班')
   const fields={'去程航線':'TPE-KUL','去程日期':'2027-04-03','去程時間':'11:15','去程時區':'Asia/Taipei','去程航班':'JX725',
     '回程航線':'KUL-TPE','回程日期':'2027-04-08','回程時間':'17:20','回程時區':'Asia/Kuala_Lumpur','回程航班':'JX726'}
   for(const [label,value] of Object.entries(fields))fireEvent.change(screen.getByLabelText(label),{target:{value}})
+  if(!custom)expect(screen.getByText('組別名稱 · JX725 / JX726')).toBeVisible()
   fireEvent.click(screen.getByText('預覽異動'))
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'previewFlight',flightChange:{
-    kind:'upsert',name:'晨班',flight:{outFlight:'JX725',outTime:'11:15',backFlight:'JX726',backTime:'17:20'}}})
+    kind:'upsert',name:custom?'晨班':'JX725 / JX726',flight:{outFlight:'JX725',outTime:'11:15',backFlight:'JX726',backTime:'17:20'}}})
 })
 
 it('continues after claim through a fresh read and blocks dismissal during a pending purchase',async()=>{
@@ -759,4 +763,22 @@ it('removes the old document before the renewed desk reads the same person again
     expect(screen.queryByText('TESTDOC')).toBeNull()
     expect(screen.getByText('正在讀取護照資料')).toBeVisible()
   }finally{vi.useRealTimers()}
+})
+
+it('preserves the group label on edit and rejects a duplicate before preview',async()=>{
+  const api=await setup()
+  const flight={outRoute:'TPE-KUL',outFlight:'JX725',outDate:'2027-04-03',outTime:'11:15',outZone:'Asia/Taipei',
+    backRoute:'KUL-TPE',backFlight:'JX726',backDate:'2027-04-08',backTime:'17:20',backZone:'Asia/Kuala_Lumpur'}
+  const first={...group,flight}
+  api.officeView.mockResolvedValueOnce({...desk,flightGroups:[first,{...first,id:crypto.randomUUID(),name:'Other',default:false}]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  fireEvent.click(await screen.findByText(/管理航班 · 2/))
+  fireEvent.click(screen.getAllByText('編輯')[0])
+  fireEvent.change(screen.getByLabelText('去程航班'),{target:{value:'JX727'}})
+  const field=screen.getByLabelText('組別名稱')
+  expect(field).toHaveValue(first.name)
+  fireEvent.change(field,{target:{value:'other'}})
+  fireEvent.click(screen.getByText('預覽異動'))
+  expect(await screen.findByText(/請填寫未重複的組別名稱/)).toBeVisible()
+  expect(api.officeView).toHaveBeenCalledTimes(2)
 })
