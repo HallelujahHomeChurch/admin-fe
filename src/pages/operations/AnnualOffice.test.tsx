@@ -668,7 +668,7 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   expect(screen.getByText(/TEST-01.*TEST-02/)).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/已停用舊檔/}))
   fireEvent.click(confirm)
-  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'100'}})
+  fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'100'}})
   expect(requests).toHaveLength(1)
   await click('儲存購票紀錄')
   await screen.findByText(scenario==='valid'?'已登記購票':/未登記/)

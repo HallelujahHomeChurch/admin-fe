@@ -295,7 +295,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(write&&sent&&[400,401,403,404,409,410,422].includes(status))clearOperation(operationId)
       if(status===401||status===403){tell('權限或資料已變更，請重新查詢。');return}
       if([400,404,409,410,422].includes(status)){
-        tell(action==='charge'?'未登記。請查原交易與航段、確認實扣總額和付款人，已入帳請查詢原交易並更新購票資訊。':'資料或進度已變更，請核對最新版後再操作。')
+        tell(action==='charge'?'未能登記。請核對航段、金額和付款人。若已入帳，請從「查看紀錄」更新資料。':'資料或進度已變更，請核對最新版後再操作。')
         return
       }
       if(write&&!sent&&signal.aborted===false&&reason instanceof DOMException&&['QuotaExceededError','SecurityError'].includes(reason.name)){
@@ -573,7 +573,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   if(editing!==undefined)return <Sheet title={tr(editing?'更新購票資訊':'登記購票')} close={closePurchase} busy={busy}>
     {(busy||renewing||notice)&&<p role="status">{busy?tr('核對權限與資料中…'):renewing?tr('正在更新授權，請稍後再試。'):tr(notice)}</p>}
     {editable.length>0&&multi&&<div className="purchase-flight">
-      <Select label={tr(editable.length===selected.length?'航班':'尚未鎖定的乘客航班')} placeholder={tr('請選擇本筆購票的航班')} selectedKey={chosen}
+      <Select label={tr(editable.length===selected.length?'航班':'尚未鎖定的乘客航班')} placeholder={tr('請選擇航班')} selectedKey={chosen}
         onSelectionChange={id=>{dirty.current=true;setChoice(id)}}
         items={editable.length>1?[...flightOptions,{id:'individual',label:tr('依乘客分別選擇')}]:flightOptions}/>
       {chosen==='individual'&&editable.map(r=><Select key={r.code} label={duplicates.has(r.name)?r.name+' · '+r.code:r.name}
@@ -730,7 +730,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       <strong>{tr('已選 {0} 人',selected.length)}</strong>
       <Button variant="ghost" onPress={reset}>{tr('取消選取')}</Button>
       {hidden.length?<Button onPress={()=>clear('已選取')}>{tr('核對隱藏的 {0} 人',hidden.length)}</Button>:<>
-      {mixed&&completeRoutes&&<small>{tr('跨班登記僅限同一筆已扣款訂單。')}</small>}
+      {mixed&&completeRoutes&&<small>{tr('請確認這些乘客是同一筆付款。')}</small>}
       {verifiedGroups.length>0&&selected.length===1&&canVerify(selected[0])&&<Select label={tr('補登已確認航班')} hideLabel placeholder={tr('補登已確認航班')} selectedKey="" onSelectionChange={id=>submit({action:'previewFlight',flightChange:{kind:'verify',id},codes})}
         items={verifiedGroups.map(g=>({id:g.id,label:g.name+' · '+itinerary(g.flight)}))}/>}
       {canRecordSelection&&<>

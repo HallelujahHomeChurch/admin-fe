@@ -96,7 +96,9 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
   const alert=useRef<HTMLParagraphElement>(null)
   useEffect(()=>{if(error)alert.current?.focus()},[error])
   function changed(){if(dirty)dirty.current=true;fail('')}
-  const paidBy=payer==='office'?tr('辦公室'):names.get(payer)||payer||tr('請選擇付款人')
+  const name=names.get(payer)
+  const duplicate=name&&[...names].some(([code,label])=>code!==payer&&label===name)
+  const paidBy=payer==='office'?tr('辦公室'):duplicate?name+' · '+payer:name||payer||tr('請選擇付款人')
   function snapshot(data:FormData){
     const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)
     data.set('payer',payer)
@@ -133,26 +135,26 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
     if(matches.length)return
     const lines=allocations(amount).map(({code,leg,amount},i)=>({code,leg,amount,
       bookingCode:field('booking'+keys[i]),ticketNumber:field('ticket'+keys[i])}))
-    if(!existing&&mode==='passenger'&&!codes.includes(payer)){fail('請選擇實際付款人。');return}
+    if(!existing&&mode==='passenger'&&!codes.includes(payer)){fail('請選擇付款人。');return}
     if(!existing&&mode==='external'&&!/^P-[0-9]{4,8}$/.test(payer)&&!(manager&&names.has(payer)&&!codes.includes(payer))){
       fail('請選擇其他報名者或輸入有效的代墊人代號。');return
     }
     if(!ref||!order){fail('無法取得帳務編號，請重新查詢。');return}
     if(!purchaseDate||purchaseDate>today()){
-      fail('請填寫購票日，且不能晚於今天。');return
+      fail('請填寫購票日期，且不能晚於今天。');return
     }
     const channel=platform==='custom'?field('platform'):platform==='none'?'':platform
     if(channel&&!platformName.test(channel)){fail('購票平台名稱須以文字或數字開頭，最多 48 字，請檢查特殊符號。');return}
-    if(lines.some(l=>l.amount<1)||lines.reduce((s,l)=>s+l.amount,0)!==amount){fail('實扣總額不足，請核對金額、人數與航段。');return}
+    if(lines.some(l=>l.amount<1)||lines.reduce((s,l)=>s+l.amount,0)!==amount){fail('金額過低，請核對人數和航段。');return}
     save({amount,lines,date,purchaseDate,ref,order,payer,platform:channel||undefined,
       platformOrder:field('platformOrder'),bookingCode:field('bookingCode'),revision:existing?.revision},
       snapshot(data))
   }}>
     <div className="annual-query purchase-facts">
-      <label>{tr('實扣總額')}<Input placeholder="NT$"  required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount??values?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>
-      <DatePicker label={tr('購票日')} isRequired labels={dateLabels('選擇購票日')} value={purchaseDate}
+      <label>{tr('金額')}<Input placeholder={single?'NT$':tr('{0} 人合計（NT$）',codes.length)} required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount??values?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>
+      <DatePicker label={tr('購票日期')} isRequired labels={dateLabels('選擇購票日')} value={purchaseDate}
         onChange={v=>{changed();setPurchase(v??'')}}/>
-      <label>{tr('航空公司訂位代號（PNR）')}<Input name="bookingCode" onChange={uppercase} defaultValue={(values?.bookingCode??existing?.bookingCode)?.toUpperCase()}/></label>
+      <label>{tr(parts.length>1?'共用訂位代號（PNR）':'航空公司訂位代號（PNR）')}<Input name="bookingCode" onChange={uppercase} defaultValue={(values?.bookingCode??existing?.bookingCode)?.toUpperCase()}/></label>
     </div>
     <div className="ticket-passengers">
       <strong>{tr('乘客與票號')}</strong>
@@ -169,26 +171,26 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
         }}
         items={[...Object.entries(legs).map(([id,name])=>({id,label:tr(id==='both'?'去回程':name)})),
           ...(part.leg||parts.length<100?[{id:'split',label:tr('去回程分開填寫')}]:[])]}/>}
-      {(parts.length>1||!!part.bookingCode||!!tickets['booking'+keys[i]])&&<label>{tr('個別訂位代號（PNR）')}<Input key={combinedFrom[part.code]} name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
+      {(parts.length>1||!!part.bookingCode||!!tickets['booking'+keys[i]])&&<label>{tr('個別訂位代號（PNR）')}<Input key={combinedFrom[part.code]} placeholder={tr('不同才填')} name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
       <label className="ticket-number">{tr('電子機票編號')}<Input key={combinedFrom[part.code]} name={'ticket'+keys[i]} placeholder="123-4567890123" defaultValue={tickets['ticket'+keys[i]]??part.ticketNumber}/></label>
     </div>)}
     <div className="purchase-options">
     <details className="ticket-extra">
-      <summary>{tr('更多資訊')}</summary>
+      <summary>{tr('購票平台與訂單編號')}</summary>
       <div className="annual-query">
         <Select label={tr('購票平台')} selectedKey={platform} onSelectionChange={id=>{changed();setPlatform(id)}}
-          items={[{id:'none',label:tr('未填寫')},...platforms.map(id=>({id,label:tr(id)})),{id:'custom',label:tr('其他自行輸入')}]}/>
+          items={[{id:'none',label:tr('未填寫')},...platforms.map(id=>({id,label:tr(id)})),{id:'custom',label:tr('其他（自行輸入）')}]}/>
         {platform==='custom'&&<Field label={tr('購票平台名稱')} name="platform" maxLength={48} defaultValue={platforms.includes(initialPlatform)?'':initialPlatform}/>}
         <Field label={tr('訂單編號')} name="platformOrder" defaultValue={values?.platformOrder??existing?.platformOrder}/>
       </div>
     </details>
     </div>
-    {mixed&&<label key={receiptKey}><Checkbox required/>{tr('已核對跨班整單、付款人及每人航段，確認實際已扣款且尚未入帳')}</label>}
+    {mixed&&<label key={receiptKey}><Checkbox required/>{tr('已核對付款人及每人航班，確認為同一筆付款且尚未登記')}</label>}
     <div className="ticket-footer">
-      {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。請核對原紀錄，補票號請用「更新購票資訊」。')}</p>}
+      {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。補票號請從「查看紀錄」進入「更新購票資訊」。')}</p>}
       {error&&!matches.length&&<p className="purchase-error" ref={alert} tabIndex={-1} role="alert">{tr(error)}</p>}
       {!existing&&<small>
-        {parts.length>1&&<strong className="purchase-check">{paidBy} · {tr('已選 {0} 人',codes.length)} · NT$ {total.toLocaleString('en-US')}</strong>}{tr('儲存後票款會自動入帳，並鎖定乘客資料與航班。')}</small>}
+        {parts.length>1&&<strong className="purchase-check">{paidBy} · {tr('{0} 人合計',codes.length)} NT$ {total.toLocaleString('en-US')}</strong>}{tr('儲存後票款會自動入帳，並鎖定乘客資料與航班。')}</small>}
       {cancel&&<Button variant="secondary" type="button" onPress={cancel}>{tr('取消')}</Button>}
       <Button type="submit" isDisabled={pending||matches.length>0}>{tr(existing?'儲存變更':'儲存購票紀錄')}</Button>
     </div>
