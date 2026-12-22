@@ -149,7 +149,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
           {view.status==='draft'?<>
             {!unified&&<><b>{tr('已選')} {selection.length} {tr('人')}</b>
             <Button variant="primary" isDisabled={!selection.length||!canEdit} onPress={register}>{tr('登記購票')}</Button></>}
-            <Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('新增代墊人')}</Button>
+            {!unified&&<Button variant="secondary" isDisabled={!canEdit} onPress={()=>open({action:'payer'})}>{tr('新增代墊人')}</Button>}
           </>:<Button onPress={openLedger}>{tr(statuses[view.status])} · {tr('前往費用')}</Button>}
           <Button variant="secondary" isDisabled={busy} onPress={()=>verify(()=>detail(''))}>{tr('歷次票款')} · {history.receipts.length}</Button>
           <Button variant="ghost" isDisabled={busy||!!delay||!!selection.length} onPress={retry}>{tr('更新票款')}</Button>
@@ -203,5 +203,6 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         post={async command=>{await post(command);if(command.code&&recorded.current===command)pick(command.code)}}/>}
     </>
   }
-  return {payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
+  const payers=new Map(view?.rows.filter(r=>r.mode!=='pending'&&r.mode!=='payer'&&aliases.has(r.code)).map(r=>[r.code,aliases.get(r.code)!]))
+  return {payers,payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
 }

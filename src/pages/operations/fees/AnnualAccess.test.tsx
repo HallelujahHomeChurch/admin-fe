@@ -75,7 +75,7 @@ function setup({assigned=false,ended=false,available=true,exporting=false,export
 }
 it.each([false,true])('opens bound fee commands through the desk without general permissions, assigned %s',async assigned=>{
   const {query,decide,legacy,office,scope,challenge,view}=setup({assigned})
-  const tabs=['名單','訂票','住宿','費用',...assigned?[]:['報名表單']]
+  const tabs=['名單','機票','住宿','費用',...assigned?[]:['報名表單']]
   const nav=async()=>within(await screen.findByRole('navigation',{name:'報名作業'})).getAllByRole('button').map(b=>b.textContent)
   expect(await nav()).toEqual(tabs)
   await screen.findByRole('navigation',{name:'報名作業'})
@@ -198,8 +198,8 @@ it('returns to 訂票 from multiple legs and restores draft only on the original
   fill('航段','back')
   await click(/合成同工0.*回程/)
   await click('平分本筆')
-  await click(/暫存並回訂票/)
-  await waitFor(()=>expect(screen.getByRole('button',{name:'訂票'})).toHaveAttribute('aria-current','page'))
+  await click(/暫存並回機票/)
+  await waitFor(()=>expect(screen.getByRole('button',{name:'機票'})).toHaveAttribute('aria-current','page'))
   await click('費用')
   await screen.findByText(/恢復未送出/)
   expect(screen.getByLabelText(/ABCD1234-01 · 去程/)).toHaveValue('950')
@@ -285,7 +285,7 @@ it('discards a suspended purchase after a ticket changed the ledger source',asyn
   await click('登記購票')
   fill('本筆金額（元）','1900')
   expect(screen.getByText(/訂票或帳目變更後需重新填寫/)).toBeVisible()
-  await click(/暫存並回訂票/)
+  await click(/暫存並回機票/)
   await screen.findByRole('navigation',{name:'報名作業'})
   view.version=crypto.randomUUID()
   await click('費用')
@@ -325,7 +325,7 @@ async function ticketRoster(assigned=false) {
     row[4]='已出票'
   })
   view.entries=[]; view.operationIds=[]
-  await click('訂票')
+  await click('機票')
   await screen.findByRole('checkbox',{name:'選取乘客 '+ctx.people[0]})
   return ctx
 }
@@ -383,7 +383,7 @@ it('requires checking the original operation across desks when the response is l
 it('checks the current assignment before revealing fares on the ticket tab',async()=>{
   const ctx=setup({assigned:true})
   ctx.office.assignmentId=crypto.randomUUID()
-  await click('訂票')
+  await click('機票')
   await screen.findByText('無法核對票款，請重新查詢。')
   expect(ctx.query.mock.calls.some(([q])=>q.eventId&&q.annualSettlement)).toBe(false)
   expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
@@ -430,12 +430,12 @@ it('allows entering a single charge directly from passenger details without rese
   expect(view.entries[0].lines).toEqual([{code:a,leg:'both',amount:8200}])
 })
 
-it.each(['名單','訂票'])('guards close from %s while a charge is outstanding or unconfirmed',async tab=>{
+it.each(['名單','機票'])('guards close from %s while a charge is outstanding or unconfirmed',async tab=>{
   const {people:[a],roster,view,decide}=setup({assigned:true})
   roster.rows[0].splice(3,2,'請辦公室協助訂票','已交辦')
   Object.assign(roster,{batchId:crypto.randomUUID(),officeCases:{[a]:{version:crypto.randomUUID(),kind:'order'}}})
   view.rows[0].booking='assigned'
-  if (tab==='訂票')await click(tab)
+  if (tab==='機票')await click(tab)
   await click('查原訂單')
   const details=within(await screen.findByRole('dialog'))
   expect(details.queryByText('查證未購票')).toBeNull()

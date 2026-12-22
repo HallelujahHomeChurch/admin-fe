@@ -301,7 +301,7 @@ it('preserves the original ledger order while the general shortcut opens the tic
   render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
     tickets={tickets} memory={{}} capture={{current:null}} view={view} grants={grants}
     busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
-  await click('前往訂票')
+  await click('前往機票')
   expect(tickets).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByText(/^歷次登記/))
   fireEvent.click(await screen.findByText('同訂單再登一筆'))

@@ -197,7 +197,7 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
         {error&&<p role="alert">{tr(error)}</p>}
         {ticket&&tickets&&!invalid&&receipts&&<><small>{tr('限查資料，訂票或帳目變更後需重新填寫。')}</small>
           <Button type="button" variant="secondary" isDisabled={busy}
-          onPress={()=>{save();tickets()}}>{tr('暫存並回訂票（5 分鐘）')}</Button></>}
+          onPress={()=>{save();tickets()}}>{tr('暫存並回機票（5 分鐘）')}</Button></>}
         {action!=='payer'&&<Button type="submit" variant={action==='void'||action==='reopen'?'danger':'primary'} isDisabled={locked}>
           {tr(busy?'登記中…':['publish','close','reopen','notify','void'].includes(action)?actions[action]:'確認登記')}</Button>}
       </footer>}

@@ -31,16 +31,16 @@ export function createTicketDraftStore():Store{
 export const DraftContext=createContext<Store|undefined>(undefined)
 export function useTicketDraft(){return useContext(DraftContext)}
 export function draftBasis(codes:string[],desk:{
-  ticketRevision?:string;flightRevision?:string;rows:{code:string;state:string;bookingState?:string;flightGroup?:{id:string;version:string}}[]
+  ticketRevision?:string;flightRevision?:string;rows:{purchaseBasis?:string;code:string;state:string;bookingState?:string;flightGroup?:{id:string;version:string}}[]
   selectedPurchases?:Purchase[];purchases?:Purchase[]
 }){
   if(!desk.ticketRevision||!desk.selectedPurchases||!desk.purchases)return
   const rows=codes.map(code=>desk.rows.find(row=>row.code===code))
-  if(rows.some(r=>!r||!['assigned','issued'].includes(r.state)))return
+  if(rows.some(r=>!r||(r.state==='ready'?(!r.purchaseBasis||!r.flightGroup):!['assigned','issued'].includes(r.state))))return
   const revisions=(items:Purchase[])=>items.map(p=>[p.ref,p.revision,p.lines.map(l=>[l.code,l.leg,l.amount]).sort()]).sort()
   const related=desk.purchases.filter(p=>p.lines.some(l=>codes.includes(l.code)))
   if([...related,...desk.selectedPurchases].some(p=>!p.revision))return
-  return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.flightGroup?.id,r?.flightGroup?.version]),revisions(desk.selectedPurchases),revisions(related)])
+  return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.purchaseBasis,r?.flightGroup?.id,r?.flightGroup?.version]),revisions(desk.selectedPurchases),revisions(related)])
 }
 
 // Only refresh defaults. A manually entered internal order can link separate charges.
@@ -67,6 +67,7 @@ export function draftValues(data:FormData,keys:string[]){
   keep('payer',/^(office|P-[0-9]{4,8}|[A-Z0-9]{8}-[0-9]{2,3})$/)
   keep('bookingCode',identifier)
   keep('platformOrder',identifier)
+  keep('platform',platformName)
   for(const key of keys){
     keep('ticket'+key,identifier)
     keep('booking'+key,identifier)
@@ -75,3 +76,5 @@ export function draftValues(data:FormData,keys:string[]){
   }
   return values
 }
+
+export const platformName = /^[\p{L}\p{N}][\p{L}\p{N} .&()（）／_/-]{0,47}$/u

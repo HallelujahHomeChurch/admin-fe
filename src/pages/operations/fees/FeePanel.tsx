@@ -99,7 +99,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
-      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&deskEvent?(code?'登記票款':tickets?'前往訂票':actions.buy):actions[action])}</Button>
+      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&deskEvent?(code?'登記票款':tickets?'前往機票':actions.buy):actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')
@@ -143,7 +143,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
       </div>}
       {closed&&<p>{tr('所有差額已結清，通知均已確認。')}</p>}
       {rows.some(r=>r.mode==='pending')&&
-        <p className="fee-warning">{tr('請在會前回名單核實待審資格，並在訂票頁完成出票或異動追蹤，再重新查詢費用。')}</p>}
+        <p className="fee-warning">{tr('請在會前回名單核實待審資格，並在機票頁完成出票或異動追蹤，再重新查詢費用。')}</p>}
       {blockers.length>0&&<details className="fee-exceptions" open>
         <summary>{tr('待核對')} · {blockers.length}</summary><ul className="fee-scroll">
           {blockers.map((b,i)=>{
