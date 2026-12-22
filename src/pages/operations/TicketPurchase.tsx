@@ -12,7 +12,7 @@ export type Purchase={
   lines:(Line&{bookingCode?:string;ticketNumber?:string})[]
 }
 
-export function TicketPurchase({capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
+export function TicketPurchase({pending,capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{pending?:boolean;capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
   const tr=useStaffCopy()
   const form=useRef<HTMLFormElement>(null)
   const values=restore?.values
@@ -54,6 +54,7 @@ export function TicketPurchase({capture,payerPanel,mixed,restore,stash,headingRe
     if(extra)extra.open=true
   }} onSubmit={e=>{
     e.preventDefault()
+    if(pending)return
     const data=new FormData(e.currentTarget)
     const field=(key:string)=>String(data.get(key)??'').trim()
     const lines=parts.map(({code},i)=>({code:code!,leg:field('leg'+keys[i]) as Line['leg'],amount:Number(field('amount'+keys[i])),
@@ -123,7 +124,7 @@ export function TicketPurchase({capture,payerPanel,mixed,restore,stash,headingRe
       <label><input type="checkbox" required name="confirmDuplicate"/>{tr('同一航段另有扣款，已核實為不同交易')}</label></div>}
     <div className="ticket-footer">
       {cancel&&<Button variant="secondary" type="button" onPress={cancel}>{tr('返回核對')}</Button>}
-      <Button type="submit">{tr(existing?'儲存變更':'登記並完成訂票')}</Button>
+      <Button type="submit" isDisabled={pending}>{tr(existing?'儲存變更':'登記並完成訂票')}</Button>
     </div>
   </form>
   </>
