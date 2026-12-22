@@ -9,7 +9,7 @@ import { beforeAll,afterAll,expect, it, vi } from 'vitest'
 import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
 
-import { TicketPurchase } from './TicketPurchase'
+import { TicketPurchase, type Purchase } from './TicketPurchase'
 import { ticketSheet,workSheet } from './ticket-tools'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
@@ -87,7 +87,7 @@ it('checks uncertain purchases by operation ID without replay',async()=>{
 it('uses the same form for historical purchases and splits the charge across passengers',()=>{
   const save=vi.fn()
   render(<TicketPurchase names={new Map([[code,'合成甲']])} nextRef="T-0001" nextOrder="O-0001" codes={[code,other]} save={save}/>)
-  expect(screen.getByText(/進階帳務設定/)).toHaveTextContent(today())
+  expect(screen.queryByText(/進階帳務設定/)).toBeNull()
   fireEvent.click(screen.getByLabelText('辦公室付款'))
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
   fireEvent.click(screen.getByText('儲存購票紀錄'))
@@ -285,10 +285,10 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
   fireEvent.click(await screen.findByText('合成甲'))
   fireEvent.click(await screen.findByText('編輯紀錄'))
   expect(screen.getByLabelText('電子機票編號')).toBeEnabled()
-  expect(screen.getByText('交易日').closest('.hhc-date-picker')).toHaveAttribute('data-disabled')
+  expect(screen.queryByText('交易日')).toBeNull()
   fireEvent.click(screen.getByText('取消'))
   fireEvent.click(screen.getByText('登記購票'))
-  expect(screen.getByText(/進階帳務設定/)).toHaveTextContent(today())
+  expect(screen.queryByText(/進階帳務設定/)).toBeNull()
 })
 
 it('checks an assigned passenger before opening a single charge and keeps dates together by default',async()=>{
@@ -300,7 +300,7 @@ it('checks an assigned passenger before opening a single charge and keeps dates 
   expect(api.officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
   expect(screen.queryByText('平分本筆')).toBeNull()
   expect(screen.queryByLabelText('分攤金額')).toBeNull()
-  expect(screen.getByLabelText('交易編號')).not.toBeVisible()
+  expect(screen.queryByLabelText('交易編號')).toBeNull()
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'12629'}})
   api.officeView.mockResolvedValueOnce({...current,rows:current.rows.map(r=>r.code===other?{...r,state:'issued',paid:true}:r)})
   fireEvent.click(screen.getByText('儲存購票紀錄'))
@@ -366,8 +366,10 @@ it('recovers a rejected concurrent purchase with fresh defaults and no automatic
   fireEvent.click(resume)
   expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
   expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012300')
-  expect(screen.getByLabelText('交易編號')).toHaveValue('T-0002')
+  expect(screen.queryByLabelText('交易編號')).toBeNull()
   expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk.action).toBe('charges')
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  await waitFor(()=>expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk.purchase).toMatchObject({ref:'T-0002',order:'O-0002'}))
 })
 it.each([false,true])('rechecks a hidden draft before restoring it, changed revision %s',async changed=>{
   const api=await setup()
@@ -399,8 +401,8 @@ it.each([false,true])('rechecks a hidden draft before restoring it, changed revi
     }else{
       expect(await screen.findByLabelText('實扣總額')).toHaveValue(12629)
       expect(screen.getByLabelText('電子機票編號')).toHaveValue('0012300')
-      expect(screen.getByLabelText('交易編號')).toHaveValue('T-0002')
-      expect(screen.getByLabelText('內部訂單')).toHaveValue('O-0002')
+      expect(screen.queryByLabelText('交易編號')).toBeNull()
+      expect(screen.queryByLabelText('內部訂單')).toBeNull()
     }
     expect(api.officeView.mock.calls.at(-1)?.[0].ticketDesk).toMatchObject({action:'charges',codes:[other]})
   }finally{hidden.mockRestore()}
@@ -858,4 +860,20 @@ it('divides by passenger before splitting a separate round trip',()=>{
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'3001'}})
   fireEvent.click(screen.getAllByLabelText('去回程資料不同')[0])
   expect(screen.getAllByLabelText('分攤金額').map(el=>(el as HTMLInputElement).value)).toEqual(['751','750','1500'])
+})
+it('preserves the original accounting date and IDs when correcting ticket details',()=>{
+  const save=vi.fn()
+  const existing:Purchase={ref:'T-0010',order:'O-0012',date:'2025-02-04',purchaseDate:'2025-02-03',payer:'office',amount:500,lines:[{code,leg:'both',amount:500}]}
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save} existing={existing} nextRef="T-0020" nextOrder="O-0020"/>)
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'123-4567890123'}})
+  fireEvent.click(screen.getByText('儲存變更'))
+  expect(save.mock.calls[0][0]).toMatchObject({...existing,lines:[{...existing.lines[0],ticketNumber:'123-4567890123'}]})
+})
+it('does not save when the ledger did not supply IDs',()=>{
+  const save=vi.fn()
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save}/>)
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert')).toHaveTextContent('無法取得帳務編號')
 })

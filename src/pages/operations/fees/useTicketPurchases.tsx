@@ -157,7 +157,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         {selection.length>0&&<div className="ticket-chosen">{selection.map(c=>
           <button key={c} type="button" disabled={busy} onClick={()=>toggle(c)} aria-label={tr('移除')+' '+c}>{person(c)} ×</button>)}
           <Button size="sm" variant="ghost" isDisabled={busy} onPress={()=>select([])}>{tr('清除選取')}</Button></div>}
-        {receipt!==undefined&&<TicketReceipts history={history} view={view} person={person} focus={receipt}
+        {receipt!==undefined&&<TicketReceipts allowAdditionalCharge={!unified} history={history} view={view} person={person} focus={receipt}
           close={()=>detail(undefined)} edit={canEdit?open:undefined}/>}
       </>}
     {editor&&view&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}

@@ -67,7 +67,7 @@ export function FeeForm({view,editor,person,busy,post,close,memory,restored,name
       <label>{tr('交易碼')}<input required name="ref" defaultValue={fields?.ref??nextCode(view.entries,'T')} pattern="T-[0-9]{4,8}" placeholder="T-0001"/></label>
       <label>{tr('交易日（台灣）')}<input required name="date" type="date" defaultValue={fields?.date??today()} max={today()} min={source?.date}/></label>
     </div>
-    <small>{tr(action==='buy'?'可修改建議代碼。同一訂單可分次付款，每次實扣用新的交易碼。':'建議交易碼可修改，每筆實際收付使用不同交易碼。')}</small>
+    <small>{tr(action==='buy'?'每筆實際扣款只登記一次。多人共用一筆扣款時，請在同一筆分攤。':'建議交易碼可修改，每筆實際收付使用不同交易碼。')}</small>
     <label>{tr('本筆金額（元）')}<input required pattern={numeric} name="amount" inputMode="numeric" value={amount}
       onChange={e=>{if(/^\d{0,8}$/.test(e.target.value))setAmount(e.target.value)}}/></label>
   </>

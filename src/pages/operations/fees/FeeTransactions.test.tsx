@@ -205,7 +205,7 @@ it('only links an exact participant code and keeps name-free finance navigation 
   expect(locate).toHaveBeenCalledWith(first)
   fireEvent.click(screen.getByText(/^歷次登記/))
   fireEvent.click(await screen.findByText(/T-0001 · O-0001/))
-  expect(screen.queryByRole('button',{name:/平台實退|同訂單再登一筆|沖銷錯帳/})).toBeNull()
+  expect(screen.queryByRole('button',{name:/平台實退|補登另一筆實扣款|沖銷錯帳/})).toBeNull()
 })
 it('navigates outstanding notifications and balances without implicitly posting or closing',()=>{
   const {view}=fixture()

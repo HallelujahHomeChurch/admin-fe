@@ -58,7 +58,7 @@ export function FeeHistory({view,person,code,grants,disabled,edit}:Props) {
         {open&&e.ref&&!voided&&<div className="fee-actions">
           {e.action==='buy'&&view.status==='draft'&&mayWrite('buy',grants)&&passengers.length>0&&passengers.every(p=>canSelect.has(p))&&
             <Button size="sm" variant="secondary" isDisabled={disabled}
-              onPress={()=>edit({action:'buy',order,passengers,segments:e.lines})}>{tr('同訂單再登一筆')}</Button>}
+              onPress={()=>edit({action:'buy',order,passengers,segments:e.lines})}>{tr('補登另一筆實扣款')}</Button>}
           {links?.get(e.ref)?.map(({action,source})=>{
             const byPassenger=code && e.lines?.some(l=>l.code===code) && action!=='void'
             if (byPassenger && !source.lines?.some(l=>l.code===code)) return null

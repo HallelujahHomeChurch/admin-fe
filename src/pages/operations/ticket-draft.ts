@@ -2,11 +2,10 @@ import { createContext, useContext } from 'react'
 import type { Purchase } from './TicketPurchase'
 
 export type DraftFields = {
-  values:Record<string,string>;date:string;purchaseDate?:string;ownDate:boolean
+  values:Record<string,string>;purchaseDate:string
   payer:string;split?:string[]
 }
 export type TicketDraft={
-  autoRef:boolean;autoOrder:boolean
   scope:string;until:number;codes:string[];basis:string;fields:DraftFields;editing?:string
 }
 type Store={captureUnsent?:()=>void;read:(scope:string)=>TicketDraft|undefined;save:(d:TicketDraft)=>void;clear:()=>void}
@@ -43,16 +42,6 @@ export function draftBasis(codes:string[],desk:{
   return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.purchaseBasis,r?.flightGroup?.id,r?.flightGroup?.version]),revisions(desk.selectedPurchases),revisions(related)])
 }
 
-// Only refresh defaults. A manually entered internal order can link separate charges.
-export function restoredFields(draft:TicketDraft,desk:{nextRef?:string;nextOrder?:string}){
-  const values={...draft.fields.values}
-  if(!draft.editing){
-    if(draft.autoRef)values.ref=desk.nextRef??''
-    if(draft.autoOrder)values.order=desk.nextOrder??''
-  }
-  return {...draft.fields,values}
-}
-
 const identifier=/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/
 const money=/^[0-9]{1,10}$/
 export function draftValues(data:FormData,keys:string[]){
@@ -61,8 +50,6 @@ export function draftValues(data:FormData,keys:string[]){
     const value=data.get(key)
     if(typeof value==='string'&&(value===''||pattern.test(value)))values[key]=value
   }
-  keep('ref',/^T-[0-9]{4,8}$/)
-  keep('order',/^O-[0-9]{4,8}$/)
   keep('amount',money)
   keep('payer',/^(office|P-[0-9]{4,8}|[A-Z0-9]{8}-[0-9]{2,3})$/)
   keep('bookingCode',identifier)

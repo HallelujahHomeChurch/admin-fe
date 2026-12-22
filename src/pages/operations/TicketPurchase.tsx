@@ -32,9 +32,10 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
   const initialPlatform=values?.platform??existing?.platform??''
   const [platform,setPlatform]=useState(!initialPlatform?'none':platforms.includes(initialPlatform)?initialPlatform:'custom')
   const dateLabels=(calendar:string)=>({calendar:tr(calendar),previous:tr('上個月'),next:tr('下個月')})
-  const [date,change]=useState(restore?.date??existing?.date??today())
-  const [purchaseDate,setPurchase]=useState(restore?.purchaseDate??existing?.purchaseDate)
-  const [ownDate,separateDate]=useState(restore?.ownDate??false)
+  const [purchaseDate,setPurchase]=useState(restore?.purchaseDate??existing?.purchaseDate??existing?.date??today())
+  const date=existing?.date??purchaseDate
+  const ref=existing?.ref??nextRef
+  const order=existing?.order??nextOrder
   const [total,setTotal]=useState(existing?.amount??Number(values?.amount||0))
   const [split,setSplit]=useState(restore?.split??[])
   type Part=Partial<Purchase['lines'][number]>&{code:string}
@@ -80,7 +81,7 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     data.set('payer',payer)
     segments.forEach((line,i)=>data.set('leg'+keys[i],line.leg))
     if(platform!=='custom')data.set('platform',platform==='none'?'':platform)
-    return {values:draftValues(data,keys),date:valid(date)?date:'',purchaseDate:purchaseDate&&valid(purchaseDate)?purchaseDate:undefined,ownDate,payer:mode,split}
+    return {values:draftValues(data,keys),purchaseDate:valid(purchaseDate)?purchaseDate:'',payer:mode,split}
   }
   function captureUnsent(){
     const el=form.current
@@ -114,21 +115,22 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     if(!existing&&mode==='external'&&!/^P-[0-9]{4,8}$/.test(payer)&&!(manager&&names.has(payer)&&!codes.includes(payer))){
       fail('請選擇其他報名者或輸入有效的代墊人代號。');return
     }
-    if(!date||!(purchaseDate??date)||date>today()||(purchaseDate??date)>today()){
-      fail('購票日與交易日皆須填寫，且不能晚於今天。');return
+    if(!ref||!order){fail('無法取得帳務編號，請重新查詢。');return}
+    if(!purchaseDate||purchaseDate>today()){
+      fail('請填寫購票日，且不能晚於今天。');return
     }
     const channel=platform==='custom'?field('platform'):platform==='none'?'':platform
     if(channel&&!platformName.test(channel)){fail('購票平台名稱須以文字或數字開頭，最多 48 字，請檢查特殊符號。');return}
     if(lines.reduce((s,l)=>s+l.amount,0)!==amount){fail('分攤金額合計須等於實扣總額。');return}
-    save({amount,lines,date,purchaseDate:purchaseDate??date,ref:field('ref'),order:field('order'),payer,platform:channel||undefined,
+    save({amount,lines,date,purchaseDate,ref,order,payer,platform:channel||undefined,
       platformOrder:field('platformOrder'),bookingCode:field('bookingCode'),revision:existing?.revision,confirmDuplicate:data.has('confirmDuplicate'),
       reviewedRevisions:matches.length?matches.map(p=>p.revision!):undefined},
       snapshot(data))
   }}>
     <div className="annual-query purchase-facts">
       <label>{tr('實扣總額')}<Input placeholder="NT$"  required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount??values?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>
-      <DatePicker label={tr('購票日')} isRequired labels={dateLabels('選擇購票日')} value={purchaseDate??date}
-        onChange={v=>{changed();setPurchase(v??'');if(!existing&&!ownDate)change(v??'')}}/>
+      <DatePicker label={tr('購票日')} isRequired labels={dateLabels('選擇購票日')} value={purchaseDate}
+        onChange={v=>{changed();setPurchase(v??'')}}/>
       <label>{tr('航空公司訂位代號（PNR）')}<Input name="bookingCode" onChange={uppercase} defaultValue={(values?.bookingCode??existing?.bookingCode)?.toUpperCase()}/></label>
     </div>
     <div className="ticket-passengers">
@@ -155,15 +157,6 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
           items={[{id:'none',label:tr('未填寫')},...platforms.map(id=>({id,label:tr(id)})),{id:'custom',label:tr('其他自行輸入')}]}/>
         {platform==='custom'&&<Field label={tr('購票平台名稱')} name="platform" maxLength={48} defaultValue={platforms.includes(initialPlatform)?'':initialPlatform}/>}
         <Field label={tr('訂單編號')} name="platformOrder" defaultValue={values?.platformOrder??existing?.platformOrder}/>
-      </div>
-    </details>
-    <details className="ticket-extra" open={!existing&&(!nextRef||!nextOrder)}>
-      <summary>{tr('進階帳務設定')} · {tr('交易日')} {date}</summary>
-      <div className="annual-query">
-        <DatePicker label={tr('交易日')} isRequired isDisabled={!!existing} labels={dateLabels('選擇交易日')} value={date}
-          onChange={v=>{changed();separateDate(true);change(v??'')}}/>
-        <Field label={tr('交易編號')} isRequired isReadOnly={!!existing} name="ref" pattern="T-[0-9]{4,8}" placeholder="T-0001" defaultValue={existing?.ref??values?.ref??nextRef}/>
-        <Field label={tr('內部訂單')} isRequired isReadOnly={!!existing} name="order" pattern="O-[0-9]{4,8}" placeholder="O-0001" defaultValue={existing?.order??values?.order??nextOrder}/>
       </div>
     </details>
     </div>

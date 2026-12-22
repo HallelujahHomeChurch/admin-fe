@@ -5,7 +5,7 @@ import { TicketRoster } from './ticket-roster'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { OfficeClock, useVisibleOffice } from './office-session'
 import './ticket-sheet.css'
-import { draftBasis, restoredFields, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
+import { draftBasis, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
 import { TicketReport } from './TicketReport'
 import { legs } from './fees/ledger'
 import { downloadTickets, legStatus, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
@@ -256,7 +256,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         offer(undefined)
         const original=restore.editing?next.selectedPurchases?.find(p=>p.ref===restore.editing):null
         if(unchanged&&original!==undefined){
-          target=original;restored=restoredFields(restore,next)
+          target=original;restored=restore.fields
           tell('已恢復草稿，請核對後送出。')
         }else tell('交易或乘客資料已變更，請重新核對。')
       }
@@ -526,8 +526,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   function snapshot(fields:DraftFields):TicketDraft|undefined{
     const basis=draftBasis(codes,desk)
     if(!basis||!drafts||savedOperation(operationScope))return
-    return {scope:draftKey,codes,basis,autoRef:fields.values.ref===desk.nextRef,
-      autoOrder:fields.values.order===desk.nextOrder,until:Date.parse(desk.until),fields,editing:editing?.ref}
+    return {scope:draftKey,codes,basis,until:Date.parse(desk.until),fields,editing:editing?.ref}
   }
   function closePurchase(){
     if(dirty.current&&!window.confirm(tr('捨棄尚未儲存的購票資料？')))return

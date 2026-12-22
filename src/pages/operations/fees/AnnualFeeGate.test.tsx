@@ -304,7 +304,7 @@ it('preserves the original ledger order while the general shortcut opens the tic
   await click('前往機票')
   expect(tickets).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByText(/^歷次登記/))
-  fireEvent.click(await screen.findByText('同訂單再登一筆'))
+  fireEvent.click(await screen.findByText('補登另一筆實扣款'))
   expect(await screen.findByLabelText('訂單碼')).toHaveValue('O-0001')
   expect(tickets).toHaveBeenCalledTimes(1)
 })
