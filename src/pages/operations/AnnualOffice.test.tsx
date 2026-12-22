@@ -158,7 +158,7 @@ it('keeps full ticket data out of the menu and returns to the roster after a sta
   data.officeCases={[code]:{kind:'order',version:crypto.randomUUID()}}
   const {officeView}=await desk(data)
   fireEvent.click(screen.getByText('更多'))
-  await click('代訂機票表')
+  await click('訂票')
   await click('查原訂單')
   await screen.findByRole('dialog')
   expect(officeView).toHaveBeenCalledTimes(1)

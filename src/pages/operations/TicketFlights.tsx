@@ -23,8 +23,10 @@ export function TicketFlights({groups,rows,preview}:{groups:GroupFlight[];rows:{
     const item=counts.get(key(group))
     return tr('共 {0} 人，已鎖定 {1} 人',item?.people??0,item?.locked??0)
   }
-  return <details className="ticket-setup">
-    <summary>{tr('管理航班')} · {groups.length}</summary>
+  return <details className="ticket-setup" open={editing!==undefined||undefined}>
+    <summary onClick={e=>{
+      if(!groups.length&&editing===undefined&&!e.currentTarget.parentElement?.hasAttribute('open')){e.preventDefault();edit(null)}
+    }}>{groups.length?tr('管理航班')+' · '+groups.length:tr('新增航班')}</summary>
     <p>{tr('單組自動套用。多組由辦公室安排，新委託先列待安排。已交辦者保留原班次。')}</p>
     {groups.map((group,i)=><div key={group.id}>
       <b>{group.name} {group.default&&tr('預設')}</b> · {itinerary(group.flight)} · {count(group)}
@@ -38,7 +40,7 @@ export function TicketFlights({groups,rows,preview}:{groups:GroupFlight[];rows:{
       <summary>{tr('已封存的航班版本')} · {archived.length}</summary>
       {archived.map(({group})=><p key={key(group)}>{group.name} · v{group.version.slice(0,8)} · {itinerary(group.flight)} · {count(group)}</p>)}
     </details>}
-    <Button variant="secondary" onPress={()=>edit(null)}>{tr('新增航班')}</Button>
+    {groups.length>0&&editing===undefined&&<Button variant="secondary" onPress={()=>edit(null)}>{tr('新增航班')}</Button>}
     {editing!==undefined&&<form key={editing?.id??'new'} className="annual-query" autoComplete="off" onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)

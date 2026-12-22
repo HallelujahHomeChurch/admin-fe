@@ -69,7 +69,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   fireEvent.click(screen.getByText('更多'))
   expect(screen.getByText('匯出名單')).toBeVisible()
   expect(screen.getByText('補件與例外')).toBeVisible()
-  expect(screen.getByText('代訂機票表')).toBeVisible()
+  expect(screen.queryByText('代訂機票表')).toBeNull()
   expect(!!screen.queryByText('舊單對齊預覽')).toBe(!assigned)
   expect(api.officeDownload).not.toHaveBeenCalled()
 })
