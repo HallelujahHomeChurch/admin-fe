@@ -346,3 +346,8 @@
   .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
   .overseas-links article > div { flex-basis:100%; }
 }
+
+.passport-roster fieldset { min-width: 0; padding: 0; border: 0; }
+.passport-roster article { border-top: 1px solid var(--admin-border); padding-block: .9rem; }
+.passport-roster article p { margin: .35rem 0; font-variant-numeric: tabular-nums; }
+.passport-detail { padding: .75rem; background: var(--admin-workspace-bg); border-radius: var(--admin-radius-md); }

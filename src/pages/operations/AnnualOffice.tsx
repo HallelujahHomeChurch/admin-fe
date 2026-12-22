@@ -18,6 +18,8 @@ import './annual-office.css'
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
 type Props={
+  passports?:(busy:(value:boolean)=>void)=>ReactNode
+  overseas?:ReactNode
   ticketDesk?:(close:()=>void,code?:string,focusCode?:string,onChange?:()=>void)=>ReactNode
   reloadRoster?:()=>void
   table:OfficeTable
@@ -49,7 +51,7 @@ function Sheet({title,code,close,children,busy}:{title:string;code?:string;close
     {children}
   </dialog>
 }
-export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
   const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
@@ -81,7 +83,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   const [group,onlyGroup]=useState(start?.group??'')
   const [sort,order]=useState(start?.sort??'原順序')
   const [focus,select]=useState<string>()
-  const [mode,panel]=useState<'preview'|'export'|'allocate'>()
+  const [mode,panel]=useState<'preview'|'export'|'allocate'|'passports'>()
   const [focusCode,setFocusCode]=useState<string>()
   const dirtyDesk=useRef(false)
   function closeDesk(){
@@ -236,6 +238,11 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
       {download&&<RosterExport open={()=>open('export')}/>}
       <button onClick={hide}>{tr("隱藏名單")}</button>
     </div></details></div>
+    {tab==='名單' && <div className="toolbar-actions">
+      {passports && <Button variant="secondary" onPress={()=>open('passports')}>{tr('全員護照')}</Button>}
+      {mode!=='passports' && overseas}
+    </div>}
+    {mode==='passports' && passports && <Sheet title={tr('全員護照')} close={close} busy={assigning}>{passports(setAssigning)}</Sheet>}
     {desk!==undefined&&ticketDesk&&<Sheet title={tr(desk?'同工備註':'代訂清單')} close={closeDesk}>
       {ticketDesk(closeDesk,desk||undefined,focusCode,()=>{dirtyDesk.current=true})}
     </Sheet>}

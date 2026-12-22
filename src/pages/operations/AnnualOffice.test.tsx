@@ -666,3 +666,23 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   expect(requests).toHaveLength(2)
   expect(requests[1]).toMatchObject({ticketDesk:{action:'claim',confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
 })
+
+it.each([true,false])('opens the scoped passport roster from the annual list and uses the later group deadline (global=%s)',async globalAdmin=>{
+  const assignmentId=globalAdmin?undefined:crypto.randomUUID()
+  const active={...event,globalAdmin,eventAdmin:!globalAdmin,assignmentId,passportUntil:'2090-04-02T16:00:00Z',stayChangeUntil:'2090-03-31T16:00:00Z'}
+  const overseas=vi.fn().mockResolvedValue([])
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:vi.fn().mockResolvedValue(roster()),query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+    binding={{authorityId:event.authorityId!,assignmentId}} event={active} eventId={event.eventId}
+    eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
+  await click('全員護照')
+  const dialog=await screen.findByRole('dialog',{name:'全員護照'})
+  expect(await within(dialog).findByText('沒有符合條件的參加者。')).toBeVisible()
+  expect(overseas.mock.calls[0][0]).toEqual({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId})
+  fireEvent.click(within(dialog).getByText('關閉'))
+  await click('海外團體連結')
+  await click('建立連結')
+  expect((screen.getByLabelText(/有效至/) as HTMLInputElement).value).toMatch(/^2090-04-03T00:00/)
+})

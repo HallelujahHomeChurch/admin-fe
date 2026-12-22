@@ -1,3 +1,4 @@
+import {passportLabels, passportStatus} from './passport-status'
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
@@ -15,7 +16,7 @@ type Link = {
   Paused: boolean
   Expires: string
 }
-type Person = {Name: string; Code: string; Room: string; Provided: boolean}
+type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string}
 export function OverseasLinks({
   api,
   event,
@@ -186,12 +187,15 @@ export function OverseasLinks({
                         {staff?.id === l.ID && (
                           <div>
                             <p>
-                              {staff.people.length} {tr('人')} · {tr('待補護照')}{' '}
-                              {staff.people.filter((p) => !p.Provided).length}
+                              {staff.people.length} {tr('人')}
+                              {Object.entries(passportLabels).map(([key,label])=>{
+                                const count=staff.people.filter(p=>passportStatus(p.Status,p.Provided)===key).length
+                                return key==='unverified'&&!count?null:<span key={key}> · {tr(label)} {count}</span>
+                              })}
                             </p>
                             {staff.people.map((p) => (
                               <p key={p.Code}>
-                                {p.Code} · {p.Name} · {tr(p.Provided ? '護照已填' : '待補護照')} ·{' '}
+                                {p.Code} · {p.Name} · {tr(passportLabels[passportStatus(p.Status,p.Provided)])} ·{' '}
                                 {tr(
                                   p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
                                 )}{' '}
@@ -247,7 +251,7 @@ export function OverseasLinks({
               </label>
               <label>
                 {early && (
-                  <strong role="status">{tr('連結會在護照及住宿期限前失效，負責人須提早完成補件。')}</strong>
+                  <strong role="status">{tr('連結會在護照或住宿期限前失效，負責人須提早完成補件。')}</strong>
                 )}
                 {tr(edit ? '新密碼（留空沿用）' : '密碼')}
                 <input

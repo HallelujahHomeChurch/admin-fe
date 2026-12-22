@@ -1,3 +1,4 @@
+import { PassportRoster } from './PassportRoster'
 import { OverseasLinks } from './OverseasLinks'
 import {OfficeClock,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -441,12 +442,19 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
   if(modern && event && reviewRooms && roster && table && !booking && !entry && !selected && !busy) {
+    const management = account && 'overseas' in account && typeof account.overseas==='function' &&
+      (event.globalAdmin || (event.eventAdmin && registrationId(event.assignmentId)))
+      ? {api:account,event:eventId,version:eventVersion,assignment:event.globalAdmin?undefined:event.assignmentId}:undefined
+    const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')
+    const deadline=event.passportUntil && (!event.stayChangeUntil || Date.parse(event.passportUntil)>Date.parse(event.stayChangeUntil))
+      ? event.passportUntil : event.stayChangeUntil
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
-      {account && 'overseas' in account && typeof account.overseas==='function' &&
-        <OverseasLinks deadline={event.stayChangeUntil} key={[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin].join('/')} api={account} event={eventId} version={eventVersion} assignment={event.globalAdmin?undefined:event.assignmentId}/>}
-      <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+      <AnnualOffice
+        passports={management && event.passportUntil ? working=><PassportRoster key={authorityKey} {...management} endsAt={event.endsAt} busy={working}/>:undefined}
+        overseas={management && <OverseasLinks deadline={deadline} key={authorityKey} {...management}/>}
+        position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange)=><TicketDesk
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
