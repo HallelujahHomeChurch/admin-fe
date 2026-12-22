@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
+import { TicketRoster } from './ticket-roster'
 import { AnnualOffice } from './AnnualOffice'
 import { AnnualRooms } from './AnnualRooms'
 import { WindowApplication } from './WindowApplication'
@@ -712,4 +713,28 @@ it.each(['normal','open','resolved'])('only resolves an outstanding issued chang
   await click('確認已處理')
   await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
   expect(agent.mock.calls[0][0]).toEqual({...ids,eventId:event.eventId,eventVersion:event.eventVersion,authorityId:event.authorityId,action:'track',outcome:'resolved'})
+})
+
+it('keeps cancellation review on the roster and provides reasons without extra ticket actions',async()=>{
+  const data=roster([person(code,undefined,'已核對'),person('AAAAAAAA-02',undefined,'待補件'),
+    person('AAAAAAAA-03',undefined,'已核對'),person('AAAAAAAA-04',undefined,'已交辦')])
+  data.rows[0][2]='取消待審'
+  data.stays={[code]:{entryId:entryId(code),choice:'office'}}
+  data.deliveryChanged=['AAAAAAAA-03']
+  const original=vi.fn()
+  render(<AnnualOffice table={data} original={original} verify={apply=>apply()} documents globalAdmin
+    resolve={vi.fn()} hide={vi.fn()} reviewRooms={vi.fn()}
+    ticketDesk={()=><TicketRoster.Consumer>{value=><div>{value?.extras.map(row=>
+      <div key={row.code} data-testid={row.code}>{row.blockedReason??'無名單限制'}</div>
+    )}</div>}</TicketRoster.Consumer>}/>)
+  expect(screen.getByRole('button',{name:'處理異動'})).toBeVisible()
+  await click('機票')
+  expect(screen.queryByRole('button',{name:'處理異動'})).toBeNull()
+  expect(screen.getByTestId(code)).toHaveTextContent('取消待審')
+  expect(screen.getByTestId('AAAAAAAA-02')).toHaveTextContent('待補護照資料')
+  expect(screen.getByTestId('AAAAAAAA-03')).toHaveTextContent('無名單限制')
+  expect(screen.getByTestId('AAAAAAAA-04')).toHaveTextContent('無名單限制')
+  await click('名單')
+  await click('處理異動')
+  expect(original).toHaveBeenCalledWith(entryId(code),code)
 })

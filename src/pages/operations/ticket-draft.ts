@@ -3,7 +3,7 @@ import type { Purchase } from './TicketPurchase'
 
 export type DraftFields = {
   values:Record<string,string>;purchaseDate:string
-  payer:string;split?:string[]
+  flightChoice?:string;individual?:Record<string,string>; payer:string;split?:string[]
 }
 export type TicketDraft={
   scope:string;until:number;codes:string[];basis:string;fields:DraftFields;editing?:string
@@ -35,7 +35,7 @@ export function draftBasis(codes:string[],desk:{
 }){
   if(!desk.ticketRevision||!desk.selectedPurchases||!desk.purchases)return
   const rows=codes.map(code=>desk.rows.find(row=>row.code===code))
-  if(rows.some(r=>!r||(r.state==='ready'?(!r.purchaseBasis||!r.flightGroup):!['assigned','issued'].includes(r.state))))return
+  if(rows.some(r=>!r||(r.state==='ready'?(!r.purchaseBasis||(!r.flightGroup&&!desk.flightRevision)):!['assigned','issued'].includes(r.state))))return
   const revisions=(items:Purchase[])=>items.map(p=>[p.ref,p.revision,p.lines.map(l=>[l.code,l.leg,l.amount]).sort()]).sort()
   const related=desk.purchases.filter(p=>p.lines.some(l=>codes.includes(l.code)))
   if([...related,...desk.selectedPurchases].some(p=>!p.revision))return

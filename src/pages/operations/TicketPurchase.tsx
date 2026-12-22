@@ -21,7 +21,7 @@ export type Purchase={
   lines:(Line&{bookingCode?:string;ticketNumber?:string})[]
 }
 
-export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{dirty?:{current:boolean};defaultLegs?:Record<string,'out'|'back'|undefined>;pending?:boolean;capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
+export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{receiptKey?:string;dirty?:{current:boolean};defaultLegs?:Record<string,'out'|'back'|undefined>;pending?:boolean;capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
   const tr=useStaffCopy()
   const form=useRef<HTMLFormElement>(null)
   const values=restore?.values
@@ -183,7 +183,7 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
       </div>
     </details>
     </div>
-    {mixed&&<label><Checkbox required/>{tr('已核對跨班整單、付款人及每人航段，確認實際已扣款且尚未入帳')}</label>}
+    {mixed&&<label key={receiptKey}><Checkbox required/>{tr('已核對跨班整單、付款人及每人航段，確認實際已扣款且尚未入帳')}</label>}
     <div className="ticket-footer">
       {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。請核對原紀錄，補票號請用「更新購票資訊」。')}</p>}
       {error&&!matches.length&&<p className="purchase-error" ref={alert} tabIndex={-1} role="alert">{tr(error)}</p>}

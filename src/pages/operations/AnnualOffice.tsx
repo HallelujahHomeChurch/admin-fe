@@ -17,6 +17,18 @@ import './annual-office.css'
 
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
+// Registration and room decisions remain on the roster. The ticket desk
+// receives an explanation, never a second way to approve those requests.
+function ticketHold(p:Person) {
+  if(p.row[2]!=='已核准')return p.row[2]
+  if(p.tasks.includes('待審核異動')){
+    if(p.row[4].includes('改自購待審'))return '改自購待審'
+    return p.stay?.pending?'住宿異動待審':'購票方式異動待審'
+  }
+  if(p.recheck)return
+  return p.tasks[0]
+}
+
 type Props={
   ticketDesk?:(close:()=>void,code?:string,focusCode?:string,onChange?:()=>void,intent?:number)=>ReactNode
   reloadRoster?:()=>void
@@ -225,12 +237,10 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     {desk!==undefined&&ticketDesk&&<Sheet title={tr('同工備註')} close={closeDesk}>
       {ticketDesk(closeDesk,desk,undefined,()=>{dirtyDesk.current=true})}
     </Sheet>}
-    {tickets&&ticketDesk?<TicketRoster.Provider value={{payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(p=>{
-      const task=action(p)
-      return {code:p.code,name:p.row[1],groups:table.affiliations?.[p.code],state:'blocked',mine:false,tasks:p.tasks,
-        status:p.ticket,open:()=>verify(()=>details(p)),
-        action:task&&task[1]!=='tickets'&&(task[1]!=='details'||p.trackable||p.contact||p.record?.kind==='order'&&p.attention)?<button className="annual-action" onClick={()=>handle(p)}>{tr(task[0])}</button>:undefined}
-    })}}>
+    {tickets&&ticketDesk?<TicketRoster.Provider value={{payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(p=>({
+      code:p.code,name:p.row[1],groups:table.affiliations?.[p.code],state:'blocked',mine:false,tasks:p.tasks,
+      status:p.ticket,blockedReason:ticketHold(p),open:()=>verify(()=>details(p)),
+    }))}}>
       {ticketDesk(()=>choose('名單'),undefined,focusCode,()=>{dirtyDesk.current=true},intent)}
     </TicketRoster.Provider>:<>
     {rooms&&<div className="annual-tools">

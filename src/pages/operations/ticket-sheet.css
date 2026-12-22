@@ -99,6 +99,7 @@
   padding:0 1.6rem;scroll-padding-block:5rem 6rem;overscroll-behavior:contain
 }
 .ticket-work .annual-sheet:has(.ticket-entry)>header{margin:0;padding:.65rem 0;border:0;z-index:3}
+.purchase-flight{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-bottom:.75rem;min-width:0}
 .purchase-itinerary{
   display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.6fr);gap:1rem;align-items:center;
   background:var(--admin-surface-well);padding:1rem 1.15rem;border-radius:var(--admin-radius-md)
