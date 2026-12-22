@@ -271,8 +271,8 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     {unavailable&&<p role="alert">{tr('該筆狀態或權限已變更，請重新查詢。')}</p>}
     {purchase?.panel}
     <AnnualGrid className={table.affiliations?'with-org':''} headers={[
-      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'有效同房組別':'購票方式'),
-      tr(rooms?'房間安排':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
+      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'同房意願':'購票方式'),
+      tr(rooms?'逐晚配房紀錄':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
     ]}>
     {results.slice((visible-1)*20,visible*20).map(p=>{
       const {row,code,stay}=p
@@ -286,17 +286,19 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
       return <div className="annual-line" key={code}>
         {purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}
         {table.affiliations&&<span data-label={tr('家族／家園')}>{affiliation(table.affiliations[code])||'—'}</span>}
-        {rooms&&stay?<span data-label={tr('有效同房組別')}>
+        {rooms?<span data-label={tr('同房意願')}>
+          {!stay?'—':<>
           {stay.groupId?<button className="annual-group" onClick={()=>showGroup(stay.groupId!)}>{groups.get(stay.groupId)}</button>:
             tr(stay.choice==='office'?'由辦公室安排':'待成組')}
           {stay.groupId&&<small>{tr('同房意願整組 {0} 人',sizes.get(stay.groupId)??0)}</small>}
           {stay.choice!=='office'&&<small>{tr(stayChoices[stay.choice])}</small>}
           {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])}{roomIntentLabel(requested,tr)} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
+          </>}
         </span>:<span data-label={tr('購票方式')}>
           {tr(row[3]==='請辦公室協助訂票'?'辦公室代訂':row[3]||'—')}
         </span>}
-        {rooms&&stay?<span data-label={tr('房間安排')} data-attention={!!requested||row[2]==='取消待審'}>
-          {tr(roomProgress(row[2],stay))}{stay.room&&<small className="annual-room">{stay.room}</small>}
+        {rooms?<span data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
+          {stay?tr(roomProgress(row[2],stay)):'—'}{stay?.room&&<small className="annual-room">{stay.room}</small>}
         </span>:<span data-label={tr('目前進度')}>
           <span className="annual-chip" data-attention={p.tasks.includes(p.ticket)}>{tr(p.ticket)}</span>
           {tasks.map(task=><span key={task} className="annual-chip" data-attention="true">{tr(task)}</span>)}

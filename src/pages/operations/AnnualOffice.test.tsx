@@ -344,6 +344,50 @@ it('shows selected night eligibility for an entire group even when searching for
   expect(rooms).toHaveBeenCalledTimes(1)
 })
 
+it('counts reserved and draft beds, then saves all group members even after filtering',async()=>{
+  const data=many(3),night='2027-05-18',groupId=crypto.randomUUID()
+  const codes=data.rows.slice(0,2).map(([id])=>id)
+  const plan={night,revision:crypto.randomUUID(),locked:false,
+    rooms:['301','302','303'].map((name,i)=>({name,capacity:i===0?3:4,accessible:i!==1,nearElevator:false,lowFloor:false})),
+    people:[...data.rows.map(([id],i)=>({code:id,groupId:i<2?groupId:crypto.randomUUID(),eligible:true,vacancy:false,
+      ...(i===2?{draftRoom:'301'}:{})})),{code:'reserved',groupId:crypto.randomUUID(),eligible:false,vacancy:true,room:'301'}]}
+  const rooms=vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce({...plan,revision:crypto.randomUUID(),
+    people:plan.people.map(p=>codes.includes(p.code)?{...p,draftRoom:'303'}:p)})
+  render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
+  const date=screen.getByLabelText(/住宿日期/)
+  fireEvent.change(date,{target:{value:night}})
+  await click('查詢房況')
+  fireEvent.change(await screen.findByLabelText(/搜尋姓名/),{target:{value:codes[0]}})
+  fireEvent.click(screen.getByRole('button',{name:/選取同住組/}))
+  expect(screen.getByText('301 · 可用 1 床 / 3')).toBeVisible()
+  expect(screen.getByRole('option',{name:/301 · 可用 1 床/})).toBeDisabled()
+  await click('選擇房間 302')
+  fireEvent.click(screen.getByLabelText('需要無障礙房'))
+  expect(screen.getByRole('option',{name:/302 ·/})).toBeDisabled()
+  expect(screen.getByText('正式配房').closest('button')).toBeDisabled()
+  await click('選擇房間 303')
+  await click('儲存暫配')
+  await screen.findByText(/已儲存暫配/)
+  expect(rooms.mock.calls[1][0]).toMatchObject({action:'roomDraft',night,revision:plan.revision,name:'303',codes,requiresAccessible:true})
+  fireEvent.change(date,{target:{value:'2027-05-19'}})
+  expect(screen.queryByLabelText('同住人員')).toBeNull()
+  expect(screen.queryByText(/已儲存暫配/)).toBeNull()
+})
+
+it('rejects a mismatched night and recovers via a read only, locked lookup',async()=>{
+  const night='2027-05-18',data=many(1)
+  const plan={night,revision:crypto.randomUUID(),rooms:[],people:[],locked:true}
+  const rooms=vi.fn().mockResolvedValueOnce({...plan,night:'2027-05-19'}).mockResolvedValueOnce(plan)
+  render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:night}})
+  await click('查詢房況')
+  await screen.findByRole('alert')
+  await click('查詢房況')
+  await screen.findByText(/如需調整，請全域管理員/)
+  expect(screen.queryByText('新增房間')).toBeNull()
+  expect(rooms.mock.calls.map(([q])=>[q.action,q.night])).toEqual([['rooms',night],['rooms',night]])
+})
+
 function entryId(code:string){
   return code.split('-')[0].toLowerCase()+'-0000-4000-8000-000000000001'
 }
