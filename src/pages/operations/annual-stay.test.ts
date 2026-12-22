@@ -32,3 +32,12 @@ it('keeps a stale pending snapshot out of a fresh review and labels its actual i
   expect(requestLabel({choice:'friends'},tr)).toContain('稍後決定同住人')
   expect(requestLabel({choice:'friends',create:true},tr)).toContain('建立新同房組')
 })
+
+it('prioritizes an expired invitation over the earlier waiting state at the desk',()=>{
+  const expired={choice:'friends',invitationExpired:true,awaitingHost:true} as const
+  expect(validRoom(expired)).toBe(true)
+  expect(validRoom(expired,true)).toBe(false)
+  const label=currentRoomLabel(expired,s=>s)
+  expect(label).toContain('已截止，未配對')
+  expect(label).not.toContain('等待配對')
+})

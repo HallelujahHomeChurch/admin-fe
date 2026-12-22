@@ -64,7 +64,7 @@ export const filters = ['全部','待審','待補件','待核對','可訂票','�
 export type Filter = typeof filters[number]
 export function currentRoomLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
   return roomLabel({...stay,pending:undefined},tr,groups)+
-    (stay.invitationInvalid?' · '+tr('邀請碼已失效'):stay.awaitingHost?' · '+tr('等待配對'):'')
+    (stay.invitationExpired?' · '+tr('已截止，未配對'):stay.invitationInvalid?' · '+tr('邀請碼已失效'):stay.awaitingHost?' · '+tr('等待配對'):'')
 }
 export function roomIntentLabel(stay:Stay,tr:(source:string)=>string){
   const intent=roomDecision(stay).label
@@ -79,6 +79,7 @@ export function roomLabel(stay:Stay, tr: (source: string) => string = text => te
     (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr,groups)+(roomDecision(stay.pending).label?' · '+tr(roomDecision(stay.pending).label):''):'')
 }
 export function validRoom(stay:Stay & RoomIntent, pending=false) {
+  if(stay.invitationExpired!==undefined && (typeof stay.invitationExpired!=='boolean'||pending))return false
   const flags=[stay.create,stay.invitationInvalid,stay.awaitingHost]
   if(flags.some(f=>f!==undefined&&typeof f!=='boolean') ||
     ((pending || stay.create) && flags.filter(Boolean).length>1) ||
