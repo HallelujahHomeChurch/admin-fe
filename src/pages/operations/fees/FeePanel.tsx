@@ -6,7 +6,7 @@ import { Calculator, ChevronDown, ChevronUp, Plane } from 'lucide-react'
 import { AdminSectionCard } from '../../../components/patterns'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { taipei } from '../registration-time'
-import { actions, bookingLabels, mayWrite, modes, type Action, type Command, type FeeGrants, type Row, type View } from './ledger'
+import { ticketPosting, actions, bookingLabels, mayWrite, modes, type Action, type Command, type FeeGrants, type Row, type View } from './ledger'
 import { money, originals, statuses } from './statement'
 import type { Capture } from './draft'
 import { clearFeeDraft,type FeeMemory } from './entry'
@@ -16,6 +16,7 @@ import { FeeHistory } from './FeeHistory'
 import { bookable } from './ticketHistory'
 
 type Props={
+  restrictedTickets?:boolean
   deskEvent?:import('../EditDeadline').AnnualEvent;windows?:import('../RegistrationWindows').WindowProps['api']
   memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
   refreshMail?:()=>void; locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
@@ -25,12 +26,13 @@ type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
 const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','未結清','已結清'] as const
 
-export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
+export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
   const tr=useStaffCopy()
+  const unified=restrictedTickets||deskEvent?.ticketDeskEnabled===true
   const [note,setNote]=useState<string>()
   const [restored,reset]=useState(()=>{
     const draft=memory.draft
-    return draft && draft.version===view.version && draft.expires>Date.now() && !blocked &&
+    return draft && !(unified&&ticketPosting(draft.input.action)) && draft.version===view.version && draft.expires>Date.now() && !blocked &&
       mayWrite(draft.input.action,grants) ? draft.input : undefined
   })
   const [editor,edit]=useState<(Editor & {version:string})|undefined>(restored?
@@ -89,17 +91,15 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
   },sort.direction,tr.locale):matches
   function openEditor(request:Editor) {
     if (busy || blocked || !mayWrite(request.action,grants)) return
-    // Only the general shortcut opens the ticket desk. Preserve the ledger
-    // editor's passenger, payer and original segments for contextual entries.
-    if(request.action==='buy'&&deskEvent&&tickets&&!request.code&&!request.payer&&!request.order&&!request.passengers){tickets();return}
+    if(unified&&ticketPosting(request.action)){if(request.action==='buy')tickets?.();return}
     reset(undefined)
     edit({...request,version:view.version})
   }
-  const history={view,person:who,grants,disabled:busy||blocked,edit:openEditor}
+  const history={allowTicketPosting:!unified,view,person:who,grants,disabled:busy||blocked,edit:openEditor}
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
-      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&deskEvent?(code?'登記票款':tickets?'前往機票':actions.buy):actions[action])}</Button>
+      onPress={()=>openEditor({action,code})}>{action==='buy'&&<Plane size={16} aria-hidden/>}{tr(action==='buy'&&unified?'前往機票':actions[action])}</Button>
   const amount=(row:Row)=>!showBalance?tr(ready?'待試算':'待核對'):row.balance===0?tr('已結清'):
     tr(row.balance>0?'補':'退')+' '+money(Math.abs(row.balance))
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')
@@ -108,7 +108,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
   return <>
     <AdminSectionCard title={tr(statuses[status])} description={view.publishedAt?tr('發布時間')+' '+taipei(view.publishedAt,tr.locale):undefined}
       actions={<div className="fee-actions">
-        {draft&&button('buy',undefined,!ready)}
+        {draft&&(!unified||tickets)&&button('buy',undefined,!ready)}
         {draft&&<Button variant={ready&&!reviewed?'primary':'secondary'} isDisabled={busy||blocked} onPress={check}>
           <Calculator size={16} aria-hidden/>{tr('試算費用')}</Button>}
         {ready&&reviewed&&draft&&button('publish',undefined,true)}
@@ -128,7 +128,7 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
       {draft&&<div className="fee-tools">
         {([['團費與收退',['fee','deposit','withdraw']],['代墊與票款',['payer','change','return']],['更正',['void']]] as const).map(([label,keys])=>
           keys.some(key=>mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
-            <div className="fee-actions">{keys.map(key=>button(key))}</div>
+            <div className="fee-actions">{keys.map(key=>unified&&ticketPosting(key)?null:button(key))}</div>
           </details>)}
         <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p></details>
       </div>}
@@ -208,11 +208,11 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
                 onPress={()=>openEditor({action:'withdraw',code:row.code,original:refundable.length===1?refundable[0].ref:undefined})}>
                 {tr('退回此人團費')}
               </Button>}
-              {draft&&bookable(row)&&button('buy',row.code)}
+              {draft&&!unified&&bookable(row)&&button('buy',row.code)}
               {published&&ready&&row.balance!==0&&button(row.balance>0?'collect':'refund',row.code,true)}
               {published&&ready&&!row.notified&&button('notify',row.code)}
             </div>
-            {deskEvent&&windows&&row.mode!=='payer'&&(note===row.code?
+            {tickets&&deskEvent&&windows&&row.mode!=='payer'&&(note===row.code?
               <TicketDesk api={windows} event={deskEvent} person={row.code} back={()=>setNote(undefined)}/>:
               <Button onPress={()=>setNote(row.code)}>{tr('同工備註')}</Button>)}
             <FeeHistory key={String(named)} {...history} code={row.code}/>
@@ -224,6 +224,6 @@ export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refres
     <AdminSectionCard>
       <FeeHistory key={String(named)} {...history}/>
     </AdminSectionCard>
-    {editor?.version===view.version&&<FeeForm key={editor.action} onUsePayer={payer=>openEditor({action:'buy',payer})} memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
+    {editor?.version===view.version&&!(unified&&ticketPosting(editor.action))&&<FeeForm key={editor.action} onUsePayer={unified?undefined:payer=>openEditor({action:'buy',payer})} memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
   </>
 }

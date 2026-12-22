@@ -17,7 +17,7 @@ const uppercase=(e:React.ChangeEvent<HTMLInputElement>)=>{
 
 export type Purchase={
   ref:string;order:string;payer:string;date:string;amount:number;purchaseDate?:string
-  platform?:string;platformOrder?:string;bookingCode?:string;revision?:string;confirmDuplicate?:boolean;reviewedRevisions?:string[]
+  platform?:string;platformOrder?:string;bookingCode?:string;revision?:string
   lines:(Line&{bookingCode?:string;ticketNumber?:string})[]
 }
 
@@ -41,17 +41,19 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
   type Part=Partial<Purchase['lines'][number]>&{code:string}
   const parts:Part[]=existing?.lines??codes.flatMap<Part>(code=>split.includes(code)?[{code,leg:'out'},{code,leg:'back'}]:[{code}])
   const keys=parts.map(p=>p.code+'-'+(p.leg??'new'))
-  const [amounts,adjust]=useState<Record<string,string>>(()=>restore?Object.fromEntries(keys.flatMap(k=>values?.['amount'+k]!==undefined?[[k,values['amount'+k]]]:[])):{})
   // Keep unsent ticket numbers available when a passenger switches between
   // one and two lines. Only the visible lines enter the receipt or draft.
   const [tickets,setTickets]=useState<Record<string,string>>(values??{})
-  function toggleSplit(code:string,checked:boolean){
+  const combinedFrom=useRef<Record<string,string>>({})
+  function toggleSplit(code:string,checked:boolean,target?:string){
     if(!form.current)return
     const data=new FormData(form.current)
     const next={...tickets}
-    const chosen=selection[code+'-new']??values?.['leg'+code+'-new']??defaultLegs?.[code]
-    const primary=chosen==='back'?'-back':'-out'
-    const secondary=chosen==='back'?'-out':'-back'
+    const chosen=(target==='both'?undefined:target)??selection[code+'-new']??values?.['leg'+code+'-new']??defaultLegs?.[code]
+    const fromBack=chosen==='back'||(chosen==='both'&&combinedFrom.current[code]==='back')
+    if(!checked)combinedFrom.current[code]=fromBack?'back':'out'
+    const primary=fromBack?'-back':'-out'
+    const secondary=fromBack?'-out':'-back'
     for(const key of ['booking','ticket']){
       const from=key+code+(checked?'-new':primary)
       const to=key+code+(checked?primary:'-new')
@@ -66,15 +68,19 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
   }
   const [selection,choose]=useState<Record<string,Line['leg']>>({})
   const segments=parts.map((p,i)=>({code:p.code,amount:0,leg:p.leg??selection[keys[i]]??(values?.['leg'+keys[i]] as Line['leg'])??defaultLegs?.[p.code]??'both'}))
-  // Divide by passenger first, even if only one person needs separate tickets.
-  const divided=existing?segments:splitLines(codes.map(code=>({code,leg:'both',amount:0})),total)
-    .flatMap(person=>splitLines(segments.filter(s=>s.code===person.code),person.amount))
+  // Use a stable passenger order for rounding, independently of checkbox order.
+  // Edits keep the original amounts, including any unequal historical fares.
+  function allocations(amount:number){
+    if(existing)return existing.lines
+    const shares=splitLines([...codes].sort().map(code=>({code,leg:'both',amount:0})),amount)
+    const amounts=new Map(shares.map(person=>[person.code,person.amount]))
+    return codes.flatMap(code=>splitLines(segments.filter(s=>s.code===code),amounts.get(code)!))
+  }
   const matches=existing?[]:history.filter(p=>p.lines.some(old=>segments.some(l=>overlaps(old,l))))
   const [error,fail]=useState('')
   const alert=useRef<HTMLParagraphElement>(null)
   useEffect(()=>{if(error)alert.current?.focus()},[error])
   function changed(){if(dirty)dirty.current=true;fail('')}
-  const difference=parts.length<2?0:total-parts.reduce((sum,p,i)=>sum+Number(p.amount??amounts[keys[i]]??divided[i].amount),0)
   const paidBy=payer==='office'?tr('辦公室'):names.get(payer)||payer||tr('請選擇付款人')
   function snapshot(data:FormData){
     const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -109,7 +115,8 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     const data=new FormData(e.currentTarget)
     const field=(key:string)=>String(data.get(key)??'').trim()
     const amount=Number(field('amount'))
-    const lines=parts.map(({code},i)=>({code,leg:segments[i].leg,amount:parts.length===1?amount:Number(field('amount'+keys[i])),
+    if(matches.length)return
+    const lines=allocations(amount).map(({code,leg,amount},i)=>({code,leg,amount,
       bookingCode:field('booking'+keys[i]),ticketNumber:field('ticket'+keys[i])}))
     if(!existing&&mode==='passenger'&&!codes.includes(payer)){fail('請選擇實際付款人。');return}
     if(!existing&&mode==='external'&&!/^P-[0-9]{4,8}$/.test(payer)&&!(manager&&names.has(payer)&&!codes.includes(payer))){
@@ -121,10 +128,9 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     }
     const channel=platform==='custom'?field('platform'):platform==='none'?'':platform
     if(channel&&!platformName.test(channel)){fail('購票平台名稱須以文字或數字開頭，最多 48 字，請檢查特殊符號。');return}
-    if(lines.reduce((s,l)=>s+l.amount,0)!==amount){fail('分攤金額合計須等於實扣總額。');return}
+    if(lines.some(l=>l.amount<1)||lines.reduce((s,l)=>s+l.amount,0)!==amount){fail('實扣總額不足，請核對金額、人數與航段。');return}
     save({amount,lines,date,purchaseDate,ref,order,payer,platform:channel||undefined,
-      platformOrder:field('platformOrder'),bookingCode:field('bookingCode'),revision:existing?.revision,confirmDuplicate:data.has('confirmDuplicate'),
-      reviewedRevisions:matches.length?matches.map(p=>p.revision!):undefined},
+      platformOrder:field('platformOrder'),bookingCode:field('bookingCode'),revision:existing?.revision},
       snapshot(data))
   }}>
     <div className="annual-query purchase-facts">
@@ -135,19 +141,20 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     </div>
     <div className="ticket-passengers">
       <strong>{tr('乘客與票號')}</strong>
-      {!existing&&parts.length>1&&<Button type="button" variant="secondary" onPress={()=>{changed();adjust({})}}>{tr('平分本筆')}</Button>}
     </div>
     {parts.map((part,i)=><div className="annual-query purchase-line" data-single={parts.length===1} key={keys[i]}>
       {(parts.length>1||part.leg)&&<strong>{parts.length>1&&<>{names.get(part.code)} <small>{part.code}</small> </>}{part.leg&&tr(legs[part.leg])}</strong>}
-      {!part.leg&&<Select label={tr('航段')} selectedKey={segments[i].leg} onSelectionChange={key=>{changed();choose({...selection,[keys[i]]:key as Line['leg']})}}
-        items={Object.entries(legs).map(([id,name])=>({id,label:tr(id==='both'?'去回程':name)}))}/>}
-      {!existing&&part.leg!=='back'&&<label><Checkbox disabled={!part.leg&&parts.length>=100} checked={split.includes(part.code)}
-        onChange={e=>toggleSplit(part.code,e.target.checked)}/>{tr('去回程資料不同')}</label>}
-      {parts.length>1&&<label>{tr('分攤金額')}<Input type="number" name={'amount'+keys[i]} required min="1" readOnly={!!existing} value={part.amount??amounts[keys[i]]??(total?divided[i].amount:'')} onChange={e=>{
-        adjust({...amounts,[keys[i]]:e.target.value})
-      }}/></label>}
-      {(parts.length>1||!!part.bookingCode)&&<label>{tr('個別訂位代號（PNR）')}<Input name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
-      <label>{tr('電子機票編號')}<Input name={'ticket'+keys[i]} placeholder="123-4567890123" defaultValue={tickets['ticket'+keys[i]]??part.ticketNumber}/></label>
+      {!existing&&part.leg!=='back'&&<Select label={tr('航段')} selectedKey={part.leg?'split':segments[i].leg}
+        onSelectionChange={key=>{
+          changed()
+          if(key==='split'){toggleSplit(part.code,true);return}
+          if(part.leg)toggleSplit(part.code,false,key)
+          choose({...selection,[part.code+'-new']:key as Line['leg']})
+        }}
+        items={[...Object.entries(legs).map(([id,name])=>({id,label:tr(id==='both'?'去回程':name)})),
+          ...(part.leg||parts.length<100?[{id:'split',label:tr('去回程分開填寫')}]:[])]}/>}
+      {(parts.length>1||!!part.bookingCode||!!tickets['booking'+keys[i]])&&<label>{tr('個別訂位代號（PNR）')}<Input name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
+      <label className="ticket-number">{tr('電子機票編號')}<Input name={'ticket'+keys[i]} placeholder="123-4567890123" defaultValue={tickets['ticket'+keys[i]]??part.ticketNumber}/></label>
     </div>)}
     <div className="purchase-options">
     <details className="ticket-extra">
@@ -161,17 +168,13 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     </details>
     </div>
     {mixed&&<label><Checkbox required/>{tr('已核對跨班整單、付款人及每人航段，確認實際已扣款且尚未入帳')}</label>}
-    {matches.length>0&&<div key={segments.map(l=>l.leg).join('-')}>
-      {matches.map(p=><p key={p.ref}>{tr('航段重疊')} · {p.ref} · {p.order} · {p.date} · {p.payer} · {p.amount}
-        {p.lines.map((l,i)=><span key={i}><br/>{l.code} · {tr(legs[l.leg])} · {l.amount}</span>)}</p>)}
-      <label><Checkbox required name="confirmDuplicate"/>{tr('同一航段另有扣款，已核實為不同交易')}</label></div>}
     <div className="ticket-footer">
-      {error&&<p className="purchase-error" ref={alert} tabIndex={-1} role="alert">{tr(error)}</p>}
+      {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。請核對原紀錄，補票號請用「更新購票資訊」。')}</p>}
+      {error&&!matches.length&&<p className="purchase-error" ref={alert} tabIndex={-1} role="alert">{tr(error)}</p>}
       {!existing&&<small>
-        {parts.length>1&&<strong className="purchase-check">{paidBy} · {tr('已選 {0} 人',codes.length)} · NT$ {total.toLocaleString('en-US')}
-          {!!difference&&<> · {tr('分攤差額')} {difference.toLocaleString('en-US')}</>}</strong>}{tr('儲存後票款會自動入帳，並鎖定乘客資料與航班。')}</small>}
+        {parts.length>1&&<strong className="purchase-check">{paidBy} · {tr('已選 {0} 人',codes.length)} · NT$ {total.toLocaleString('en-US')}</strong>}{tr('儲存後票款會自動入帳，並鎖定乘客資料與航班。')}</small>}
       {cancel&&<Button variant="secondary" type="button" onPress={cancel}>{tr('取消')}</Button>}
-      <Button type="submit" isDisabled={pending}>{tr(existing?'儲存變更':'儲存購票紀錄')}</Button>
+      <Button type="submit" isDisabled={pending||matches.length>0}>{tr(existing?'儲存變更':'儲存購票紀錄')}</Button>
     </div>
   </form>
   </div>

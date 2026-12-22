@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
-import { actions, legs, mayWrite, totalKeys, totalsLabels, type Action, type Command, type FeeGrants, type View } from './ledger'
+import { ticketPosting, actions, legs, mayWrite, totalKeys, totalsLabels, type Action, type Command, type FeeGrants, type View } from './ledger'
 import { method, money, originals, reasons } from './statement'
 import { readReceipts, transactionHistory } from './transactions'
 import type { Editor } from './FeeForm'
 import { bookable } from './ticketHistory'
 
 type Props={
-  view:View; person:(code:string)=>string; code?:string; grants:FeeGrants; disabled:boolean; edit:(editor:Editor)=>void
+  allowTicketPosting:boolean; view:View; person:(code:string)=>string; code?:string; grants:FeeGrants; disabled:boolean; edit:(editor:Editor)=>void
 }
 
 function targets(view:View, grants:FeeGrants) {
@@ -25,7 +25,7 @@ function targets(view:View, grants:FeeGrants) {
   return byRef
 }
 
-export function FeeHistory({view,person,code,grants,disabled,edit}:Props) {
+export function FeeHistory({allowTicketPosting,view,person,code,grants,disabled,edit}:Props) {
   const tr=useStaffCopy()
   const [query,search]=useState('')
   const [open,show]=useState(false)
@@ -56,10 +56,11 @@ export function FeeHistory({view,person,code,grants,disabled,edit}:Props) {
         {e.totals&&<p>{totalKeys.map(k=>tr(totalsLabels[k])+' '+money(e.totals![k])).join(' · ')}</p>}
         <small>{tr('操作編號')} · {id}</small>
         {open&&e.ref&&!voided&&<div className="fee-actions">
-          {e.action==='buy'&&view.status==='draft'&&mayWrite('buy',grants)&&passengers.length>0&&passengers.every(p=>canSelect.has(p))&&
+          {allowTicketPosting&&e.action==='buy'&&view.status==='draft'&&mayWrite('buy',grants)&&passengers.length>0&&passengers.every(p=>canSelect.has(p))&&
             <Button size="sm" variant="secondary" isDisabled={disabled}
               onPress={()=>edit({action:'buy',order,passengers,segments:e.lines})}>{tr('補登另一筆實扣款')}</Button>}
           {links?.get(e.ref)?.map(({action,source})=>{
+            if(!allowTicketPosting&&ticketPosting(action))return null
             const byPassenger=code && e.lines?.some(l=>l.code===code) && action!=='void'
             if (byPassenger && !source.lines?.some(l=>l.code===code)) return null
             return <Button key={action} size="sm" variant="secondary" isDisabled={disabled}

@@ -51,7 +51,7 @@ export function PayerLookup({rows,named,person,onSelectPayer,create}:Props) {
     })}</div>
   }
   return <div className="payer-lookup">
-    {create&&<p>{tr('代墊人也有報名時，請選用報名代號合併計算應退補。選用後會接著填購票資料。')}</p>}
+    {create&&onSelectPayer&&<p>{tr('代墊人也有報名時，請選用報名代號合併計算應退補。選用後會接著填購票資料。')}</p>}
     <small>{tr(named?'姓名僅供本頁查詢。外部代墊人只能用 P 代號查找。':'目前只能查代號，請對照原始名單及付款憑證。')}</small>
     <label>{tr('查本場人員與既有代墊人')}
       <Input type="search" autoComplete="off" value={query} maxLength={100}

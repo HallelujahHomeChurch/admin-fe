@@ -33,7 +33,7 @@ function visibility(hidden:boolean){
   act(()=>{document.dispatchEvent(new Event('visibilitychange'))})
 }
 
-function setup({assigned=false,ended=false,available=true,exporting=false,exportOnly=false,mixed=false}={}) {
+function setup({assigned=false,ended=false,available=true,exporting=false,exportOnly=false,mixed=false,unified=false}={}) {
   const {scope,view,people}=fixture()
   const profile={id:crypto.randomUUID(),roles:assigned?[]:['admin'],annualDesk:true,
     permissions:mixed?['operations:registrations:manage','operations:registrations:finance']:
@@ -41,7 +41,7 @@ function setup({assigned=false,ended=false,available=true,exporting=false,export
         exportOnly?['operations:registrations:export']:[]}
   const authorityId=crypto.randomUUID()
   const binding={authorityId,...(assigned?{assignmentId:crypto.randomUUID()}:{})}
-  const summary={...scope,...binding,globalAdmin:!assigned,eventAdmin:assigned,annual:true,paused:false,
+  const summary={...scope,...binding,ticketDeskEnabled:unified,globalAdmin:!assigned,eventAdmin:assigned,annual:true,paused:false,
     officeTables:true,stayLocked:false,roomsEnabled:true,phase:'scheduled',liveCount:3,
     endsAt:new Date(Date.now()+3600000).toISOString(),closesAt:scope.expiresAt,opensAt:scope.expiresAt}
   const office={...scope,...binding}
@@ -145,7 +145,7 @@ it('retains only safe unsent fields on a short suspension, then discards on stal
   await click('登記購票')
   fill('交易碼','T-0002');fill('訂單碼','O-0002');fill('本筆金額（元）','750')
   await click(/合成同工0.*全程/)
-  await click('平分本筆')
+  expect(screen.queryByText('平分本筆')).toBeNull()
   visibility(true)
   expect(screen.queryByRole('dialog')).toBeNull()
   visibility(false)
@@ -197,13 +197,14 @@ it('returns to 訂票 from multiple legs and restores draft only on the original
   await click(/合成同工0.*去程/)
   fill('航段','back')
   await click(/合成同工0.*回程/)
-  await click('平分本筆')
+  fill('合成同工0 · ABCD1234-01 · 去程','930')
+  fill('合成同工0 · ABCD1234-01 · 回程','970')
   await click(/暫存並回機票/)
   await waitFor(()=>expect(screen.getByRole('button',{name:'機票'})).toHaveAttribute('aria-current','page'))
   await click('費用')
   await screen.findByText(/恢復未送出/)
-  expect(screen.getByLabelText(/ABCD1234-01 · 去程/)).toHaveValue('950')
-  expect(screen.getByLabelText(/ABCD1234-01 · 回程/)).toHaveValue('950')
+  expect(screen.getByLabelText(/ABCD1234-01 · 去程/)).toHaveValue('930')
+  expect(screen.getByLabelText(/ABCD1234-01 · 回程/)).toHaveValue('970')
   expect(screen.getByLabelText('付款人')).toHaveValue('office')
   expect(decide).not.toHaveBeenCalled()
   expect(challenge).toHaveBeenCalledTimes(2)
@@ -313,7 +314,7 @@ it('requires both management and export permission even when the office view adv
   await click('費用')
   await screen.findByText('逐人明細')
   expect(screen.queryByText('下載對帳')).toBeNull()
-  expect(await button('登記購票')).toBeEnabled()
+  expect(screen.queryByRole('button',{name:/登記購票|平台實退|改票加價/})).toBeNull()
 })
 
 async function ticketRoster(assigned=false) {
@@ -508,4 +509,23 @@ it('does not offer reminders for an older office response',async()=>{
   await click('費用')
   await screen.findByText('逐人明細')
   expect(screen.queryByRole('button',{name:/提醒未確認者/})).toBeNull()
+})
+
+it('does not reopen a legacy ticket form from the standalone office fee list',async()=>{
+  const {legacy}=setup({assigned:true,mixed:true,unified:true})
+  await click('年會費用')
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+  expect(screen.queryByRole('button',{name:'補登另一筆實扣款'})).toBeNull()
+  expect(legacy).not.toHaveBeenCalled()
+})
+
+it('keeps ledger access but never infers legacy ticket writes from a mismatched summary',async()=>{
+  const {office}=setup({assigned:true,mixed:true})
+  office.eventVersion=crypto.randomUUID()
+  await click('年會費用')
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:/登記購票|平台實退|改票加價/})).toBeNull()
 })

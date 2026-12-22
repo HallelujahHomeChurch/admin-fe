@@ -294,7 +294,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(write&&sent&&[400,401,403,404,409,410,422].includes(status))clearOperation(operationId)
       if(status===401||status===403){tell('權限或資料已變更，請重新查詢。');return}
       if([400,404,409,410,422].includes(status)){
-        tell(action==='charge'?'未登記。請查原交易與航段、確認分攤和付款人，已入帳請查詢原交易並更新購票資訊。':'資料或進度已變更，請核對最新版後再操作。')
+        tell(action==='charge'?'未登記。請查原交易與航段、確認實扣總額和付款人，已入帳請查詢原交易並更新購票資訊。':'資料或進度已變更，請核對最新版後再操作。')
         return
       }
       if(write&&!sent&&signal.aborted===false&&reason instanceof DOMException&&['QuotaExceededError','SecurityError'].includes(reason.name)){
@@ -460,6 +460,8 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   const verifiedGroups=desk.flightGroups?.filter(g=>g.flight.outZone&&g.flight.backZone)??[]
   const canVerify=(r:Passenger)=>changeEnabled&&r.canVerifyFlight&&missingSnapshot(r)&&r.state==='assigned'&&!r.paid&&!byCode.has(r.code)
   function clear(choice='全部'){verify(()=>{org.clear();setFlight('');search('');typeSearch('');filter(choice);go(1)})}
+  const hasUnpurchasedLeg=selected.every(r=>!missingSnapshot(r)&&
+    (!r.paid&&!byCode.has(r.code)||issued(r)&&!!remainingLeg(r.code,purchases??[])))
   const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(r=>canRecord(r)&&(!r.paid&&!missingSnapshot(r)||byCode.has(r.code)))
   const notes=(desk.notes??[]).filter(n=>n.code===note&&(manager||n.audience==='ticket'))
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
@@ -547,7 +549,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
     <TicketPurchase dirty={dirty} defaultLegs={editing?undefined:Object.fromEntries(codes.map(c=>[c,remainingLeg(c,purchases??[])]))} pending={busy||renewing} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&mixed} restore={restored} stash={fields=>{
       const draft=snapshot(fields)
       if(draft)drafts?.save(draft)
-    }} headingRef={formStart} cancel={closePurchase} manager={manager} history={authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map([...(roster?.payers??[]),...desk.rows.map(r=>[r.code,r.name] as const)])} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({
+    }} headingRef={formStart} cancel={closePurchase} manager={manager} history={purchases??authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map([...(roster?.payers??[]),...desk.rows.map(r=>[r.code,r.name] as const)])} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({
       action:editing?'amend':'charge',...(desk.recheckToken?{confirmUpdated:true as const,recheckToken:desk.recheckToken}:{}),mixedReceipt:!editing&&mixed||undefined,completeBooking:editing?undefined:true,purchase,codes:editing?
         [...new Set(authorized?.filter(p=>p.order===editing.order).flatMap(p=>p.lines.map(l=>l.code)))]:codes
     },undefined,snapshot(fields))}/>
@@ -705,8 +707,8 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
       {verifiedGroups.length>0&&selected.length===1&&canVerify(selected[0])&&<Select label={tr('補登已確認航班')} hideLabel placeholder={tr('補登已確認航班')} selectedKey="" onSelectionChange={id=>submit({action:'previewFlight',flightChange:{kind:'verify',id},codes})}
         items={verifiedGroups.map(g=>({id:g.id,label:g.name+' · '+itinerary(g.flight)}))}/>}
       {canRecordSelection&&<>
-        {checked?selected.every(r=>!missingSnapshot(r))&&<Button onPress={()=>edit(null)}>{tr(mixed?'已實扣跨班核對':'登記購票')}</Button>:
-          selected.every(readyForPurchase)?<Button onPress={()=>run({action:'charges',codes},null)}>{tr(mixed?'已實扣跨班核對':'登記購票')}</Button>:
+        {checked?hasUnpurchasedLeg&&<Button onPress={()=>edit(null)}>{tr(mixed?'已實扣跨班核對':'登記購票')}</Button>:
+          selected.every(r=>readyForPurchase(r)||r.state==='assigned'&&!!r.flightGroup&&!r.paid&&!byCode.has(r.code))?<Button onPress={()=>run({action:'charges',codes},null)}>{tr(mixed?'已實扣跨班核對':'登記購票')}</Button>:
           <Button onPress={()=>submit({action:'charges',codes})}>{tr('查詢原交易')}</Button>}
       </>}
       </>}

@@ -58,7 +58,6 @@ export function draftValues(data:FormData,keys:string[]){
   for(const key of keys){
     keep('ticket'+key,identifier)
     keep('booking'+key,identifier)
-    keep('amount'+key,money)
     keep('leg'+key,/^(both|out|back)$/)
   }
   return values

@@ -100,7 +100,7 @@ it('uses the same form for historical purchases and splits the charge across pas
   expect(xml).not.toMatch(/Formula|內部備註|undefined/)
 })
 
-it('checks the exact visible charge revisions and clears confirmation on segment changes',async()=>{
+it('blocks an overlapping purchase and allows the remaining leg',async()=>{
   const save=vi.fn()
   const revision=crypto.randomUUID()
   render(<TicketPurchase names={new Map()} nextRef="T-0002" nextOrder="O-0002" codes={[code]} save={save}
@@ -108,14 +108,13 @@ it('checks the exact visible charge revisions and clears confirmation on segment
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
   fireEvent.click(screen.getByText('儲存購票紀錄'))
   expect(save).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('checkbox',{name:/同一航段/}))
+  expect(screen.getByText('儲存購票紀錄')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('此航段已登記購票')
   await selectItem(/航段/,/回程$/,'去回程')
-  expect(screen.queryByRole('checkbox',{name:/同一航段/})).toBeNull()
+  expect(screen.getByText('儲存購票紀錄')).toBeEnabled()
   await selectItem(/航段/,/^去程/)
-  expect(screen.getByRole('checkbox',{name:/同一航段/})).not.toBeChecked()
-  fireEvent.click(screen.getByRole('checkbox',{name:/同一航段/}))
-  fireEvent.click(screen.getByText('儲存購票紀錄'))
-  expect(save.mock.calls[0][0]).toMatchObject({confirmDuplicate:true,reviewedRevisions:[revision]})
+  expect(screen.getByText('儲存購票紀錄')).toBeDisabled()
+  expect(save).not.toHaveBeenCalled()
 })
 
 it('remembers only the operation ID before sending and requires checking before dismissal',async()=>{
@@ -229,9 +228,8 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
   fireEvent.click(screen.getByText('重新查詢'))
   await waitFor(()=>expect(screen.queryByText('合成乙')).toBeNull())
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('查詢原交易'))
-  fireEvent.click(await screen.findByText('登記購票'))
-  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByText('登記購票'))
+  fireEvent.change(await screen.findByLabelText('實扣總額'),{target:{value:'500'}})
   fireEvent.click(screen.getByText('儲存購票紀錄'))
   if(!ticketRevision){
     expect(await screen.findByText('票務版本已失效，請重新查詢。')).toBeVisible()
@@ -287,7 +285,7 @@ it.each(['manager','owner','other'])('includes issued follow-ups in both filters
   expect(screen.getByLabelText('電子機票編號')).toBeEnabled()
   expect(screen.queryByText('交易日')).toBeNull()
   fireEvent.click(screen.getByText('取消'))
-  fireEvent.click(screen.getByText('登記購票'))
+  expect(screen.queryByText('登記購票')).toBeNull()
   expect(screen.queryByText(/進階帳務設定/)).toBeNull()
 })
 
@@ -470,11 +468,11 @@ it('only stashes valid values belonging to the requested passenger leg',()=>{
   expect(draftValues(data,[key])).toEqual({['ticket'+key]:'0000021',payer:'P-1234'})
 })
 
-it('keeps separate outbound and inbound tickets in one receipt',()=>{
+it('keeps separate outbound and inbound tickets in one receipt',async()=>{
   const save=vi.fn()
   render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} save={save} nextRef="T-0001" nextOrder="O-0001"/>)
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'5000'}})
-  fireEvent.click(screen.getByText('去回程資料不同'))
+  await selectItem(/航段/,/分開填寫/)
   const numbers=screen.getAllByLabelText('電子機票編號')
   numbers.forEach((n,i)=>fireEvent.change(n,{target:{value:'000'+i}}))
   fireEvent.click(screen.getByText('儲存購票紀錄'))
@@ -805,16 +803,18 @@ it('records personal card, shared PNR and optional channel with no order number'
   expect(save.mock.calls[0][0]).toMatchObject({platform:'Trip.com',payer:code,bookingCode:'TEST01',platformOrder:'',lines:[{leg:'both',ticketNumber:'123-0000000001'}]})
 })
 
-it('keeps the return ticket on its leg after splitting and merging',()=>{
+it('keeps the return ticket on its leg after splitting and merging',async()=>{
   render(<TicketPurchase names={new Map([[code,'乘客']])} defaultLegs={{[code]:"back"}} codes={[code]} save={vi.fn()} nextRef="T-0002" nextOrder="O-0002"/>)
   fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'BACK1'}})
-  fireEvent.click(screen.getByLabelText('去回程資料不同'))
+  await selectItem(/航段/,/分開填寫/)
   const fields=screen.getAllByLabelText('電子機票編號')
   expect(fields[0]).toHaveValue('')
   expect(fields[1]).toHaveValue('BACK1')
   fireEvent.change(fields[1],{target:{value:'BACK2'}})
-  fireEvent.click(screen.getByLabelText('去回程資料不同'))
+  fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[1],{target:{value:'AB12'}})
+  await selectItem(/航段/,/^回程$/)
   expect(screen.getByLabelText('電子機票編號')).toHaveValue('BACK2')
+  expect(screen.getByLabelText('個別訂位代號（PNR）')).toHaveValue('AB12')
 })
 it('retains single-leg status in all twelve worksheet columns',()=>{
   const xml=workSheet([{ref:'T-0001',order:'O-0001',date:'2026-12-21',payer:code,amount:700,
@@ -855,11 +855,17 @@ it('records just one return after a shared outbound without granting whole-order
   expect(screen.getByRole('button',{name:/航段/})).not.toHaveTextContent('去回程')
   expect(screen.queryByText('編輯紀錄')).toBeNull()
 })
-it('divides by passenger before splitting a separate round trip',()=>{
-  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[code,other]} save={vi.fn()}/>)
+it('allocates by passenger before splitting legs without manual inputs',async()=>{
+  const save=vi.fn()
+  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[other,code]} nextRef="T-0001" nextOrder="O-0001" save={save}/>)
+  fireEvent.click(screen.getByLabelText('辦公室付款'))
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'3001'}})
-  fireEvent.click(screen.getAllByLabelText('去回程資料不同')[0])
-  expect(screen.getAllByLabelText('分攤金額').map(el=>(el as HTMLInputElement).value)).toEqual(['751','750','1500'])
+  await userEvent.click(screen.getAllByRole('button',{name:/航段/})[1])
+  await userEvent.click(await screen.findByRole('option',{name:/分開填寫/}))
+  expect(screen.queryByLabelText('分攤金額')).toBeNull()
+  expect(screen.queryByText('平分本筆')).toBeNull()
+  fireEvent.click(screen.getByText('儲存購票紀錄'))
+  expect(save.mock.calls[0][0].lines).toMatchObject([{code:other,amount:1500},{code,amount:751},{code,amount:750}])
 })
 it('preserves the original accounting date and IDs when correcting ticket details',()=>{
   const save=vi.fn()
@@ -876,4 +882,19 @@ it('does not save when the ledger did not supply IDs',()=>{
   fireEvent.click(screen.getByText('儲存購票紀錄'))
   expect(save).not.toHaveBeenCalled()
   expect(screen.getByRole('alert')).toHaveTextContent('無法取得帳務編號')
+})
+
+it('retains each leg when a return is split, combined and split again',async()=>{
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} defaultLegs={{[code]:'back'}} save={vi.fn()}/>)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    fireEvent.change(screen.getAllByLabelText('電子機票編號')[i],{target:{value:leg+'1'}})
+    fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[i],{target:{value:leg+'2'}})
+  }
+  await selectItem(/航段/,/^去回程$/)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    expect(screen.getAllByLabelText('電子機票編號')[i]).toHaveValue(leg+'1')
+    expect(screen.getAllByLabelText('個別訂位代號（PNR）')[i]).toHaveValue(leg+'2')
+  }
 })
