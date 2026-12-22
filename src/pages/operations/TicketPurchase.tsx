@@ -44,14 +44,14 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
   // Keep unsent ticket numbers available when a passenger switches between
   // one and two lines. Only the visible lines enter the receipt or draft.
   const [tickets,setTickets]=useState<Record<string,string>>(values??{})
-  const combinedFrom=useRef<Record<string,string>>({})
+  const [combinedFrom,setCombinedFrom]=useState<Record<string,string>>({})
   function toggleSplit(code:string,checked:boolean,target?:string){
     if(!form.current)return
     const data=new FormData(form.current)
     const next={...tickets}
     const chosen=(target==='both'?undefined:target)??selection[code+'-new']??values?.['leg'+code+'-new']??defaultLegs?.[code]
-    const fromBack=chosen==='back'||(chosen==='both'&&combinedFrom.current[code]==='back')
-    if(!checked)combinedFrom.current[code]=fromBack?'back':'out'
+    const fromBack=chosen==='back'||(chosen==='both'&&combinedFrom[code]==='back')
+    if(!checked)setCombinedFrom({...combinedFrom,[code]:fromBack?'back':'out'})
     const primary=fromBack?'-back':'-out'
     const secondary=fromBack?'-out':'-back'
     for(const key of ['booking','ticket']){
@@ -65,6 +65,21 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
     }
     setTickets(next)
     setSplit(checked?[...split,code]:split.filter(c=>c!==code))
+  }
+  // Once separate legs exist, keep edits with the displayed leg even
+  // when switching directly between outbound and return without splitting.
+  function switchLeg(code:string,target:string){
+    const previous=combinedFrom[code]
+    if(!previous||previous===target||target==='both'||!form.current)return
+    const data=new FormData(form.current)
+    const next={...tickets}
+    for(const field of ['booking','ticket']){
+      const prefix=field+code+'-'
+      next[prefix+previous]=String(data.get(prefix+'new')??'')
+      next[prefix+'new']=tickets[prefix+target]??''
+    }
+    setCombinedFrom({...combinedFrom,[code]:target})
+    setTickets(next)
   }
   const [selection,choose]=useState<Record<string,Line['leg']>>({})
   const segments=parts.map((p,i)=>({code:p.code,amount:0,leg:p.leg??selection[keys[i]]??(values?.['leg'+keys[i]] as Line['leg'])??defaultLegs?.[p.code]??'both'}))
@@ -149,12 +164,13 @@ export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mix
           changed()
           if(key==='split'){toggleSplit(part.code,true);return}
           if(part.leg)toggleSplit(part.code,false,key)
+          else switchLeg(part.code,key)
           choose({...selection,[part.code+'-new']:key as Line['leg']})
         }}
         items={[...Object.entries(legs).map(([id,name])=>({id,label:tr(id==='both'?'去回程':name)})),
           ...(part.leg||parts.length<100?[{id:'split',label:tr('去回程分開填寫')}]:[])]}/>}
-      {(parts.length>1||!!part.bookingCode||!!tickets['booking'+keys[i]])&&<label>{tr('個別訂位代號（PNR）')}<Input name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
-      <label className="ticket-number">{tr('電子機票編號')}<Input name={'ticket'+keys[i]} placeholder="123-4567890123" defaultValue={tickets['ticket'+keys[i]]??part.ticketNumber}/></label>
+      {(parts.length>1||!!part.bookingCode||!!tickets['booking'+keys[i]])&&<label>{tr('個別訂位代號（PNR）')}<Input key={combinedFrom[part.code]} name={'booking'+keys[i]} onChange={uppercase} defaultValue={(tickets['booking'+keys[i]]??part.bookingCode)?.toUpperCase()}/></label>}
+      <label className="ticket-number">{tr('電子機票編號')}<Input key={combinedFrom[part.code]} name={'ticket'+keys[i]} placeholder="123-4567890123" defaultValue={tickets['ticket'+keys[i]]??part.ticketNumber}/></label>
     </div>)}
     <div className="purchase-options">
     <details className="ticket-extra">

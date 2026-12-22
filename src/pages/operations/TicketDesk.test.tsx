@@ -898,3 +898,24 @@ it('retains each leg when a return is split, combined and split again',async()=>
     expect(screen.getAllByLabelText('個別訂位代號（PNR）')[i]).toHaveValue(leg+'2')
   }
 })
+
+it('restores the matching ticket and PNR on direct leg changes',async()=>{
+  render(<TicketPurchase names={new Map([[code,'甲']])} codes={[code]} defaultLegs={{[code]:'back'}} save={vi.fn()}/>)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    fireEvent.change(screen.getAllByLabelText('電子機票編號')[i],{target:{value:leg+'1'}})
+    fireEvent.change(screen.getAllByLabelText('個別訂位代號（PNR）')[i],{target:{value:leg+'2'}})
+  }
+  await selectItem(/航段/,/^去程$/)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('OUT1')
+  await selectItem(/航段/,/^回程$/)
+  expect(screen.getByLabelText('電子機票編號')).toHaveValue('BACK1')
+  expect(screen.getByLabelText('個別訂位代號（PNR）')).toHaveValue('BACK2')
+  fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'BACK3'}})
+  await selectItem(/航段/,/^去程$/)
+  await selectItem(/航段/,/分開填寫/)
+  for(const [i,leg] of ['OUT','BACK'].entries()){
+    expect(screen.getAllByLabelText('電子機票編號')[i]).toHaveValue(i?'BACK3':'OUT1')
+    expect(screen.getAllByLabelText('個別訂位代號（PNR）')[i]).toHaveValue(leg+'2')
+  }
+})
