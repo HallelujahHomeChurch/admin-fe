@@ -45,9 +45,9 @@ export function TicketFlights({groups,rows,preview}:{groups:GroupFlight[];rows:{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
       const field=(key:string)=>String(data.get(key)??'').trim()
-      preview({kind:'upsert',id:editing?.id,name:field('name'),flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
+      preview({kind:'upsert',id:editing?.id,name:field('flightGroupLabel'),flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
     }}>
-      <label>{tr('組別名稱')}<input required name="name" maxLength={32} defaultValue={editing?.name}/></label>
+      <label>{tr('組別名稱')}<input required name="flightGroupLabel" autoComplete="off" data-np-ignore="true" maxLength={32} defaultValue={editing?.name}/></label>
       {Object.entries(flightFields).map(([key,label])=><label key={key}>{tr(label)}
         <input name={key} defaultValue={editing?.flight[key]} required maxLength={80} list={key.endsWith('Zone')?'flight-zones':undefined}
           placeholder={key.endsWith('Zone')?'Asia/Taipei':undefined} type={key.endsWith('Date')?'date':key.endsWith('Time')?'time':'text'}/>
