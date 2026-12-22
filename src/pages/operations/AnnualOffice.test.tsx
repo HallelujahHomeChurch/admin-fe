@@ -391,6 +391,41 @@ it('rejects a mismatched night and recovers via a read only, locked lookup',asyn
 function entryId(code:string){
   return code.split('-')[0].toLowerCase()+'-0000-4000-8000-000000000001'
 }
+it('keeps namesakes, original entry companions and room intentions separate after a combined lookup',()=>{
+  const other='BBBBBBBB-01',second='AAAAAAAA-02',groupId=crypto.randomUUID()
+  const data=roster([person(code),person(second,undefined,'待補件'),person(other)])
+  data.stays={
+    [code]:{entryId:entryId(code),choice:'office',room:'05/18 · 301'},
+    [second]:{entryId:entryId(code),choice:'friends',groupId},
+    [other]:{entryId:entryId(other),choice:'friends',groupId}
+  }
+  const original=vi.fn()
+  render(<AnnualOffice table={data} original={original} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:' 合成同名　aaaaaaaa-０２ '}})
+  fireEvent.click(screen.getByRole('button',{name:/同名 · 請核對編號/}))
+  const sheet=within(screen.getByRole('dialog'))
+  fireEvent.click(sheet.getByText(/同單其他成員/))
+  expect(sheet.getByText(/合成同名 · AAAAAAAA-01/)).toBeVisible()
+  expect(sheet.queryByText(/BBBBBBBB|301/)).toBeNull()
+  expect(sheet.getByText('尚無配房紀錄')).toBeVisible()
+  expect(sheet.getByText(/請本人補齊護照資料/)).toBeVisible()
+  expect(sheet.queryByRole('button',{name:'核對護照'})).toBeNull()
+  fireEvent.click(sheet.getByRole('button',{name:'查看原單'}))
+  expect(original).toHaveBeenCalledWith(entryId(code),second)
+})
+
+it('uses current review tasks, not historical answers, for restricted document access',()=>{
+  const data=roster([person(code,undefined,'已出票')])
+  data.documentTasks={[code]:['review']}
+  data.rows[0][12]='待補件'
+  render(<AnnualOffice table={data} original={vi.fn()} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(screen.getByText('合成同名'))
+  const sheet=within(screen.getByRole('dialog'))
+  expect(sheet.getByText('請其他有權同工核對')).toBeVisible()
+  expect(sheet.queryByText(/請本人補齊|請用「核對護照」/)).toBeNull()
+  expect(sheet.queryByRole('button',{name:'核對護照'})).toBeNull()
+})
+
 function many(count:number){
   const data=roster(Array.from({length:count},(_,i)=>person(String(i+1).padStart(8,'0')+'-01')))
   data.stays=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),choice:'office'}]))
