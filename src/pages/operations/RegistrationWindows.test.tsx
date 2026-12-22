@@ -788,12 +788,15 @@ it('aborts a stalled permission check and clears the previous page', async () =>
   }
 })
 
+const annualReceipt='報名編號 '+row.entryId.slice(0,8).toUpperCase()
+
 it('requires current authority before rendering answers on the basic fallback desk', async () => {
   const api = await setup(['logistics'], true)
   api.challenge.mockRejectedValueOnce({status:404})
   await screen.findByText(/無法確認資料或權限/)
   await click('重新查詢基本審核名單')
-  await screen.findByText(row.name)
+  await screen.findByText(annualReceipt)
+  expect(screen.queryByText(row.name)).toBeNull()
   expect(screen.queryByText('回答')).toBeNull()
   await click(/查看回答/)
   expect(await screen.findByText('回答')).toBeVisible()
@@ -802,7 +805,7 @@ it('requires current authority before rendering answers on the basic fallback de
   await click(/查看回答/)
   await screen.findByText(/無法確認本場最新權限/)
   expect(screen.queryByText('回答')).toBeNull()
-  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText(annualReceipt)).toBeNull()
   expect(api.challenge).toHaveBeenCalledTimes(1)
 })
 
@@ -813,18 +816,21 @@ it.each(['basic','stay'])('removes an idle %s desk after revocation', async view
     const stayDesk = vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,
       choice:'family',revision:crypto.randomUUID(),people:1,name:'合成住宿'}]})
     Object.assign(api,{stayDesk})
-    await screen.findByText(row.name)
+    await screen.findByText(annualReceipt)
+    expect(screen.queryByText(row.name)).toBeNull()
     if(view==='stay') {
       await click('同房需求')
-      await screen.findByText('合成住宿')
+      await screen.findByText(row.entryId.slice(0,8).toUpperCase())
+      expect(screen.queryByText('合成住宿')).toBeNull()
     } else {
       await click('核准')
-      await screen.findByText(/核准合成資料/)
+      await screen.findByText(new RegExp('核准'+annualReceipt))
     }
     api.query.mockResolvedValueOnce({rows:[]})
     await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
     expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
     expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
+    expect(document.body.textContent).not.toContain(row.entryId.slice(0,8).toUpperCase())
     expect(api.desk).toHaveBeenCalledTimes(1)
     expect(stayDesk).toHaveBeenCalledTimes(view==='stay'?1:0)
     expect(api.challenge).not.toHaveBeenCalled()
@@ -866,13 +872,14 @@ it('leaves the whole desk if the manager list loses its global authority', async
 it('does not reuse cached rows after leaving the room list', async () => {
   const api = await setup(['logistics'],true,{...event,officeTables:false,stayLocked:false})
   Object.assign(api,{stayDesk:vi.fn().mockResolvedValue({locked:false,total:0,rows:[]})})
-  await screen.findByText(row.name)
+  await screen.findByText(annualReceipt)
+  expect(screen.queryByText(row.name)).toBeNull()
   await click('同房需求')
   await screen.findByText(/可調整同房/)
   api.desk.mockRejectedValueOnce({status:403})
   await click('正式名單')
   await screen.findByText(/無法核對名單/)
-  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText(annualReceipt)).toBeNull()
   expect(api.desk).toHaveBeenCalledTimes(2)
 })
 

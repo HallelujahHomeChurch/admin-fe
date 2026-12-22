@@ -93,12 +93,14 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
   }
   if(expectedSubject && !entry)return <section ref={region} tabIndex={-1}><p role="status">{tr('讀取原單中…')}</p></section>
   const initial=cancel ? people.filter(row=>row[2]==='取消待審') : people.filter(([code])=>!entry?.participants?.some(p=>p.position===Number(code.split('-')[1])&&p.state==='append_pending'))
+  const receipt = entryId.slice(0,8).toUpperCase()
+  const applicant = people.find(([code]) => code === receipt + '-01')?.[1]?.trim()
   const label=decision==='approve'?'核准':'拒絕'
   const impact = (cancel || individual?.cancelCode) && decision && <p>{decision==='approve' ?
     tr("核准只取消報名，不會自動退票或退款。請核對訂票與住宿安排。") :
     tr("拒絕後仍保留原報名及名額。")}</p>
   return <section ref={region} tabIndex={-1} className="registration-office" aria-label={tr("報名原單")}>
-    <h3>{tr("{0} · 報名原單 · 共 {1} 人", entry?.name, people.length)}</h3>
+    <h3>{tr("{0} · 報名原單 · 共 {1} 人", applicant && applicant !== '-' ? applicant : receipt, people.length)}</h3>
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))
       const {subjectId,revision}=person??{}

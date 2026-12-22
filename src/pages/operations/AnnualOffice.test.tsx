@@ -363,7 +363,8 @@ it('returns to the selected person on page two and gives pending changes priorit
   fireEvent.click(await screen.findByRole('button',{name:/下一頁/}))
   await screen.findByText(subject)
   await click('處理異動')
-  await screen.findByText(/測試報名者.*報名原單/)
+  await screen.findByText(/合成同名.*報名原單/)
+  expect(screen.queryByText(/測試報名者/)).toBeNull()
   await click('返回名冊')
   await waitFor(()=>expect(screen.getByText(subject).closest('button')).toHaveFocus())
   expect(screen.getByRole('button',{name:'待審核異動 21'})).toHaveAttribute('aria-pressed','true')
@@ -665,4 +666,16 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   expect(screen.queryByText('合成護照甲')).toBeNull()
   expect(requests).toHaveLength(2)
   expect(requests[1]).toMatchObject({ticketDesk:{action:'claim',confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
+})
+
+it.each([undefined,' ','-'])('uses the receipt when the applicant is unavailable (%s)',name=>{
+  const other='AAAAAAAA-02'
+  const applicant=person(code)
+  applicant[1]=name??''
+  const table=roster(name===undefined?[person(other)]:[person(other),applicant])
+  table.stays=Object.fromEntries(table.rows.map(([key])=>[key,{entryId:entryId(code),choice:'office'}]))
+  render(<WindowApplication api={{desk:()=>new Promise(()=>{})} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId!}} table={table} entryId={entryId(code)}
+    close={vi.fn()} done={vi.fn()} failed={vi.fn()}/>)
+  expect(screen.getByRole('heading',{name:/AAAAAAAA · 報名原單/})).toBeVisible()
 })

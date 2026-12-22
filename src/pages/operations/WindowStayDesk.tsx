@@ -25,7 +25,7 @@ type RoomRow = Request & { groups?:{groupId:string;people:number}[]; entryId:str
 type RoomList = { rows:RoomRow[]; total:number; locked:boolean }
 const size=20
 
-export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
+export function WindowStayDesk({api,eventId,binding,annual=true}:{annual?:boolean;binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
   const tr = useStaffCopy()
 
   const [rooms,load]=useState<RoomList>()
@@ -78,7 +78,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     {!rooms ? notice?<Button onPress={()=>{tell('');update(n=>n+1)}}>{tr("重新查詢")}</Button>:<p role="status">{tr("讀取中…")}</p>:<div className="registration-office sentry-block" data-sentry-block="">
       <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
-        <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {tr("原單 {0} 人",room.people)}
+        <div>{annual ? tr("報名編號") : room.name} <strong>{room.entryId.slice(0,8).toUpperCase()}</strong> · {tr("原單 {0} 人",room.people)}
           <p>{currentRoomLabel(room,tr,groups)}</p>
           {room.groups?.map(g=><p key={g.groupId}>{tr("同房組 {0} 共 {1} 人",groups.get(g.groupId),g.people)}</p>)}
           {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
