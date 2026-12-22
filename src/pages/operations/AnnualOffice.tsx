@@ -1,3 +1,4 @@
+import {AnnualGrid,Sheet} from './AnnualGrid'
 import { TicketRoster } from './ticket-roster'
 import { affiliation, minor, useAffiliation } from './Affiliation'
 import { useContext } from 'react'
@@ -7,7 +8,7 @@ import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
 import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
-import { useEffect,useLayoutEffect,useCallback,useRef, useState, type ReactNode } from 'react'
+import { useEffect,useLayoutEffect,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
 import { caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
@@ -18,7 +19,7 @@ import './annual-office.css'
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
 type Props={
-  ticketDesk?:(close:()=>void,code?:string,focusCode?:string,onChange?:()=>void)=>ReactNode
+  ticketDesk?:(close:()=>void,code?:string,focusCode?:string,onChange?:()=>void,intent?:number)=>ReactNode
   reloadRoster?:()=>void
   table:OfficeTable
   verify:(apply:()=>void,wait?:number)=>void
@@ -36,18 +37,6 @@ type Props={
   finishAllocation?:()=>void
   inspectAlignment?:(signal:AbortSignal)=>Promise<AlignmentResult>
   globalAdmin:boolean
-}
-function Sheet({title,code,close,children,busy}:{title:string;code?:string;close:()=>void;children:ReactNode;busy?:boolean}) {
-  const tr = useStaffCopy()
-
-  const mount=useCallback((el:HTMLDialogElement|null)=>{
-    if(el&&!el.open) el.showModal()
-    return ()=>el?.close()
-  },[])
-  return <dialog className="annual-sheet" aria-label={code?title+' · '+code:title} ref={mount} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
-    <header><h3>{title}{code&&<small>{code}</small>}</h3><Button variant="ghost" isDisabled={busy} onPress={close}>{tr("關閉")}</Button></header>
-    {children}
-  </dialog>
 }
 export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
   const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
@@ -82,6 +71,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   const [sort,order]=useState(start?.sort??'原順序')
   const [focus,select]=useState<string>()
   const [mode,panel]=useState<'preview'|'export'|'allocate'>()
+  const [intent,refocus]=useState(0)
   const [focusCode,setFocusCode]=useState<string>()
   const dirtyDesk=useRef(false)
   function closeDesk(){
@@ -175,7 +165,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   },[position,tab,scope,sort,group,visible,term,anchorCode,table.until])
   function details(p:Person) {remember(p);select(p.code)}
   function choose(next:Tab,choice='全部') {
-    verify(()=>{if(next!==tab&&dirtyDesk.current){dirtyDesk.current=false;reloadRoster?.()}setUnavailable(false);if(next!==tab)org.clear();setTab(next);onTab?.(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
+    verify(()=>{if(next!==tab&&dirtyDesk.current){dirtyDesk.current=false;reloadRoster?.()}setUnavailable(false);if(next!==tab){org.clear();setFocusCode(undefined)}setTab(next);onTab?.(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
   }
   function showGroup(id:string) {
     verify(()=>{org.clear();setTab('住宿');onTab?.('住宿');onlyGroup(id);filter('全部');type('');search('');go(1);select(undefined)})
@@ -198,7 +188,12 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   }
   function startBooking(p:Person){
     select(undefined)
-    if(ticketDesk){setFocusCode(p.code);setDesk('')}
+    if(ticketDesk){
+      refocus(n=>n+1)
+      setFocusCode(p.code)
+      setTab('訂票')
+      onTab?.('訂票')
+    }
     else resolve('tickets',p.code)
   }
   function handle(p:Person){
@@ -222,7 +217,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   }
   const withheld=person?.booked&&!person.issued&&person.record?.kind!=='order'
   const orderActions=person?.booked&&!person.issued&&!person.restricted&&person.record?.kind==='order'&&documents&&!needsOrderDecision(person.record)&&<>
-    {person.ticket==='已交辦'&&!person.chase&&<Button onPress={()=>verify(()=>startBooking(person))}>{tr(ticketDesk?'查看代訂紀錄':'確認出票紀錄')}</Button>}
+    {person.ticket==='已交辦'&&!person.chase&&<Button onPress={()=>verify(()=>startBooking(person))}>{tr(ticketDesk?'查看訂票紀錄':'確認出票紀錄')}</Button>}
     {table.batchId&&canRelease&&<Button variant="ghost" onPress={()=>verify(()=>resolve('close',person.code))}>{tr(payment==='returned'?'查證原訂票作業已解除':'查證未購票')}</Button>}
   </>
   const searchLabel=tr('搜尋姓名、編號、購票方式、房號或組別')
@@ -231,13 +226,12 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
       fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
       {openTable&&<button onClick={()=>{remember();openTable('missing')}}>{tr("補件與例外")}</button>}
-      {openTable&&documents&&<button onClick={()=>{if(tools.current)tools.current.open=false;choose('訂票')}}>{tr("代訂機票表")}</button>}
       {globalAdmin&&<button onClick={()=>open('preview')}>{tr("舊單對齊預覽")}</button>}
       {download&&<RosterExport open={()=>open('export')}/>}
       <button onClick={hide}>{tr("隱藏名單")}</button>
     </div></details></div>
-    {desk!==undefined&&ticketDesk&&<Sheet title={tr(desk?'同工備註':'代訂清單')} close={closeDesk}>
-      {ticketDesk(closeDesk,desk||undefined,focusCode,()=>{dirtyDesk.current=true})}
+    {desk!==undefined&&ticketDesk&&<Sheet title={tr('同工備註')} close={closeDesk}>
+      {ticketDesk(closeDesk,desk,undefined,()=>{dirtyDesk.current=true})}
     </Sheet>}
     {tickets&&ticketDesk?<TicketRoster.Provider value={{accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(p=>{
       const task=action(p)
@@ -245,7 +239,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
         status:p.ticket,followAt:p.followAt,open:()=>verify(()=>details(p)),
         action:task&&task[1]!=='tickets'&&task[1]!=='details'?<button className="annual-action" onClick={()=>handle(p)}>{tr(task[0])}</button>:undefined}
     })}}>
-      {ticketDesk(()=>choose('名單'),undefined,undefined,()=>{dirtyDesk.current=true})}
+      {ticketDesk(()=>choose('名單'),undefined,focusCode,()=>{dirtyDesk.current=true},intent)}
     </TicketRoster.Provider>:<>
     {rooms&&<div className="annual-tools">
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
@@ -274,12 +268,10 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     {rooms&&caseCount>0&&<p>{tr("同房調整待審 {0} 件，涉及 {1} 人", caseCount, pending.length)}</p>}
     {unavailable&&<p role="alert">{tr('該筆狀態或權限已變更，請重新查詢。')}</p>}
     {purchase?.panel}
-    <div className={'annual-grid'+(table.affiliations?' with-org':'')}>
-    <div className="annual-line annual-head">
-      <span>{tr("姓名／編號")}</span>{table.affiliations&&<span>{tr("家族／家園")}</span>}<span>{tr(rooms?'有效同房組別':'購票方式')}</span>
-      <span>{tr(rooms?'房間安排':'目前進度')}</span>
-      <span>{tr(rooms?'特殊需求':tickets?(purchase?'承辦人／票款':'承辦人'):'住宿安排')}</span><span>{tr('下一步')}</span>
-    </div>
+    <AnnualGrid className={table.affiliations?'with-org':''} headers={[
+      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'有效同房組別':'購票方式'),
+      tr(rooms?'房間安排':'目前進度'),tr(rooms?'特殊需求':tickets?(purchase?'承辦人／票款':'承辦人'):'住宿安排'),tr('下一步')
+    ]}>
     {results.slice((visible-1)*20,visible*20).map(p=>{
       const {row,code,stay}=p
       const primary=action(p)
@@ -319,7 +311,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
           <button className="annual-action annual-view" onClick={()=>verify(()=>details(p))}>{tr('查看詳情')}</button>}
       </div>
     })}
-    </div>
+    </AnnualGrid>
     {!results.length&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{org.clear();type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
     {results.length>5&&purchase?.continueBelow}
     <PaginationBar page={visible} totalPages={pages} countLabel={results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>

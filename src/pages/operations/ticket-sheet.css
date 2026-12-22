@@ -1,63 +1,72 @@
-.ticket-sheet{overflow:auto;max-height:60dvh;border:1px solid var(--admin-border-subtle);border-radius:var(--admin-radius-md)}
-.ticket-sheet table{width:100%;min-width:69rem;table-layout:fixed;border-spacing:0;font-size:.875rem;font-variant-numeric:tabular-nums}
-.ticket-sheet th,.ticket-sheet td{text-align:left;vertical-align:top;overflow-wrap:anywhere;padding:.5rem .35rem;border-block-end:1px solid var(--admin-border-subtle)}
-.ticket-sheet th{position:sticky;background:var(--admin-surface);left:0;z-index:1}
-.ticket-sheet thead th{background:var(--admin-surface-well);top:0;left:auto;z-index:2}
-.ticket-sheet thead th:first-child{width:12%;left:0;z-index:3}
-.ticket-sheet th:nth-child(2),.ticket-sheet th:nth-child(3),.ticket-sheet th:nth-child(4){width:5%}
-.ticket-sheet th:nth-child(5){width:13%}
-.ticket-sheet th:nth-child(10){width:11%}
-.ticket-sheet tr:has(:checked)>*{background:var(--admin-teal-soft)}
-.ticket-sheet small{display:block;color:var(--color-muted);font-weight:400}
-.ticket-sheet label{display:block;cursor:pointer}
-.ticket-sheet summary,.ticket-flights summary{cursor:pointer;font-weight:400}
-.ticket-sheet .ticket-actions{justify-content:flex-start}
-.ticket-sheet .ticket-actions button{font-size:.8125rem;min-height:2.5rem}
-.ticket-flights{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.5rem}
+.ticket-flights{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem;font-size:.93rem}
 .ticket-flights .ticket-setup[open]{width:100%;overflow-wrap:anywhere}
-.ticket-flights .annual-query{margin-block:.5rem}
-.ticket-expand{display:none}
-@container(max-width:48rem){
-  .ticket-sheet:not(.matrix){max-height:none;overflow:visible}
-  .ticket-sheet:not(.matrix) :is(table,tbody){display:block;min-width:0}
-  .ticket-sheet:not(.matrix) thead{display:none}
-  .ticket-sheet:not(.matrix) tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-block-end:1px solid var(--admin-control-border)}
-  .ticket-sheet:not(.matrix) th{position:static;grid-area:1/1}
-  .ticket-sheet:not(.matrix) td{grid-column:1/-1}
-  .ticket-sheet:not(.matrix) td:nth-child(4){grid-area:1/2}
-  .ticket-sheet:not(.matrix) td:nth-child(5){grid-area:2/1/3/3}
-  .ticket-sheet:not(.matrix) tr[data-open=false] td:not(:nth-child(4),:nth-child(5)){display:none}
-  .ticket-sheet:not(.matrix) td[data-label]:not(:nth-child(4))::before{content:attr(data-label);color:var(--color-muted);display:block}
-  .ticket-sheet:not(.matrix) .ticket-expand{display:block;min-height:44px}
-}
-
-.ticket-work .ticket-sheet label{display:block;line-height:1.45}
-.ticket-work .ticket-sheet input[type=checkbox]{vertical-align:middle;margin-inline-end:.3rem;width:1rem;height:1rem}
-.ticket-sheet .ticket-origin{color:var(--admin-primary-text);font-weight:500;font-size:.8125rem;text-decoration:underline;text-underline-offset:.2em}
-.ticket-work .ticket-sheet th details{font-size:.79rem}
-.ticket-work .ticket-sheet td:last-child button{display:block;padding:.2rem;white-space:normal}
-.ticket-work .ticket-setup:not([open]){margin:0}
+.ticket-flights details>summary{cursor:pointer}
+.ticket-work .ticket-flights .ticket-setup{margin:0}
+.ticket-work .ticket-flights .ticket-setup>summary{font-weight:600;color:var(--admin-primary-text)}
 .ticket-tools[data-embedded=true]{justify-content:flex-end;gap:.4rem;margin:0;padding:0;border:none}
 .ticket-tools[data-embedded=true]>:first-child{margin:0}
-.ticket-work .ticket-flights{gap:.75rem;margin:0}
-.ticket-work .ticket-bar .annual-shortcuts{flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+.ticket-work .ticket-bar .annual-shortcuts{flex-wrap:wrap;max-width:100%}
 .ticket-work .ticket-bar .annual-shortcuts button{flex:none}
-@container(min-width:48.01rem){
-  .ticket-desk .ticket-matrix-switch{display:none}
-  .ticket-work .ticket-sheet .ticket-actions button{min-height:32px;padding:.25rem .45rem}
-  .ticket-work .ticket-sheet .ticket-actions summary{min-height:30px;padding:.2rem}
-  .ticket-work .ticket-sheet .ticket-actions details{min-width:0}
-  .ticket-sheet table{min-width:65rem}
-  .ticket-sheet thead th:nth-child(4){width:4%}
-  .ticket-sheet thead th:nth-child(5){width:11%}
-  .ticket-sheet thead th:first-child{width:14%}
-}
+.ticket-work .annual-grid.booking-list .annual-line{grid-template-columns:1.12fr 1.6fr 1fr .74fr 1.1fr 6.2rem}
+.ticket-work .annual-grid.booking-list.multiple .annual-line{grid-template-columns:1.12fr 1.5fr .78fr 1fr .74fr 1.1fr 6.2rem}
+.booking-list .annual-name{display:flex;align-items:center;gap:.5rem}
+.booking-list .annual-name button{text-align:start;min-height:44px}
+.ticket-work .booking-list .annual-name input{flex:none;width:1rem;height:1rem;margin:0}
+.booking-list .booking-money,.booking-list .annual-head>span:nth-last-child(3){text-align:end;padding-inline-end:.6rem}
+.booking-list .annual-line:has(:checked){background:var(--admin-teal-soft)}
+.booking-list .annual-line>div[data-label]>button{text-align:start}
+.booking-list .annual-sheet dl{grid-template-columns:minmax(5rem,1fr) 2fr}
+.ticket-work .annual-sheet .ticket-purchase .annual-query{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ticket-work .annual-sheet .ticket-purchase .annual-query>*{min-width:0}
+.ticket-work .annual-sheet .ticket-purchase input{max-width:100%}
 @container(max-width:48rem){
-  .ticket-work .ticket-sheet:not(.matrix) th{grid-area:1/1/2/3;padding:.65rem}
-  .ticket-work .ticket-sheet:not(.matrix) td:nth-child(4){grid-area:1/2;align-self:start;justify-self:end;z-index:1;border:0;max-width:5rem}
-  .ticket-work .ticket-sheet:not(.matrix) label{padding-right:4rem;font-size:1rem}
-  .ticket-work .ticket-sheet:not(.matrix) .ticket-expand,.ticket-work .ticket-sheet:not(.matrix) .ticket-origin{display:inline-block;min-height:44px;padding-inline-end:1rem}
-  .ticket-work .ticket-sheet:not(.matrix) td:nth-child(5){display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
-  .ticket-work .ticket-sheet:not(.matrix) .ticket-actions{margin-inline-start:auto}
-  .ticket-work .ticket-bar small{display:none}
+ .ticket-work .annual-grid.booking-list .annual-line:not(.annual-head){grid-template-columns:minmax(0,1fr) auto;gap:.2rem .6rem}
+ .ticket-work .annual-grid.booking-list .annual-name{grid-area:1/1}
+ .ticket-work .annual-grid.booking-list .annual-action{grid-area:1/2;max-width:6.5rem;width:auto;padding-inline:.55rem}
+ .ticket-work .annual-grid.booking-list [data-label]{position:relative;grid-column:1/-1;padding-inline-start:5.5rem;text-align:start}
+ .ticket-work .annual-grid.booking-list [data-label]::before{content:attr(data-label);position:absolute;inset-inline-start:0;color:var(--color-muted);font-size:.84rem}
+ .ticket-work .ticket-bar small{display:none}
+}
+@media(max-width:430px){
+ .ticket-work .annual-sheet .ticket-purchase .annual-query{grid-template-columns:minmax(0,1fr)}
+}
+.ticket-desk:has(.booking-list) .ticket-tools[data-embedded=true]{float:right;position:relative;z-index:1}
+.ticket-desk:has(.booking-list) .ticket-work{display:contents}
+.ticket-desk:has(.booking-list) .ticket-work[inert]{pointer-events:none}
+.ticket-desk:has(.booking-list) .ticket-flights{min-height:44px;gap:.25rem .8rem}
+.ticket-desk .ticket-work .ticket-flights .ticket-setup:not([open]){order:-1}
+.ticket-desk .ticket-work .ticket-flights .ticket-setup[open]{flex-basis:100%}
+.ticket-work .booking-query{clear:both;margin-top:.5rem}
+.ticket-work .booking-person{display:block;margin-bottom:.75rem}
+.ticket-work .annual-sheet .ticket-purchase{border:0}
+.ticket-work .annual-sheet .ticket-heading{position:absolute;clip-path:inset(50%);width:1px;height:1px;padding:0}
+.ticket-work .annual-sheet .ticket-purchase>.annual-query{padding:.25rem 0}
+.ticket-work .annual-sheet .ticket-purchase label{margin:0}
+@media(max-width:720px){
+ .ticket-work>.booking-query[data-multi=true]>select:last-child{grid-column:auto}
+ .ticket-desk .ticket-tools[data-embedded=true] button{font-size:.85rem;min-height:44px;padding-inline:.45rem}
+ .ticket-work .ticket-flights>span{font-size:.85rem}
+ .ticket-work .ticket-flights{font-size:.86rem}
+}
+.ticket-work .annual-grid.booking-list .annual-head>span:last-child{text-align:center}
+.ticket-work .booking-list .annual-name button{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.ticket-work .booking-list .annual-name button small{white-space:nowrap}
+.ticket-work .booking-list .annual-name button:has(small+small) small:last-child{flex-basis:100%}
+@container(max-width:48rem){
+ .ticket-work .booking-list [data-empty=true]{display:none}
+ .ticket-work .booking-list .annual-line>[data-label]::before{line-height:1.65}
+}
+.booking-list .annual-sheet dd button{display:block;min-height:44px}
+.ticket-work .ticket-flights>details:not(.ticket-setup)[open]{flex-basis:100%;min-width:0}
+.ticket-desk:has(.booking-list) .ticket-flights:has(details[open]){clear:both}
+.ticket-work .booking-person span{display:block}
+.ticket-work .ticket-setup input{width:100%;min-width:0}
+@container(max-width:48rem){
+ .ticket-desk:has(.booking-list) .ticket-work .ticket-flights{clear:both;gap:.12rem .5rem}
+ .ticket-work .ticket-flights>span{flex-basis:100%;order:2}
+ .ticket-work .ticket-flights>details[open]{order:3}
+ .ticket-work .ticket-bar .annual-shortcuts{gap:.1rem}
+ .ticket-work .ticket-bar .annual-shortcuts button{font-size:.88rem;min-height:40px;padding-inline:.4rem}
+ .ticket-work .ticket-flights summary{min-height:44px;align-content:center}
+ .ticket-work .ticket-flights>button{padding-inline:.3rem}
 }

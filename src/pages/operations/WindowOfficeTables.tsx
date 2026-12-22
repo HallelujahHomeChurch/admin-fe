@@ -444,7 +444,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
       <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
-        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange)=><TicketDesk
+        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
             const matches=table.rows.filter(r=>r[0]===code)

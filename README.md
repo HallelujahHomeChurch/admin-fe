@@ -677,14 +677,15 @@ reconciliation download require separate management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
-Open 訂票 on a supported annual event. Use 管理航班 to set up the first itinerary when the protected roster is available.
+Open 訂票 on a supported annual event. Use 新增航班 for the first itinerary. A single group applies automatically to eligible requests. For multiple groups, select passengers and use 安排航班. Preview and confirm changes. An earlier booking keeps its recorded itinerary.
+Select the name to open details and ticket notes. Search covers either flight, orders, ticket numbers and booking codes. Family and home are filters, not additional columns.
 Check the flight and current assignment before entering passenger details.
 Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
 charge including past purchases. Check original transactions before adding
 another charge. 更新交易資料與票號 updates an existing purchase. 登記並完成訂票 posts the purchase and completes booking atomically. Participant payments remain separate.
 Unknown results must be checked against the original operation and order.
-The restricted reconciliation file is Excel XML with numeric amounts and text identifiers.
-Office notes are distinct from participant requests and excluded from exports.
+確認並接著登記購票 opens the purchase form after a fresh order lookup. It never submits the purchase itself.
+Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude administrative notes and use Excel XML with numeric amounts and text identifiers.
 
 ### Annual workspace and assisted review
 
