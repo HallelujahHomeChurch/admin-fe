@@ -20,3 +20,12 @@ export function roomProgress(state:string,stay:Stay) {
 }
 
 export const stayChoices = { office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人' } as const
+
+export type RoomIntent = {create?:boolean; invitationInvalid?:boolean; awaitingHost?:boolean}
+export function roomDecision(intent:RoomIntent & Pick<Stay,'choice'|'groupId'>) {
+  if (intent.invitationInvalid) return {blocked:true,label:'邀請碼已失效，請拒絕此申請'}
+  if (intent.awaitingHost) return {blocked:true,label:'等待邀請人核准，請稍後重新查詢'}
+  if (intent.create) return {blocked:false,label:'建立新同房組'}
+  if (intent.choice==='friends') return {blocked:false,label:intent.groupId?'加入同房組':'稍後決定同住人'}
+  return {blocked:false,label:''}
+}

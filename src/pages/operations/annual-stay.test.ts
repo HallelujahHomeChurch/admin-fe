@@ -1,0 +1,21 @@
+import {validRoom,roomLabel} from './office-rows'
+import { expect,it } from 'vitest'
+import { roomDecision,groupLabels } from './annual-stay'
+
+it('keeps invalid and unresolved joins out of approval while allowing rejections',()=>{
+  const join={choice:'friends' as const,groupId:'abc'}
+  expect(roomDecision({...join,invitationInvalid:true}).blocked).toBe(true)
+  expect(roomDecision({...join,awaitingHost:true}).blocked).toBe(true)
+  expect(roomDecision(join).blocked).toBe(false)
+  expect(new Set([roomDecision(join),roomDecision({...join,create:true}),roomDecision({choice:'friends'})].map(s=>s.label)).size).toBe(3)
+})
+it('distinguishes overlapping original and requested group prefixes',()=>{
+  const labels=groupLabels([{choice:'friends',groupId:'aaaaaaaa1',pending:{choice:'friends',groupId:'aaaaaaaa2'}}])
+  expect(new Set(labels.values()).size).toBe(2)
+})
+
+it('renders the pending target in roster output without replacing current placement',()=>{
+  expect(roomLabel({choice:'office',pending:{choice:'friends',create:true}})).toContain('建立新同房組')
+  expect(validRoom({choice:'friends',create:true,invitationInvalid:true})).toBe(false)
+  expect(validRoom({choice:'office',awaitingHost:true})).toBe(false)
+})

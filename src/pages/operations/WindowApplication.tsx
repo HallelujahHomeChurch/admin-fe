@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
 import { registrationId } from './registration-receipts'
-import { groupLabels } from './annual-stay'
+import { groupLabels, roomDecision } from './annual-stay'
 import { failure, roomLabel, validRoom, type OfficeTable } from './office-rows'
 
 const flightLabels:Record<string,string>={
@@ -115,9 +115,11 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       <strong>{name}</strong>　{code} · {tr(state)}
       <p>{tr(current ?? flight)} · {tr(status)} · {roomLabel(table.stays![code],tr,groups)}</p>
       {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tr("特殊需求　{0}", table.needs[code])}</p>}
+      {person?.pendingStay && <p>{tr("申請改為 {0}",roomLabel(person.pendingStay,tr,groups))}{roomDecision(person.pendingStay).label && ' · '+tr(roomDecision(person.pendingStay).label)}
+        {affected.map(r=>' · '+r[1]+'（'+r[0]+'）')}</p>}
       {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
       {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
-        <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice}
+        <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice} isDisabled={choice==='approve'&&!!person?.pendingStay&&roomDecision(person.pendingStay).blocked}
           onPress={()=>{verified(false);pick({subjectId,personRevision:revision,reapply:person?.state==='reapply_pending',room:!!person?.pendingStay,cancelCode:operation==='取消報名'?code:undefined,
             label:[name+'（'+code+'）',...affected.map(r=>r[1]+'（'+r[0]+'）')].join('、')+tr("的")+tr(operation)+(person?.pendingStay?tr("，目標為")+roomLabel(person.pendingStay,tr,groups):'')});choose(choice)}}>
           {tr('{0}{1}', choice==='approve'?tr('核准'):tr('拒絕'),tr(operation))}</Button>)}</div>}
