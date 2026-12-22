@@ -804,7 +804,7 @@ it('records personal card, shared PNR and optional channel with no order number'
 })
 
 it('keeps the return ticket on its leg after splitting and merging',()=>{
-  render(<TicketPurchase names={new Map([[code,'乘客']])} defaultLeg="back" codes={[code]} save={vi.fn()} nextRef="T-0002" nextOrder="O-0002"/>)
+  render(<TicketPurchase names={new Map([[code,'乘客']])} defaultLegs={{[code]:"back"}} codes={[code]} save={vi.fn()} nextRef="T-0002" nextOrder="O-0002"/>)
   fireEvent.change(screen.getByLabelText('電子機票編號'),{target:{value:'BACK1'}})
   fireEvent.click(screen.getByLabelText('去回程資料不同'))
   const fields=screen.getAllByLabelText('電子機票編號')
@@ -840,4 +840,22 @@ it('preserves immutable third-party payer and original booking fields on edits',
   expect(screen.queryByLabelText('本人刷卡')).toBeNull()
   fireEvent.click(screen.getByText('儲存變更'))
   expect(save.mock.calls[0][0]).toMatchObject(existing)
+})
+it('records just one return after a shared outbound without granting whole-order edits',async()=>{
+  const api=await setup()
+  const shared={ref:'T-0001',order:'O-0001',date:'2026-12-21',payer:code,amount:800,revision:crypto.randomUUID(),
+    lines:[code,other].map(code=>({code,leg:'out',amount:400}))}
+  const current={...desk,rows:desk.rows.map(r=>({...r,flightGroup:group,state:'issued',paid:true})),purchases:[shared]}
+  api.officeView.mockResolvedValueOnce(current).mockResolvedValueOnce({...current,selectedPurchases:[]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  fireEvent.click((await screen.findAllByText('登記回程'))[0])
+  expect(await screen.findByRole('button',{name:/航段/})).toHaveTextContent('回程')
+  expect(screen.getByRole('button',{name:/航段/})).not.toHaveTextContent('去回程')
+  expect(screen.queryByText('編輯紀錄')).toBeNull()
+})
+it('divides by passenger before splitting a separate round trip',()=>{
+  render(<TicketPurchase manager names={new Map([[code,'甲'],[other,'乙']])} codes={[code,other]} save={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'3001'}})
+  fireEvent.click(screen.getAllByLabelText('去回程資料不同')[0])
+  expect(screen.getAllByLabelText('分攤金額').map(el=>(el as HTMLInputElement).value)).toEqual(['751','750','1500'])
 })

@@ -40,6 +40,9 @@ function remainingLeg(code:string,purchases:Purchase[]){
   if(legs.size!==1||legs.has('both'))return
   return legs.has('out')?'back' as const:'out' as const
 }
+function receiptVersions(code:string,purchases:Purchase[]){
+  return JSON.stringify(purchases.filter(p=>p.lines.some(l=>l.code===code)).map(p=>[p.ref,p.revision]).sort())
+}
 function issued(row:Passenger){
   return row.state==='issued'||row.state==='blocked'&&row.bookingState==='issued'
 }
@@ -235,7 +238,8 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
             const missing=code&&remainingLeg(code,next.purchases)
             const unchanged=code&&desk&&missing&&missing===remainingLeg(code,desk.purchases??[])&&
               next.rows.some(r=>r.code===code&&r.state==='issued'&&r.paid&&r.flightGroup)&&
-              next.selectedPurchases.length>0&&missing===remainingLeg(code,next.selectedPurchases)
+              receiptVersions(code,desk.purchases??[])===receiptVersions(code,next.purchases)&&
+              desk.ticketRevision===next.ticketRevision&&desk.flightRevision===next.flightRevision
             if(unchanged||(!next.selectedPurchases.length&&!next.purchases.some(p=>p.lines.some(l=>command.codes?.includes(l.code)))&&
               command.codes?.every(c=>next.rows.some(r=>r.code===c&&!r.paid&&(!r.flightLocked||r.flightGroup)))))target=null
           }else{
@@ -541,7 +545,7 @@ function Queue({readDetail,busy,renewing,notice,capture,recheckRow,preview,resum
   if(editing!==undefined)return <Sheet title={tr(editing?'更新購票資訊':'登記購票')} close={closePurchase} busy={busy}>
     {(busy||renewing||notice)&&<p role="status">{busy?tr('核對權限與資料中…'):renewing?tr('正在更新授權，請稍後再試。'):tr(notice)}</p>}
     <PurchaseRoute passengers={editing?selected.filter(r=>editing.lines.some(l=>l.code===r.code)):selected}/>
-    <TicketPurchase dirty={dirty} defaultLeg={codes.length===1&&!editing?remainingLeg(codes[0],authorized??[]):undefined} pending={busy||renewing} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&mixed} restore={restored} stash={fields=>{
+    <TicketPurchase dirty={dirty} defaultLegs={editing?undefined:Object.fromEntries(codes.map(c=>[c,remainingLeg(c,purchases??[])]))} pending={busy||renewing} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&mixed} restore={restored} stash={fields=>{
       const draft=snapshot(fields)
       if(draft)drafts?.save(draft)
     }} headingRef={formStart} cancel={closePurchase} manager={manager} history={authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map([...(roster?.payers??[]),...desk.rows.map(r=>[r.code,r.name] as const)])} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({

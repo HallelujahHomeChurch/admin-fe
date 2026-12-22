@@ -21,7 +21,7 @@ export type Purchase={
   lines:(Line&{bookingCode?:string;ticketNumber?:string})[]
 }
 
-export function TicketPurchase({dirty,defaultLeg,pending,capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{dirty?:{current:boolean};defaultLeg?:'out'|'back';pending?:boolean;capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
+export function TicketPurchase({dirty,defaultLegs,pending,capture,payerPanel,mixed,restore,stash,headingRef,cancel,codes,existing,save,nextOrder,nextRef,names,history=[],manager=false}:{dirty?:{current:boolean};defaultLegs?:Record<string,'out'|'back'|undefined>;pending?:boolean;capture?:Ref<()=>void>;payerPanel?:(use:(code:string)=>void)=>React.ReactNode;mixed?:boolean;restore?:DraftFields;stash?:(draft:DraftFields)=>void;headingRef?:Ref<HTMLHeadingElement>;cancel?:()=>void;manager?:boolean;history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase,snapshot:DraftFields)=>void}){
   const tr=useStaffCopy()
   const form=useRef<HTMLFormElement>(null)
   const values=restore?.values
@@ -48,7 +48,7 @@ export function TicketPurchase({dirty,defaultLeg,pending,capture,payerPanel,mixe
     if(!form.current)return
     const data=new FormData(form.current)
     const next={...tickets}
-    const chosen=selection[code+'-new']??values?.['leg'+code+'-new']??defaultLeg
+    const chosen=selection[code+'-new']??values?.['leg'+code+'-new']??defaultLegs?.[code]
     const primary=chosen==='back'?'-back':'-out'
     const secondary=chosen==='back'?'-out':'-back'
     for(const key of ['booking','ticket']){
@@ -64,8 +64,10 @@ export function TicketPurchase({dirty,defaultLeg,pending,capture,payerPanel,mixe
     setSplit(checked?[...split,code]:split.filter(c=>c!==code))
   }
   const [selection,choose]=useState<Record<string,Line['leg']>>({})
-  const segments=parts.map((p,i)=>({code:p.code,amount:0,leg:p.leg??selection[keys[i]]??(values?.['leg'+keys[i]] as Line['leg'])??(single?defaultLeg:undefined)??'both'}))
-  const divided=splitLines(segments,total)
+  const segments=parts.map((p,i)=>({code:p.code,amount:0,leg:p.leg??selection[keys[i]]??(values?.['leg'+keys[i]] as Line['leg'])??defaultLegs?.[p.code]??'both'}))
+  // Divide by passenger first, even if only one person needs separate tickets.
+  const divided=existing?segments:splitLines(codes.map(code=>({code,leg:'both',amount:0})),total)
+    .flatMap(person=>splitLines(segments.filter(s=>s.code===person.code),person.amount))
   const matches=existing?[]:history.filter(p=>p.lines.some(old=>segments.some(l=>overlaps(old,l))))
   const [error,fail]=useState('')
   const alert=useRef<HTMLParagraphElement>(null)
