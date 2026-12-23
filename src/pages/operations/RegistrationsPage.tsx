@@ -17,6 +17,7 @@ import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
 import { WindowMemory } from './window-draft'
 import { denied, directoryMessage } from './window-names'
+import { AnnualLoading } from './AnnualControls'
 import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
@@ -275,7 +276,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
     : <p role="alert">{tr("此環境未啟用單場工作台。")}</p>
   if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route} memory={memory} directory={api} directoryAllowed={directoryAllowed} verify={verify}
     grants={grants} api={windows} client={client} events={data?.rows??[]} loadImports={data ? undefined : loadImports} back={() => { route.current = 'overview'; reload() }} />
-  if (!data) return <p role="status">{tr("正在核對權限與活動…")}</p>
+  if (!data) return <AnnualLoading/>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
     try { return await request }

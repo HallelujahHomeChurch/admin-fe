@@ -738,8 +738,9 @@ in the issued ticket's tracking panel.
 reports `passportUntil`. After registration closes, the basic and booking
 deadline precedes or equals both the overseas passport and lodging cutoffs.
 Older events keep their three existing cutoffs. Preview and
-confirm only the authorized changes. The registration header shows
-the last accepted second.
+confirm only the authorized changes in 場次設定.
+Use 登記費用 for draft receipts, withdrawals, fee amounts and corrections.
+Ticket purchases stay in 機票 when unified ticketing is active.
 
 Authorized managers filter passport receipt status in 總覽. The existing
 participant drawer reads a single passport on demand and hides it after

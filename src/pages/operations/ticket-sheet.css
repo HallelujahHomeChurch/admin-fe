@@ -30,7 +30,6 @@
 @media(max-width:430px){
  .annual-sheet .ticket-purchase .annual-query{grid-template-columns:minmax(0,1fr)}
 }
-.ticket-desk:has(.booking-list) .ticket-tools[data-embedded=true]{float:right;position:relative;z-index:1}
 .ticket-desk:has(.booking-list) .ticket-work{display:contents}
 .ticket-desk:has(.booking-list) .ticket-work[inert]{pointer-events:none}
 .ticket-desk:has(.booking-list) .ticket-flights{min-height:44px;gap:.25rem .8rem}
@@ -44,7 +43,6 @@
 .annual-sheet .ticket-purchase label{margin:0}
 @media(max-width:720px){
  .ticket-work>.booking-query[data-multi=true]>select:last-child{grid-column:auto}
- .ticket-desk .ticket-tools[data-embedded=true] button{font-size:.85rem;min-height:44px;padding-inline:.45rem}
  .ticket-work .ticket-flights>span{font-size:.85rem}
  .ticket-work .ticket-flights{font-size:.86rem}
 }

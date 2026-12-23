@@ -15,8 +15,8 @@ async function openSummary(){
   if(toggle.getAttribute('aria-expanded')==='false')fireEvent.click(toggle)
 }
 async function enterExternalPayer(code:string) {
-  await openSummary()
-  await click('新增代墊人')
+  await click('登記費用')
+  fireEvent.click(await screen.findByRole('menuitem',{name:'新增代墊人'}))
   fill('查本場人員與既有代墊人','另位合成付款人')
   fireEvent.click(screen.getByText('找不到付款人？核對外部代墊人'))
   fill('代墊人代號',code)
@@ -91,6 +91,7 @@ it.each([false,true])('opens bound fee commands through the desk without general
   expect(await nav()).toEqual(tabs)
   expect(screen.getByLabelText('查詢人員').closest('.annual-fee-toolbar')).not.toBeNull()
   expect(screen.getByRole('button',{name:'試算費用'})).toBeVisible()
+  expect(screen.queryByRole('columnheader',{name:'通知狀態'})).toBeNull()
   const summary=screen.getByRole('button',{name:/帳務摘要/})
   const stats=document.getElementById(summary.getAttribute('aria-controls')!)!
   expect(stats).not.toBeVisible()
@@ -284,7 +285,7 @@ it.each([true,false])('keeps an independent code-only entry after roster throttl
     await screen.findByText(/30 秒後再試/)
   } else {
     await screen.findByRole('navigation',{name:'報名作業'})
-    fireEvent.click(screen.getByText('更多'))
+    fireEvent.click(screen.getByRole('button',{name:'更多'}))
     fireEvent.click(await screen.findByRole('menuitem',{name:'隱藏名單'}))
   }
   await click('費用')
@@ -561,4 +562,25 @@ it('keeps ledger access but never infers legacy ticket writes from a mismatched 
   await click('費用')
   await screen.findByText('逐人明細')
   expect(screen.queryByRole('button',{name:/登記購票|平台實退|改票加價/})).toBeNull()
+})
+
+it('posts a group fee receipt once through the bound ledger with unified ticketing',async()=>{
+  const {decide,people,view,legacy}=setup({assigned:true,unified:true})
+  const version=view.version
+  await click('費用')
+  await click('登記費用')
+  const menu=within(await screen.findByRole('menu'))
+  expect(menu.queryByRole('menuitem',{name:/購票|改票|平台實退/})).toBeNull()
+  fireEvent.click(menu.getByRole('menuitem',{name:'團費已收'}))
+  await screen.findByLabelText('團費歸屬人')
+  fill('團費歸屬人',people[0])
+  fill('交易碼','T-0002')
+  fill('收退方式','cash')
+  fill('本筆金額（元）','250')
+  await click('確認登記')
+  await screen.findByText(/團費已收 · 已記錄/)
+  expect(decide).toHaveBeenCalledOnce()
+  expect(decide.mock.calls[0][0]).toMatchObject({version,operationId:expect.any(String),
+    command:{action:'deposit',code:people[0],ref:'T-0002',amount:250,method:'cash'}})
+  expect(legacy).not.toHaveBeenCalled()
 })

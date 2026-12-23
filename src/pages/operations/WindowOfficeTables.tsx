@@ -1,3 +1,4 @@
+import { AnnualLoading } from './AnnualControls'
 import { OperationsSearch } from './OperationsSearch'
 import { passportName, ticketFields, ticketTable } from './passport-name'
 import {OfficeClock,useVisibleOffice} from './office-session'
@@ -333,10 +334,11 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       if (!signal.aborted) { working(false); current.current = null }
     }
   }
+  const [opening,setOpening]=useState(!!openRoster)
   const loadRoster = useEffectEvent(() => !table && !current.current && run('roster'))
   useEffect(() => {
     if (!openRoster) return
-    const timer = setTimeout(() => void loadRoster(), clock?.nextAutomaticRead()??0)
+    const timer = setTimeout(() => {setOpening(false);void loadRoster()}, clock?.nextAutomaticRead()??0)
     return () => clearTimeout(timer)
   }, [openRoster,clock])
   async function inspect(person:NonNullable<typeof selected>) {
@@ -448,6 +450,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const hasExtras = roster || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
+  if(modern && !table && (opening||busy) && !entry && !selected && !booking)return <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     const management = account && 'overseas' in account && typeof account.overseas==='function' &&
       (event.globalAdmin || (event.eventAdmin && registrationId(event.assignmentId)))

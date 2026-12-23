@@ -2,6 +2,7 @@ import {passportKey,usePassports,type PassportAccess} from './usePassports'
 import {OverseasLinks} from './OverseasLinks'
 import {passportLabels} from './passport-status'
 import { StatusBadge } from '../../components/StatusBadge'
+import { AnnualMore } from './AnnualControls'
 import {ChevronDown,Download} from 'lucide-react'
 import {Sheet} from './AnnualGrid'
 import {AnnualMatrix} from './AnnualMatrix'
@@ -19,7 +20,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
 import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useLayoutEffect,useRef, useState, type ReactNode } from 'react'
-import { Button, Menu, PaginationBar, Select } from '@hallelujahhomechurch/ui'
+import { Button, PaginationBar, Select } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
 import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
@@ -66,7 +67,7 @@ type Props={
   globalAdmin:boolean
 }
 export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
-  const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
+  const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
   const documentsList=usePassports(passports,table)
@@ -120,7 +121,6 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
   const [draft,setDraft]=useState(emptyNote)
   const [assigning,setAssigning]=useState(false)
   const tools=useRef<HTMLDetailsElement>(null)
-  const [flightSlot,setFlightSlot]=useState<HTMLDivElement|null>(null)
   const preview=mode==='preview'
   const person=people.find(p=>p.code===focus)
   const detailsFields=[1,7,8,9,10,5,6,11]
@@ -408,7 +408,6 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
   return <div className="annual-desk">
     <div className="annual-nav"><AnnualTabs tab={tab} choose={choose}
       fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
-    {tickets&&ticketDesk&&<div ref={setFlightSlot} className="annual-flight-slot"/>}
     {!overview&&!(tickets&&ticketDesk)&&<details ref={tools}><summary>{tr('更多')}</summary><div>
       {officeActions}
       {download&&<RosterExport open={()=>open('export')}/>}
@@ -418,7 +417,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
         {ticketDesk(close,person.code,undefined,()=>{dirtyDesk.current=true})}
       </TicketRoster.Provider>
     </PersonPanel.Provider>}
-    {tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot,officeActions:<>{officeActions}{download&&<button onClick={()=>open('export')}>{tr('匯出名單')}</button>}</>,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
+    {tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot:actionsTarget,officeActions:download?[...actions,{id:'export',label:tr('匯出名單'),run:()=>open('export')}]:actions,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
       <PersonPanel.Provider value={activePanel}>
         {ticketDesk(()=>choose('名單'),undefined,focusCode,()=>{dirtyDesk.current=true},intent)}
       </PersonPanel.Provider>
@@ -443,7 +442,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
       {overview&&<>
         <div className="annual-ops">
           {download&&<Button variant="secondary" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-export-label">{tr('匯出名單')}</span></Button>}
-          <Menu label={tr('更多')} items={actions} onAction={id=>actions.find(action=>action.id===id)?.run()}/>
+          <AnnualMore items={actions}/>
         </div>
         <AppliedFilters items={[
           [[org.family,org.home].filter(Boolean).join('／'),()=>verify(()=>{org.clear();go(1)})],
@@ -505,7 +504,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
             {reviewLabel(p)&&<button className="annual-action" onClick={()=>handle(p)}>{tr(reviewLabel(p)!)}</button>}</td>
           <td data-label={tr('護照')}>{passports&&!p.closed?<>{documentsList.loading?'…':tr(statusFor(code))}
             {['待同工核對','資料有異動','已核對'].includes(passport)&&<small>{tr(passport)}</small>}</>:tr(passport)}</td>
-          <td><StatusBadge tone={p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
+          <td><StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
             {tasks.filter(t=>!['待審核異動','待補護照資料','待同工核對'].includes(t)).map(t=><small key={t}>{tr(t)}</small>)}</td>
           <td>{stay?.room||'—'}{stay?.pending&&<small>{tr('同房調整待審')}</small>}</td>
           {fees&&<td>{tr(balances?.get(code)??'—')}</td>}
@@ -528,7 +527,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
         {rooms?<span data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
           {stay?tr(roomProgress(row[2],stay)):'—'}{stay?.room&&<small className="annual-room">{stay.room}</small>}
         </span>:<span data-label={tr('目前進度')}>
-          <StatusBadge tone={p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
+          <StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
           {tasks.map(task=><StatusBadge key={task} tone="warning">{tr(task)}</StatusBadge>)}
           {(p.record?.outcome==='paid'||p.record?.outcome==='issued')&&<small>{tr(caseLabels[p.record.outcome])}</small>}
           {table.flightRequests?.[code]&&<small>{tr("申請改為{0}", tr(table.flightRequests[code]))}</small>}

@@ -5,16 +5,12 @@
 .annual-window .list-toolbar{justify-content:flex-start}
 .annual-window .annual-query:has(>.annual-find),.annual-window .fee-find:has(>.annual-find){align-items:center}
 
-.annual-fees .annual-nav{flex-wrap:wrap;gap:0 .5rem}
 .annual-fees .annual-summary-slot,.annual-fee-state,.annual-ops{margin-inline-start:auto}
 .annual-summary-slot:empty,.annual-fee-toolbar:empty{display:none}
 .annual-fees .annual-summary-slot button{min-height:44px;color:var(--admin-primary-text);font-weight:600}
 .annual-fees .annual-summary-slot button[aria-expanded=true]{text-decoration:underline}
 .annual-fees .admin-editor-page__body:has(>.annual-fee-toolbar){row-gap:0}
 .annual-window .annual-desk>.annual-query:has(.annual-find),.annual-window .ticket-work>.booking-query:has(.annual-find){display:flex;flex-wrap:wrap;margin:0;gap:8px;align-items:center;padding:12px 0}
-.annual-window .ticket-desk:has(.ticket-tools[data-embedded=true]):has(.booking-list){display:flex;flex-direction:column}
-.annual-window .ticket-desk:has(.ticket-tools[data-embedded=true]):has(.booking-list) .booking-query{order:-1}
-.annual-window .ticket-desk>p:is([role=status],[role=alert]){order:-2}
 .annual-refine,.annual-ops,.annual-applied,.annual-filter-fields:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .annual-filter-fields[hidden]{display:none}
 .annual-filter-fields,.annual-applied{order:5;flex-basis:100%;padding-block-start:4px}
@@ -23,7 +19,6 @@
 .annual-refine[aria-expanded=true],.annual-applied button:not(:last-child),.annual-ops button:hover{background:var(--admin-surface-well)}
 .annual-applied{order:6}
 .annual-applied button{display:flex;gap:6px;align-items:center;min-height:32px;max-width:100%;overflow-wrap:anywhere}
-.ticket-clear{position:relative}
 .annual-sr-count{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .annual-ticket-grid .ticket-batch{position:static;justify-content:flex-start;gap:8px;padding:6px 12px;flex-wrap:wrap}
 .annual-window .annual-fee-matrix thead th{position:sticky;top:0;background:var(--admin-surface-well);z-index:1}
@@ -43,22 +38,9 @@
   .annual-window .annual-fee-matrix .fee-table tbody th:first-child{grid-column:1/3}
   .annual-window .annual-fee-matrix .fee-table tbody td:nth-child(5){grid-column:3;grid-row:1}
   .annual-window .annual-fee-matrix .fee-table tbody td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--hhc-text-muted)}
-  .annual-window .annual-fee-matrix .fee-table tbody td:last-child{grid-column:1/-1}
+  .annual-window .annual-fee-matrix .fee-table tbody td:nth-child(6){grid-column:1/-1}
 }
 .annual-window .annual-ledger-panel[hidden]{display:none}
-.ticket-clear>summary{display:flex;align-items:center;list-style:none}
-.ticket-clear>summary::-webkit-details-marker{display:none}
-.ticket-clear>summary:hover,.ticket-clear[open]>summary{background:var(--hhc-primary-soft)}
-.ticket-menu-body{position:absolute;inset:100% 0 auto auto;z-index:9;width:min(20rem,calc(100vw - 32px));max-height:55dvh;overflow:auto;padding:6px}
-.ticket-menu-body,.ticket-menu-body .ticket-more{display:grid;grid-template-columns:minmax(0,1fr)}
-.ticket-menu-body>button,.ticket-menu-body .ticket-more>button{display:flex;justify-content:flex-start;align-items:center;min-height:44px;padding-inline:12px;border-radius:var(--hhc-radius-md)}
-.ticket-menu-body button:hover{background:var(--hhc-primary-soft)}
-@media(min-width:0px){
- .annual-window .ticket-desk:has(.ticket-tools[data-embedded=true]):has(.booking-list):not(:has(>p)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
- .annual-window .ticket-desk:has(.booking-list) .ticket-work>*{grid-column:1/-1}
- .annual-window .ticket-desk:has(.booking-list) .ticket-work>.booking-query{grid-column:1;grid-row:1}
- .annual-window .ticket-desk:has(.booking-list)>.ticket-tools[data-embedded=true]{grid-column:2;grid-row:1;padding:12px 0 12px 8px}
-}
 @media(max-width:960px){
  .annual-window :is(.annual-query,.fee-find):has(.annual-refine)>.annual-find{width:auto;flex:1 1 110px;height:44px;font-size:16px}
  .annual-window .annual-refine{min-width:44px;padding:4px;gap:4px}
@@ -69,16 +51,11 @@
  .annual-ops>button,.annual-applied button{min-height:44px}
  .annual-filter-fields :is(select,.hhc-select){flex:1 1 120px}
  .annual-window .annual-query:has(.annual-find) .annual-filter-fields{width:100%}
- .annual-window .ticket-desk:has(.booking-list)>.ticket-tools[data-embedded=true]{margin:0;justify-content:flex-end;min-width:0;padding:12px 0 12px 4px}
- .annual-window .ticket-desk:has(.booking-list) .ticket-work>.booking-query{padding-inline-end:6px}
- .annual-window .ticket-desk:has(.booking-list) .ticket-clear>summary{white-space:nowrap;min-width:44px;padding-inline:4px}
  .annual-window .ticket-desk:has(.booking-list) .ticket-work>.booking-query>.annual-find{flex-basis:80px}
  .annual-window .annual-refine{font-size:13px}
  .annual-window .annual-ops>button{min-width:44px}
  .annual-window .annual-query:has(.annual-ops>button)>.annual-find{flex-basis:78px}
- .annual-fees.annual-window .fee-find:has(.annual-refine)>.annual-find{flex-basis:80px}
- .annual-fees.annual-window .fee-find>.annual-fee-state:has(+button){position:absolute;clip-path:inset(50%)}
- .annual-window .annual-fee-matrix tbody td:last-child:empty{display:none}
+ .annual-window .annual-fee-matrix tbody td:last-child{width:auto}
  .annual-window .annual-fee-state{font-size:13px}
 }
 .registration-schedules{padding:0;margin:0;list-style:none;background:var(--admin-surface);border-radius:12px}
@@ -107,3 +84,32 @@
 .registration-roster .schedule-query>select{width:auto;max-width:100%}
 .registration-schedules:not(:empty){border-top-left-radius:0;border-top-right-radius:0}
 @media(max-width:960px){.annual-window .admin-page-header button,.annual-window .fee-find>button{min-height:44px}}
+.annual-window .annual-find .resource-directory-search{width:clamp(18rem,24cqw,25rem);max-width:100%;min-width:0}
+.annual-window .annual-find .resource-directory-search input{width:100%;min-width:0}
+.annual-window .annual-ops>button{min-height:40px;height:40px;gap:6px}
+.annual-progress{display:flex;gap:2px;order:1;flex-wrap:wrap}
+.annual-window .annual-ops{order:2}
+.annual-progress button{min-height:36px;padding-inline:9px;border-radius:var(--admin-radius-md);font-size:14px;white-space:nowrap}
+.annual-progress button[aria-pressed=true],.annual-progress button:hover{color:var(--admin-primary-text);background:var(--admin-primary-soft)}
+.annual-progress b{font-variant-numeric:tabular-nums}
+@container(max-width:67rem){
+ .annual-progress{order:3;flex-basis:100%}
+}
+@container(max-width:40rem){
+ .annual-progress{justify-content:space-between}
+ .annual-progress button{padding-inline:3px;font-size:13px;min-height:40px}
+ .annual-window .annual-find .resource-directory-search{width:100%}
+}
+.annual-window .annual-fee-toolbar .fee-find{min-height:68px}
+.annual-window .annual-fee-matrix .fee-table tbody th button{min-height:40px}
+.annual-window .annual-fee-toolbar .fee-actions{justify-content:flex-end}
+.annual-window .annual-fee-toolbar .fee-actions button{min-height:40px}
+.annual-window .annual-fee-matrix .fee-table tbody td{font-variant-numeric:tabular-nums}
+.annual-window .annual-fee-matrix .fee-table tbody tr>td:nth-child(5){white-space:nowrap}
+.annual-window .admin-editor-page__body>.fee-history{margin-top:8px}
+.annual-window .fee-access{display:flex;justify-content:flex-end}
+@container(max-width:40rem){
+ .annual-window .annual-fee-toolbar .fee-find:has(.annual-refine)>.annual-find{flex:1 0 100%}
+ .annual-window .annual-fee-toolbar .fee-find>.annual-fee-state{position:static;clip-path:none;margin:0 auto 0 0}
+ .annual-window .annual-fee-toolbar .fee-find>button{padding-inline:8px}
+}
