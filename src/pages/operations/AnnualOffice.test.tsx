@@ -165,7 +165,7 @@ it('keeps full ticket data out of the menu and returns to the roster after a sta
   const data=roster([person(code,undefined,'已交辦')])
   data.officeCases={[code]:{kind:'order',version:crypto.randomUUID()}}
   const {officeView}=await desk(data)
-  fireEvent.click(screen.getByText('更多'))
+  fireEvent.click(screen.getByRole('button',{name:'更多'}))
   await click('機票')
   await screen.findByText('下一步')
   await click('查原訂單')
@@ -953,4 +953,16 @@ it('keeps the same profile fields for a participant without contact data',async(
   expect(fields()).toEqual(labels)
   expect(screen.getByText(headers[8]).nextElementSibling).toHaveTextContent('—')
   expect(screen.queryByText('一起報名')).toBeNull()
+})
+
+it('uses the same loading state for the roster and ticket lookup without flashing a manual query',async()=>{
+  const pending=desk(roster(),true,true)
+  const loader=()=>screen.getByRole('status',{name:'讀取中…'})
+  expect(loader()).toHaveClass('annual-loading')
+  const {officeView}=await pending
+  officeView.mockImplementationOnce(()=>new Promise(()=>{}))
+  await click('機票')
+  await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
+  expect(loader()).toHaveClass('annual-loading')
+  expect(screen.queryByRole('button',{name:'查詢機票名單'})).toBeNull()
 })

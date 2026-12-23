@@ -10,6 +10,7 @@ import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { AnnualLoading } from './AnnualControls'
 import { AnnualTabs } from './AnnualTabs'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
@@ -20,7 +21,7 @@ import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
-import { phaseLabel, windowTimes, taipei, lastSecond } from './registration-time'
+import { phaseLabel, windowTimes, taipei } from './registration-time'
 import { registrationId } from './registration-receipts'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'intake' | 'all' | 'stay'
@@ -50,6 +51,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     else next()
   }
   const [settings,setSettings]=useState(false)
+  const [tabs,setTabs]=useState<HTMLDivElement|null>(null)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const destination=useContext(FeeReturn)
   const sameDesk=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
@@ -193,7 +195,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
   return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
     beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>}
-    description={modern?tr(phaseLabel[event.phase])+' ' + tr("· 最後可報名時間") + ' '+lastSecond(event.closesAt,tr.locale):tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
+    badges={modern&&<div className="annual-header-tabs" ref={setTabs}/>}
+    description={modern?undefined:tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
     actions={<>
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}
@@ -222,7 +225,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
+      <AnnualWorkspace.Provider value={{target,tabs,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {studio ? <>
         {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>leaveStudio(()=>{choose(next);setEditing(false)})}
           fees={showFees?()=>leaveStudio(()=>showFees(event,undefined,true)):undefined}/></div> :
@@ -253,7 +256,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>{tr("同房需求")}</Button>
       </div>}
       {message && <p role="status">{tr(message)}</p>}
-      {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">{tr("讀取名單中…")}</p> : <>
+      {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
         {office && event.authorityId &&
           <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
             fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}

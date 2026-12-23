@@ -387,3 +387,34 @@
 .annual-companions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .annual-companions button{color:var(--admin-primary-text);text-decoration:underline;text-underline-offset:.19em;text-align:left;min-height:32px}
 .annual-companions li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+.annual-window.admin-editor-page{container-type:inline-size;row-gap:0}
+.annual-window .annual-nav:empty,.annual-header-tabs:empty,.ticket-desk>.ticket-tools:empty{display:none}
+.annual-window .admin-page-header:has(.annual-header-tabs){
+ display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding-bottom:0
+}
+.annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__main{display:contents}
+.annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__title-row{display:contents}
+.annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__actions{grid-column:3;grid-row:1;justify-self:end;max-width:100%}
+.annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__title{grid-column:1;grid-row:1;padding-inline-start:56px;min-width:0;overflow-wrap:anywhere}
+.annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__title-row>button{grid-column:1;grid-row:1;justify-self:start;z-index:1}
+.annual-header-tabs{grid-column:2;grid-row:1;min-width:0}
+.annual-header-tabs .resource-workspace-nav{margin:0;flex-wrap:nowrap;border:none;justify-content:center;gap:clamp(12px,2cqw,32px)}
+.annual-header-tabs .resource-workspace-nav button{min-height:56px;white-space:nowrap}
+.annual-header-tabs .resource-workspace-nav button:disabled:not([aria-current]){opacity:.45;cursor:not-allowed}
+.annual-window .annual-loading{margin:12px 0;min-height:clamp(180px,48dvh,520px)}
+@container(max-width:66rem){
+ .annual-window .admin-page-header:has(.annual-header-tabs){grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+ .annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__actions{grid-column:2}
+ .annual-header-tabs{grid-column:1/-1;grid-row:2}
+ .annual-header-tabs .resource-workspace-nav{justify-content:flex-start;overflow:auto}
+ .annual-header-tabs .resource-workspace-nav button{min-height:44px;padding-inline:4px}
+}
+@container(max-width:36rem){
+ .annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__title{padding-inline-start:46px}
+ .annual-header-tabs .resource-workspace-nav{justify-content:space-between;gap:2px}
+ .annual-header-tabs .resource-workspace-nav button{padding:0;font-size:.9rem}
+ .annual-window .admin-page-header:has(.annual-header-tabs) .admin-page-header__actions{max-width:140px;gap:4px}
+ .annual-window .admin-page-header .annual-summary-slot button{padding-inline:0}
+ .annual-window .admin-page-header .annual-summary-slot{margin:0}
+}

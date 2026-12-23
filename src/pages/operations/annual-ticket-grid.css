@@ -1,6 +1,3 @@
-.annual-flight-slot{margin-inline-start:auto}
-.ticket-clear .ticket-more{border:0;min-width:0;margin:0;padding:0}
-.ticket-more summary{min-height:44px;cursor:pointer;padding:.6rem .5rem;color:var(--admin-primary-text)}
 .annual-window .ticket-desk:has(.annual-ticket-grid) .ticket-work>.ticket-flights:empty{display:none}
 .annual-flight-manager{display:grid;gap:16px;min-width:0;padding-top:16px;overflow-wrap:anywhere}
 .flight-list-heading,.flight-heading,.flight-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -20,7 +17,5 @@
 .flight-editor footer{display:flex;justify-content:flex-end;gap:8px}
 .hhc-dialog__body:has(>.annual-sheet .flight-editor){padding-block:0}
 .annual-flight-manager .flight-editor footer{margin:0;padding-block:12px calc(12px + env(safe-area-inset-bottom))}
-@media(max-width:960px){.annual-flight-slot{display:none}}
 @media(max-width:380px){.flight-editor fieldset{gap:8px}.flight-editor input{padding-inline:5px}}
-.annual-window .ticket-desk:has(.booking-list)>.ticket-tools[data-embedded=true]{align-self:start}
 .annual-window .ticket-work>.booking-query:has(.annual-find){border-start-end-radius:0}
