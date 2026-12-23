@@ -33,7 +33,7 @@ export function TicketReport({rows,purchases,download,back}:{
           <td key={headers[j+1]} data-label={tr(headers[j+1])}>{value||'—'}</td>)}
       </tr>)}</tbody>
     </table>:<p>{tr('尚無購票紀錄')}</p>}
-    {worksheet&&<p role="status">{tr('工作表含全場 {0} 位票務乘客及最新票務備註，包含未購票者，不套用篩選。',rows.length)}</p>}
+    {worksheet&&<p role="status">{tr('工作表包含全場 {0} 位乘客與舊版票務備註，不含新增的同工備註。',rows.length)}</p>}
     <div className="ticket-footer">
       {rows.length>0&&(worksheet?<Button onPress={()=>download(true)}>{tr('確認下載機票工作表')}</Button>:
         <Button variant="secondary" onPress={()=>{prepare(false);confirmWorksheet(true)}}>{tr('匯出機票工作表')}</Button>)}

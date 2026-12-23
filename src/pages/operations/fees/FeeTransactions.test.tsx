@@ -203,7 +203,7 @@ it('only links an exact participant code and keeps name-free finance navigation 
   const {view}=fixture()
   view.blockers=[first+' 尚未核對',first+'0 尚未核對','資格未確認']
   const {locate}=panel(view,true)
-  click(/回名單核對/)
+  click(/回總覽核對/)
   expect(locate).toHaveBeenCalledWith(first)
   fireEvent.click(screen.getByText(/^歷次登記/))
   fireEvent.click(await screen.findByText(/T-0001 · O-0001/))

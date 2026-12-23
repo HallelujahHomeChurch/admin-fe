@@ -1,3 +1,4 @@
+import { OperationsSearch } from '../OperationsSearch'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
@@ -58,7 +59,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
         {keys.map(k=><option key={k} value={k}>{tr(legs[k])}</option>)}
       </select>
     </label>}
-    {choices.length>5&&<input type="search" aria-label={tr('找乘客')} placeholder={tr('搜尋乘客代號或姓名')} value={query} onChange={e=>search(e.target.value)}/>}
+    {choices.length>5&&<OperationsSearch label={tr('找乘客')} placeholder={tr('搜尋乘客代號或姓名')} value={query} onChange={search}/>}
     <div className="fee-picks">
       {available.map(line=>{
         const checked=lines.some(l=>l.code===line.code && l.leg===line.leg)

@@ -4,7 +4,7 @@
   overflow-wrap: anywhere;
   color: var(--hhc-text);
 }
-.annual-fees :is(p,dl,dd,ol,ul), .fee-form :is(fieldset,p) { margin: 0; }
+.annual-fees :is(p,dl,dd,ol,ul):not(.admin-page-header__description), .fee-form :is(fieldset,p) { margin: 0; }
 .annual-fees .admin-section-card, .fee-form, .fee-form fieldset, .fee-form footer {
   display: grid;
   gap: .9rem;
@@ -24,7 +24,7 @@
   flex-wrap: wrap;
   gap: .5rem;
 }
-.annual-fees :is(input,select), .fee-form :is(input:not([type="checkbox"]),select) {
+.annual-fees :is(input,select):where(:not(.resource-directory-search input)), .fee-form :is(input:not([type="checkbox"]),select):where(:not(.resource-directory-search input)) {
   box-sizing: border-box;
   min-width: 0;
   min-height: 40px;
@@ -171,15 +171,21 @@
   .fee-form .fee-line button, .annual-fees .fee-actions button,
   .fee-form :is(input:not([type="checkbox"]),select) { min-height:44px; }
 }
+.annual-fees .fee-access{margin-top:1rem;padding-block:1rem;border-top:1px solid var(--admin-border-subtle)}
 .annual-fees .fee-tools{display:flex;flex-wrap:wrap;align-items:start;gap:.5rem 1.5rem;border-top:1px solid var(--admin-border);padding-top:.35rem}
 .annual-fees .fee-tools details{min-width:0;max-width:100%}
 .annual-fees .fee-tools summary{font-weight:550;cursor:pointer;padding-block:.55rem}
 .annual-fees .fee-tools details:last-child{margin-left:auto;color:var(--hhc-text-muted)}
 .annual-fees .fee-tools details[open]{flex-basis:100%}
 .annual-fees .fee-stats dd{font-variant-numeric:tabular-nums}
+.annual-fees .fee-clear-query{min-height:44px;color:var(--admin-primary-text)}
+.annual-fees .fee-passenger-history{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.annual-fees .fee-passenger-history summary{min-height:44px;padding-block:.65rem;cursor:pointer;color:var(--admin-primary-text);font-weight:600}
+.annual-fees .fee-passenger-history>div{padding-block:.6rem;border-top:1px solid var(--admin-border-subtle)}
 .annual-fees .admin-section-card+.admin-section-card{margin-top:.8rem}
 @media(max-width:720px){
- .annual-fees .fee-tools{gap:.1rem}
+ .annual-fees .fee-access{margin-top:1rem;padding-block:1rem;border-top:1px solid var(--admin-border-subtle)}
+.annual-fees .fee-tools{gap:.1rem}
  .annual-fees .fee-tools details{flex:1 1 45%}
  .annual-fees .fee-tools summary{min-height:44px}
 }

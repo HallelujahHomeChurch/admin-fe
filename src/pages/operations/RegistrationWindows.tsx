@@ -1,3 +1,4 @@
+import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
@@ -5,7 +6,7 @@ import {useEffectEvent} from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, Select } from '@hallelujahhomechurch/ui'
 import { FeeEntry } from './fees/entry'
 import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -72,6 +73,8 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [feeMode,setFeeMode]=useState<'office'|'legacy'>()
   const annualFees=feeMode==='office'
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<{ item: Summary; copy: boolean }>()
   const [editor, open] = useState<Editor>()
@@ -202,10 +205,15 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
+  const phases = ['open','scheduled','paused','closed'] as const
+  const state = (item:Summary) => item.intakePaused && !item.paused ? 'intake' : item.phase
+  const matches = list?.filter(item => pending || (
+    (!status || state(item)===status) && item.title.toLowerCase().includes(search.trim().toLowerCase())
+  )).sort((a,b)=>phases.indexOf(a.phase)-phases.indexOf(b.phase) || Date.parse(a.opensAt)-Date.parse(b.opensAt))
   return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
     actions={<>
       {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
-      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
+      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button variant="secondary" onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
       {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
     {delay>0&&<p role="status">{tr("查詢次數過多，請稍候 {0} 秒。",delay)}</p>}
@@ -239,20 +247,39 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結訂票")} {String(c.pendingBookings)} {tr("人")}</>}
         </p>)}
         {!pending && !list.length && <p>{tr(annualFees?"本場名單已關閉，可在保存期限內繼續核對年會費用。":"尚無排程。")}</p>}
-        {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
-          description={tr(phaseLabel[item.phase]) + ' · ' + windowTimes(item,tr)}>
-          {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}
-          {!assigned && item.globalAdmin && registrationId(item.authorityId) && <details>
-            <summary>{tr("場次綁定資訊")}</summary>
-            <p>{tr("場次編號（eventId）")} <code>{item.eventId}</code></p>
-            <p>{tr("場次版本（eventVersion）")} <code>{item.eventVersion}</code></p>
-          </details>}
-          <div className="toolbar-actions">
-            {!assigned && !memory?.pending.has(item.eventId) && canEdit(item) && <Button onPress={() => edit({item,copy:false})}>{tr("更改排程與人員")}</Button>}
-            {!assigned && !memory?.pending.has(item.eventId) && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>{tr("另建新場次")}</Button>}
-            <Button onPress={() => visit(item)}>{tr('管理名單（正式 {0} 筆）', item.liveCount)}</Button>
-          </div>
-        </AdminSectionCard>)}
+        {!pending && list.length>0 && <div className="annual-query schedule-query">
+          <AnnualSearch label={tr('搜尋場次')} placeholder={tr('搜尋場次')} value={search} onValueChange={setSearch}/>
+          <Select hideLabel label={tr('場次狀態')} selectedKey={status||'all'} onSelectionChange={key=>setStatus(key==='all'?'':key)}
+            items={[{id:'all',label:tr('全部')},...phases.map(id=>({id,label:tr(phaseLabel[id])})),{id:'intake',label:tr('暫停新報名')}]}/>
+          {(search||status)&&<Button variant="ghost" onPress={()=>{setSearch('');setStatus('')}}>{tr('清除條件')}</Button>}
+        </div>}
+        {!!list.length&&!matches?.length&&<p role="status">{tr('沒有符合條件的場次。')}</p>}
+        <ul className="registration-schedules">{matches?.map(item => {
+          const editable = !assigned && !memory?.pending.has(item.eventId) && canEdit(item)
+          const copyable = !assigned && !memory?.pending.has(item.eventId) && canCopy(item)
+          const binding = !assigned && item.globalAdmin && registrationId(item.authorityId)
+          return <li key={item.eventId}>
+            <div>
+              <h3>{item.title}</h3>
+              <p>{windowTimes(item,tr)}</p>
+              {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}
+            </div>
+            <span>{tr(state(item)==='intake'?'暫停新報名':phaseLabel[item.phase])}</span>
+            <Button onPress={()=>visit(item)}>{tr('管理名單')}</Button>
+            {(editable||copyable||binding)&&<details>
+              <summary aria-label={tr('更多')}>⋯</summary>
+              <div>
+                {editable&&<Button variant="ghost" onPress={()=>edit({item,copy:false})}>{tr('更改排程與人員')}</Button>}
+                {copyable&&<Button variant="ghost" onPress={()=>edit({item,copy:true})}>{tr('另建新場次')}</Button>}
+                {binding&&<details>
+                  <summary>{tr('場次綁定資訊')}</summary>
+                  <p>{tr('場次編號（eventId）')} <code>{item.eventId}</code></p>
+                  <p>{tr('場次版本（eventVersion）')} <code>{item.eventVersion}</code></p>
+                </details>}
+              </div>
+            </details>}
+          </li>
+        })}</ul>
       </>}
   </AdminEditorPageLayout>
 }

@@ -54,18 +54,18 @@
   gap: 0.375rem;
   inline-size: min(100%, 24rem);
 }
-.registration-roster .registration-office .data-table :is(th, td) {
+.registration-roster .registration-office .data-table:where(:not(.annual-matrix)) :is(th, td) {
   white-space: nowrap;
   overflow-wrap: normal;
 }
-.registration-office .hhc-data-table-frame__body {
+.registration-office :where(.hhc-data-table-frame:not(.annual-matrix-frame)) > .hhc-data-table-frame__body {
   max-block-size: 60vh;
 }
 
 .registration-window-desk {
   --admin-editor-max-width: 100%;
 }
-.registration-window-desk .registration-office .hhc-sortable-column-header__button {
+.registration-window-desk .registration-office :where(table:not(.annual-matrix)) .hhc-sortable-column-header__button {
   white-space: nowrap;
   min-inline-size: max-content;
 }
@@ -131,20 +131,20 @@
   }
 }
 @media (max-width: 700px) {
-  .registration-office .data-table,
-  .registration-office .data-table tbody,
-  .registration-office .data-table tr {
+  .registration-office .data-table:where(:not(.annual-matrix)),
+  .registration-office .data-table:where(:not(.annual-matrix)) tbody,
+  .registration-office .data-table:where(:not(.annual-matrix)) tr {
     display: block;
     inline-size: 100%;
   }
-  .registration-office .data-table thead {
+  .registration-office .data-table:where(:not(.annual-matrix)) thead {
     display: none;
   }
-  .registration-office .data-table tbody tr {
+  .registration-office .data-table:where(:not(.annual-matrix)) tbody tr {
     padding: 0.625rem;
     border-block-end: 1px solid var(--admin-border);
   }
-  .registration-window-desk .registration-office .data-table td {
+  .registration-window-desk .registration-office .data-table:where(:not(.annual-matrix)) td {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
@@ -153,12 +153,12 @@
     padding: 0.25rem;
     border: 0;
   }
-  .registration-office .data-table td[data-label]::before {
+  .registration-office .data-table:where(:not(.annual-matrix)) td[data-label]::before {
     content: attr(data-label);
     flex: 0 0 35%;
     font-weight: 600;
   }
-  .registration-office .data-table td.office-action {
+  .registration-office .data-table:where(:not(.annual-matrix)) td.office-action {
     flex-wrap: wrap;
   }
 }

@@ -121,6 +121,7 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
     <div className="ticket-heading">
       <h3 ref={headingRef} tabIndex={-1}>{tr(existing?'編輯紀錄':'登記購票')} · {single?names.get(codes[0]):tr('已選 {0} 人',codes.length)}</h3>
     </div>
+    <h4 className="annual-block-title">{tr('付款資訊')}</h4>
     <TicketPayment {...{codes,names,manager,payerPanel,mode,payer}} pick={id=>{changed();pick(id)}} locked={existing?.payer}
       select={next=>{changed();setMode(next);pick('')}}/>
   <form ref={form} className="ticket-purchase" autoComplete="off" onChange={()=>fail('')} onInvalid={e=>{
@@ -156,6 +157,7 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
         onChange={v=>{changed();setPurchase(v??'')}}/>
       <label>{tr(parts.length>1?'共用訂位代號（PNR）':'航空公司訂位代號（PNR）')}<Input name="bookingCode" onChange={uppercase} defaultValue={(values?.bookingCode??existing?.bookingCode)?.toUpperCase()}/></label>
     </div>
+    <h4 className="annual-block-title">{tr('乘客與航段')} · {codes.length}</h4>
     <div className="ticket-passengers">
       <strong>{tr('乘客與票號')}</strong>
     </div>
@@ -187,10 +189,9 @@ export function TicketPurchase({receiptKey,dirty,defaultLegs,pending,capture,pay
     </div>
     {mixed&&<label key={receiptKey}><Checkbox required/>{tr('已核對付款人及每人航班，確認為同一筆付款且尚未登記')}</label>}
     <div className="ticket-footer">
-      {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。補票號請從「查看紀錄」進入「更新購票資訊」。')}</p>}
+      {matches.length>0&&<p className="purchase-error" role="alert">{tr('此航段已登記購票。')}</p>}
       {error&&!matches.length&&<p className="purchase-error" ref={alert} tabIndex={-1} role="alert">{tr(error)}</p>}
-      {!existing&&<small>
-        {parts.length>1&&<strong className="purchase-check">{paidBy} · {tr('{0} 人合計',codes.length)} NT$ {total.toLocaleString('en-US')}</strong>}{tr('儲存後票款會自動入帳，並鎖定乘客資料與航班。')}</small>}
+      {!existing&&parts.length>1&&<small><strong className="purchase-check">{paidBy} · {tr('{0} 人合計',codes.length)} NT$ {total.toLocaleString('en-US')}</strong></small>}
       {cancel&&<Button variant="secondary" type="button" onPress={cancel}>{tr('取消')}</Button>}
       <Button type="submit" isDisabled={pending||matches.length>0}>{tr(existing?'儲存變更':'儲存購票紀錄')}</Button>
     </div>
