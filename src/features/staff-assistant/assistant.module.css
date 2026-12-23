@@ -1,0 +1,51 @@
+.panel,
+.panel form,
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.panel {
+  padding-bottom: env(safe-area-inset-bottom);
+  color: var(--hhc-text);
+}
+.panel :is(button, input) {
+  min-width: 0;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.panel :is(p, h3) {
+  margin: 0;
+}
+.panel h3 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.answer:has([role='status']:empty) {
+  margin-bottom: -0.75rem;
+}
+.answer:focus-visible {
+  outline: 2px solid var(--admin-control-border);
+  outline-offset: 2px;
+}
+.panel form {
+  border-top: 1px solid var(--admin-border);
+  padding-top: 1rem;
+}
+.meta {
+  color: var(--hhc-text-muted);
+  font-size: 0.875rem;
+}
+.result {
+  padding: 1rem;
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface-well);
+  border: 1px solid var(--admin-border);
+}
+.result + .meta {
+  margin-top: 0.75rem;
+}
