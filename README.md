@@ -598,7 +598,7 @@ The client requests only live rows and rejects mismatched responses. Ordinary
 events do not expose this list or gain early access from old configuration.
 An uncertain result requires a fresh read before another action.
 
-Global administrators can use 另建新場次 on an annual schedule. If the desk
+Global administrators can use ⋯ → 另建新場次 on an annual schedule. If the desk
 opens directly, choose 返回排程 first. Verify the copied name, Taiwan dates,
 early members only. Annual schedules ignore legacy general reviewers. The new event uses the current standard
 annual template and a fresh ID. Existing applications and event-specific
@@ -667,6 +667,15 @@ While a protected table, basic review, room list or manager directory
 is visible, the console rechecks the event summary every five seconds. Cached
 rows, answers and special needs require a fresh check before expansion.
 Switching back from rooms requests a fresh list.
+
+In the new annual workspace, `annualRoomManagement` in
+`src/pages/operations/annual-room-feature.ts` is off during Phase 1. The 住宿
+button stays in place but cannot open the room desk. Saved room locations fall
+back to the roster. Group labels and room information remain readable. Room
+allocation and lock controls are deferred, not removed from the server. This is
+not an access policy; existing original-entry reviews and legacy desks are
+unchanged.
+
 This check does not request another sensitive proof. An authority change,
 an unavailable summary or a five-second timeout clears the view and aborts
 pending operations. Search input is debounced locally and never sent as part
@@ -680,21 +689,24 @@ the protected annual form.
 Only global or current event managers can enter ticketing. A historical
 ticket-only assignment no longer grants access. Managers can record and
 update purchases for eligible cases and append attributed notes without a
-transfer. Transfer targets must have a current event assignment. Administrative notes and the
-reconciliation download require separate management access. Before a write
+transfer. Transfer targets must have a current event assignment. Staff notes are shared within the event team.
+The reconciliation download requires management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
-Open 機票 and use 新增航班 to set up the first itinerary. Select a name to check the latest passenger details before buying externally. 登記購票 opens the form for one or several passengers. A single itinerary is automatic. For multiple groups choose one itinerary for the transaction or preserve existing mixed assignments after checking the receipt. Existing locked bookings retain their snapshots. Selection alone does not write to Operations. Saving records the fare, locks identity and captures flight details in one transaction. Use 查看紀錄 to update ticket numbers or booking codes. Resolve registration holds in 名單. Verify uncertain results against the existing operation before any retry.
-Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude administrative notes and use Excel XML with numeric amounts and text identifiers.
+Open 機票 and use 新增航班 to set up the first itinerary. Select a name to check the latest passenger details before buying externally. 登記購票 opens the form for one or several passengers. A single itinerary is automatic. For multiple groups choose one itinerary for the transaction or preserve existing mixed assignments after checking the receipt. Existing locked bookings retain their snapshots. Selection alone does not write to Operations. Saving records the fare, locks identity and captures flight details in one transaction. Use 查看紀錄 to update ticket numbers or booking codes. Resolve registration holds in 總覽. Verify uncertain results against the existing operation before any retry.
+Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest legacy ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude new staff notes and use Excel XML with numeric amounts and text identifiers.
 
 ### Annual workspace and assisted review
 
-The bound annual event opens directly to 名單, 訂票 and 住宿. When
-Operations advertises current annual finance access, 費用 follows 住宿.
-Only a global administrator with form studio access sees 報名表單.
-場次管理 holds the less frequent controls. 更多 groups supplemental lists, authorized
-export and hiding the roster. Sessions retain the original authority checks.
+Use 管理名單 to open 總覽. Search the roster or open a name for details.
+機票 holds the single passenger worksheet, flight manager and purchases.
+The 住宿 tab is disabled for Phase 1. 費用 requires annual finance access.
+Only global administrators with form studio access see 報名表單.
+場次設定 holds deadlines and access controls. 更多 contains supplemental
+lists. Passport details use
+the single English name or a complete legacy pair. Search state stays in
+memory. Only ticket column preferences are saved in local storage.
 Ordinary events keep their basic review and pagination.
 
 The annual roster shows document tasks separately from booking progress.
@@ -722,17 +734,9 @@ release a voided or absent order with no outstanding balance. These actions
 do not charge, refund or contact the platform. Check any subsequent changes
 in the issued ticket's tracking panel.
 
-In 住宿, use the current group link to see matching participants across the
-roster. Pending group changes are separate. Check each night in 安排房間
-before confirming beds for the entire group. A recorded room on one date
-does not establish placement on any other date.
-
-For the bound annual desk, 報名資料修改截止 previews a single Taiwan
-time for passport supplements and room changes. Only a global administrator
-with the live canSetEditDeadline capability may confirm. The agent command
-must return both matching times. Never fall back to sequential writes.
-Pre-existing differences remain visible until explicitly saved. Room locks,
-individual extensions, ticket restrictions and new intake remain independent.
+報名與修改期限 uses three exclusive cutoffs in Taiwan time. Preview and
+confirm only the authorized changes. The registration header shows
+the last accepted second.
 
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of

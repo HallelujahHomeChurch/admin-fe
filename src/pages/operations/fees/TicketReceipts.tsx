@@ -1,3 +1,4 @@
+import { OperationsSearch } from '../OperationsSearch'
 import { useMemo, useState } from 'react'
 import { Button, Drawer } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
@@ -28,8 +29,7 @@ export function TicketReceipts({history,view,focus,close,person,edit,allowTicket
     onOpenChange={open=>{if(!open)close()}}>
     <div className="ticket-receipts sentry-block" data-sentry-block="">
       {focused&&<strong>{tr('乘客')} · {person(focused)}</strong>}
-      <input type="search" aria-label={tr('查詢票款')} autoComplete="off" value={search}
-        placeholder={tr('姓名、代號、訂單碼或交易碼')} onChange={e=>find(e.target.value)}/>
+      <OperationsSearch label={tr('查詢票款')} placeholder={tr('姓名、代號、訂單碼或交易碼')} value={search} onChange={find}/>
       {key&&<Button variant="ghost" onPress={()=>find('')}>{tr('查看全部票款')}</Button>}
       {!matches.length&&<p role="status">{tr('查無符合的票款。')}</p>}
       {matches.map(r=>{

@@ -48,6 +48,33 @@ async function setup(override:Partial<View>={},roles=['collect','refund','notify
   return {people,scope,view,scopes,query,save,memory,mount,unmount}
 }
 
+it('reconciles only the selected passenger’s portion and the original payer without posting',async()=>{
+  const {view,people:[a,b]}=fixture()
+  view.entries.push({action:'return',original:'T-0001',ref:'T-0002',date:'2025-01-02',amount:200,lines:[{code:b,leg:'both',amount:200}]})
+  view.operationIds.push(crypto.randomUUID())
+  view.totals.returned=200
+  view.totals.refunds=1
+  const {save}=await setup({entries:view.entries,operationIds:view.operationIds,totals:view.totals})
+  fireEvent.click(screen.getByRole('button',{name:new RegExp(b)}))
+  const summary=screen.getByText(/此人票款核對/)
+  expect(summary).toHaveTextContent('800')
+  fireEvent.click(summary)
+  const panel=within(summary.closest('details')!)
+  await panel.findByText(/平台實退不代表/)
+  expect(panel.getByText(/平台實退 · T-0002/)).toBeVisible()
+  expect(panel.getAllByText('付款人 · '+a)).toHaveLength(2)
+  expect(panel.getByText(/全程 · .*1,000/)).toBeVisible()
+  expect(panel.queryByText(/2,000/)).toBeNull()
+  expect(panel.queryByRole('button')).toBeNull()
+  set('查詢人員','ａｂｃｄ１２３４　-02')
+  expect(screen.getByText('1 / 3')).toBeVisible()
+  await click('清除全部條件')
+  expect(screen.getByText('3 / 3')).toBeVisible()
+  expect(screen.getByLabelText('查詢人員')).toHaveFocus()
+  expect(screen.queryByText(/此人票款核對/)).toBeNull()
+  expect(save).not.toHaveBeenCalled()
+})
+
 it('does not expose an obsolete fee entry after changing the window API',async()=>{
   let finish!: (value:unknown)=>void
   const pending=new Promise(resolve=>{finish=resolve})
@@ -285,7 +312,7 @@ it('keeps original tickets for approved switches to independent travel and exclu
   view.rows[1].mode='pending'
   view.rows[2].mode='cancelled'
   await setup({rows:view.rows,blockers:['資格待確認']})
-  expect(await screen.findByText(/請在會前回名單核實/)).toBeVisible()
+  expect(await screen.findByText(/請在會前回總覽核實/)).toBeVisible()
   await click('登記購票')
   const panel=within(await screen.findByRole('dialog'))
   expect(panel.getByRole('button',{name:/ABCD1234-01 .*出票後改自訂/})).toBeEnabled()

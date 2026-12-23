@@ -1,7 +1,10 @@
 import { TicketDesk } from '../TicketDesk'
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { Fragment, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {AnnualSearch} from '../AnnualSearch'
+import {Sheet} from '../AnnualGrid'
 import { nextSort, sortTableRows, type SortDirection } from '../../../lib/table-sort'
-import { Button, SortableColumnHeader } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, PaginationBar, SortableColumnHeader, Select } from '@hallelujahhomechurch/ui'
 import { Calculator, ChevronDown, ChevronUp, Plane } from 'lucide-react'
 import { AdminSectionCard } from '../../../components/patterns'
 import { useStaffCopy } from '../../../preferences/staff-copy'
@@ -13,11 +16,13 @@ import { clearFeeDraft,type FeeMemory } from './entry'
 import { FeeForm, type Editor } from './FeeForm'
 import { FeeMail, MailDetails } from './FeeMail'
 import { FeeHistory } from './FeeHistory'
-import { bookable } from './ticketHistory'
+import { bookable, ticketHistory } from './ticketHistory'
+import { PassengerTicketHistory } from './PassengerTicketHistory'
 
 type Props={
   restrictedTickets?:boolean
   deskEvent?:import('../EditDeadline').AnnualEvent;windows?:import('../RegistrationWindows').WindowProps['api']
+  toolbar?:HTMLDivElement|null; summarySlot?:HTMLDivElement|null
   memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
   refreshMail?:()=>void; locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
 }
@@ -26,7 +31,7 @@ type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
 const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','未結清','已結清'] as const
 
-export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
+export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,windows,memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
   const tr=useStaffCopy()
   const unified=restrictedTickets||deskEvent?.ticketDeskEnabled===true
   const [note,setNote]=useState<string>()
@@ -42,8 +47,10 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
   if (named!==!!names?.size) { remember(!!names?.size); search('') }
   const [filter,select]=useState<typeof filters[number]>('全部')
   const [focused,expand]=useState('')
+  const [page,go]=useState(1)
   const table=useRef<HTMLDivElement>(null)
   function show(filter:typeof filters[number],code='') {
+    go(1)
     search(code)
     select(filter)
     expand(code)
@@ -69,7 +76,8 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
   const available=filters.filter(key=>key==='全部'||['待通知','待人工通知','待本人確認'].includes(key)&&published||
     key==='待處理'&&affected.size>0||showBalance&&['應補','應退','未結清','已結清'].includes(key))
   if (!available.includes(filter)) select('全部')
-  const matches=rows.filter(r=>who(r.code).toLowerCase().includes(query.trim().toLowerCase()) && (
+  const terms=query.normalize('NFKC').trim().toLowerCase().split(/\s+/)
+  const matches=rows.filter(r=>terms.every(term=>who(r.code).normalize('NFKC').toLowerCase().includes(term)) && (
     filter==='全部' || filter==='待處理'&&affected.has(r.code) ||
     filter==='待通知'&&published&&!r.notified ||
     filter==='待人工通知'&&published&&manual.has(r.code) ||
@@ -93,8 +101,10 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
     if (busy || blocked || !mayWrite(request.action,grants)) return
     if(unified&&ticketPosting(request.action)){if(request.action==='buy')tickets?.();return}
     reset(undefined)
+    if(toolbar){expand('');setNote(undefined)}
     edit({...request,version:view.version})
   }
+  const ticketTotals=useMemo(()=>focused&&status!=='stale'?ticketHistory(view.entries).totals.get(focused):undefined,[focused,status,view])
   const history={allowTicketPosting:!unified,view,person:who,grants,disabled:busy||blocked,edit:openEditor}
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
   const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
@@ -105,14 +115,37 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
   const statusText=(row:Row)=>row.notified?tr('已確認'):tr(manual.has(row.code)?'待人工通知':'待本人確認')
   const totalDue=rows.reduce((s,r)=>s+Math.max(0,r.balance),0)
   const totalBack=rows.reduce((s,r)=>s+Math.max(0,-r.balance),0)
+  const summaryId=useId()
+  const [expanded,setExpanded]=useState(false)
+  const pages=Math.max(1,Math.ceil(list.length/20))
+  const current=Math.min(page,pages)
+  const visible=toolbar?list.slice((current-1)*20,current*20):list
+  const compact=!!summarySlot&&status!=='stale'
+  const labels=toolbar?{...columns,received:'收退淨額',balance:'差額'}:columns
+  const keys=(Object.keys(columns) as Column[]).filter(k=>!toolbar||k!=='due'&&k!=='refund')
+  const find=<div className="list-toolbar fee-find">
+    <AnnualSearch filtered={toolbar?filter!=='全部':undefined} label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onValueChange={v=>{search(v);go(1)}}>
+    <Select hideLabel label={tr('篩選費用狀態')} selectedKey={filter} onSelectionChange={key=>{select(key as typeof filter);go(1)}}
+      items={available.map(id=>({id,label:tr(id)}))}/></AnnualSearch>
+    {toolbar?<span className="annual-fee-state">{tr(statuses[status])}</span>:<small role="status">{list.length} / {rows.length}</small>}
+    {compact&&draft&&(!ready||!reviewed)&&<Button isDisabled={busy||blocked} onPress={check}>{tr('試算費用')}</Button>}
+    {compact&&draft&&ready&&reviewed&&button('publish',undefined,true)}
+    {compact&&canClose&&button('close',undefined,true)}
+    {((!toolbar&&query)||filter!=='全部'||sort)&&<button type="button" className="fee-clear-query" onClick={event=>{
+      event.currentTarget.closest('.fee-find')?.querySelector('input')?.focus()
+      search('');select('全部');order(null);expand('');go(1)
+    }}>{tr('清除全部條件')}</button>}
+  </div>
   return <>
+    {summarySlot&&status!=='stale'&&createPortal(<button type="button" aria-controls={summaryId} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{tr('帳務摘要')}<span> · NT$</span></button>,summarySlot)}
+    <div id={summaryId} hidden={compact&&!expanded} className={compact?'annual-ledger-panel':undefined}>
     <AdminSectionCard title={tr(statuses[status])} description={view.publishedAt?tr('發布時間')+' '+taipei(view.publishedAt,tr.locale):undefined}
       actions={<div className="fee-actions">
         {draft&&(!unified||tickets)&&button('buy',undefined,!ready)}
-        {draft&&<Button variant={ready&&!reviewed?'primary':'secondary'} isDisabled={busy||blocked} onPress={check}>
+        {draft&&(!compact||ready&&reviewed)&&<Button variant={ready&&!reviewed?'primary':'secondary'} isDisabled={busy||blocked} onPress={check}>
           <Calculator size={16} aria-hidden/>{tr('試算費用')}</Button>}
-        {ready&&reviewed&&draft&&button('publish',undefined,true)}
-        {canClose&&button('close',undefined,true)}
+        {!compact&&ready&&reviewed&&draft&&button('publish',undefined,true)}
+        {!compact&&canClose&&button('close',undefined,true)}
         {!draft&&button('reopen')}
       </div>}>
       <ol className="fee-steps">{stages.map((stage,i)=><li key={stage}
@@ -127,7 +160,7 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
       </dl>}
       {draft&&<div className="fee-tools">
         {([['團費與收退',['fee','deposit','withdraw']],['代墊與票款',['payer','change','return']],['更正',['void']]] as const).map(([label,keys])=>
-          keys.some(key=>mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
+          keys.some(key=>(!unified||!ticketPosting(key))&&mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
             <div className="fee-actions">{keys.map(key=>unified&&ticketPosting(key)?null:button(key))}</div>
           </details>)}
         <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p></details>
@@ -142,8 +175,10 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
         {!!outstanding.length&&<Button variant="secondary" size="sm" onPress={()=>show('未結清')}>{tr('查看未結清')} · {outstanding.length}</Button>}
       </div>}
       {closed&&<p>{tr('所有差額已結清，通知均已確認。')}</p>}
+    </AdminSectionCard>
+    </div>
       {rows.some(r=>r.mode==='pending')&&
-        <p className="fee-warning">{tr('請在會前回名單核實待審資格，並在機票頁完成出票或異動追蹤，再重新查詢費用。')}</p>}
+        <p className="fee-warning">{tr('請在會前回總覽核實待審資格，並在機票頁完成出票或異動追蹤，再重新查詢費用。')}</p>}
       {blockers.length>0&&<details className="fee-exceptions" open>
         <summary>{tr('待核對')} · {blockers.length}</summary><ul className="fee-scroll">
           {blockers.map((b,i)=>{
@@ -152,28 +187,23 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
             return <li key={i}>{b}
               {row&&<div className="fee-actions">
                 {status!=='stale'&&<Button variant="secondary" size="sm" onPress={()=>show('全部',code)}>{tr('逐人明細')} · {who(code)}</Button>}
-                {locate&&row.mode!=='payer'&&<Button variant="secondary" size="sm" isDisabled={busy||blocked} onPress={()=>locate(code)}>{tr('回名單核對')} · {code}</Button>}
+                {locate&&row.mode!=='payer'&&<Button variant="secondary" size="sm" isDisabled={busy||blocked} onPress={()=>locate(code)}>{tr('回總覽核對')} · {code}</Button>}
               </div>}
             </li>
           })}
         </ul>
       </details>}
-    </AdminSectionCard>
-    {status!=='stale'&&<AdminSectionCard title={tr('逐人明細')} description={names?.size?undefined:tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
-      <div className="fee-find" ref={table}>
-        <input type="search" aria-label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onChange={e=>search(e.target.value)}/>
-        <select aria-label={tr('篩選費用狀態')} value={filter} onChange={e=>select(e.target.value as typeof filter)}>
-          {available.map(key=><option key={key} value={key}>{tr(key)}</option>)}
-        </select>
-        <small>{list.length} / {rows.length}</small>
-      </div>
-      <table className="fee-table"><thead><tr>
-        {(Object.keys(columns) as Column[]).map(k=>!showBalance&&k!=='person'&&k!=='received'&&k!=='advanced'
-          ? <th key={k} data-sort-excluded="detail">{tr(columns[k])}</th>
+    {status!=='stale'&&<AdminSectionCard flush={!!toolbar} headerClassName={toolbar&&names?.size?'annual-sr-count':undefined} title={tr('逐人明細')} description={names?.size?undefined:tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
+      <div ref={table}>{toolbar?createPortal(find,toolbar):find}</div>
+      <DataTableFrame className={toolbar?'cms-list-frame annual-matrix-frame annual-fee-matrix':undefined} footer={toolbar&&<PaginationBar page={current} totalPages={pages} countLabel={list.length+' '+tr('人')} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
+      <table aria-label={tr('逐人明細')} className={toolbar?'data-table fee-table annual-matrix':'fee-table'}><thead><tr>
+        {keys.map(k=>!showBalance&&k!=='person'&&k!=='received'&&k!=='advanced'
+          ? <th key={k} scope="col" data-sort-excluded="detail">{tr(labels[k])}</th>
           : <SortableColumnHeader key={k} direction={sort?.key===k?sort.direction:undefined}
-            onSort={()=>order(nextSort(sort,k))}>{tr(columns[k])}</SortableColumnHeader>)}
+            onSort={()=>{order(nextSort(sort,k));go(1)}}>{tr(labels[k])}</SortableColumnHeader>)}
+        {toolbar&&<th scope="col" data-sort-excluded="detail">{tr('通知狀態')}</th>}
       </tr></thead>
-      <tbody>{list.map(row=>{
+      <tbody>{visible.map(row=>{
         const open=row.code===focused
         const refundable=open?deposits.filter(e=>e.code===row.code):[]
         const fields=[
@@ -183,24 +213,29 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
           ['均攤',showBalance?money(row.share):'—'],['個人改票及取消',money(row.personal)],
           ['代墊淨額',money(row.advanced)],['歷版補款已收',money(row.collected)],['歷版退款已付',money(row.refunded)],
         ]
+        const detail=(content:React.ReactNode)=>toolbar?
+          editor?.version===view.version?null:createPortal(<Sheet title={who(row.code)} close={()=>{expand('');setNote(undefined)}} busy={busy}><div className="fee-expanded">{content}</div></Sheet>,toolbar):
+          <tr><td colSpan={7} className="fee-expanded">{content}</td></tr>
         return <Fragment key={row.code}>
           <tr className={open?'is-open':''}>
             <th scope="row" data-sort-excluded="detail"><button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
               {open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
                 <small>{tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode])}
                   {row.mode==='office'?' · '+tr(bookingLabels[row.booking]):''}
-                  {!draft&&' · '+statusText(row)}</small>
+                  {!toolbar&&!draft&&' · '+statusText(row)}</small>
               </span>
             </button></th>
-            <td>{charges(row)===null?'—':money(charges(row)!)}</td>
-            <td>{money(received(row))}</td><td>{money(row.advanced)}</td>
-            <td>{showBalance?money(Math.max(0,row.balance)):'—'}</td>
-            <td>{showBalance?money(Math.max(0,-row.balance)):'—'}</td>
+            <td data-label={tr('應繳')}>{charges(row)===null?'—':money(charges(row)!)}</td>
+            <td data-label={tr(labels.received)}>{money(received(row))}</td><td data-label={tr('代墊淨額')}>{money(row.advanced)}</td>
+            {!toolbar&&<><td>{showBalance?money(Math.max(0,row.balance)):'—'}</td>
+            <td>{showBalance?money(Math.max(0,-row.balance)):'—'}</td></>}
             <td><strong className={!showBalance||!row.balance?'':row.balance>0?'fee-warning':'fee-return'}>{amount(row)}</strong></td>
+            {toolbar&&<td>{draft?null:statusText(row)}</td>}
           </tr>
-          {open&&<tr><td colSpan={7} className="fee-expanded">
+          {open&&detail(<>
             <dl>{fields.map(([k,v])=><div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl>
             {!draft&&<p>{statusText(row)} · {tr(row.self?'本人可查看本版明細。':'請另行人工通知。')}</p>}
+            {ticketTotals&&<PassengerTicketHistory code={row.code} total={ticketTotals} person={who}/>}
             {published&&<MailDetails row={mailByCode.get(row.code)}/>}
             <div className="fee-actions">
               {draft&&row.mode!=='pending'&&row.mode!=='payer'&&<>{button('fee',row.code)}{button('deposit',row.code)}</>}
@@ -216,9 +251,9 @@ export function FeePanel({restrictedTickets,deskEvent,windows,memory,capture,tic
               <TicketDesk api={windows} event={deskEvent} person={row.code} back={()=>setNote(undefined)}/>:
               <Button onPress={()=>setNote(row.code)}>{tr('同工備註')}</Button>)}
             <FeeHistory key={String(named)} {...history} code={row.code}/>
-          </td></tr>}
+          </>)}
         </Fragment>
-      })}</tbody></table>
+      })}</tbody></table></DataTableFrame>
       {!list.length&&<p>{tr('沒有符合的人員。')}</p>}
     </AdminSectionCard>}
     <AdminSectionCard>

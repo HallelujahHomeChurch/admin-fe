@@ -1,3 +1,4 @@
+import { OperationsSearch } from './OperationsSearch'
 import { passportName, ticketFields, ticketTable } from './passport-name'
 import {OfficeClock,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -5,6 +6,7 @@ import { TicketTracking } from './TicketTracking'
 import { CloseAssignment, OfficeFollowUp } from './OfficeFollowUp'
 import { useAlignmentRequest } from './AlignmentPreview'
 import { AnnualRooms } from './AnnualRooms'
+import { annualRoomManagement } from './annual-room-feature'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { AnnualOffice } from './AnnualOffice'
 import { classify } from './annual-queue'
@@ -99,7 +101,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const [batch,setBatch]=useState('')
   const [recipient,setRecipient]=useState('')
   const [selected, select] = useState<{code:string; label:string; target:Target; result?:CheckResult}>()
-  const [entry, open] = useState<{id:string;code:string;review?:ReviewLink}>()
+  const [applicationBusy,setApplicationBusy]=useState(false)
+  const [entry, open] = useState<{id:string;code:string;review?:ReviewLink;tools?:boolean}>()
   const passportRegion = useRef<HTMLDivElement>(null)
   const assignment = useRef<HTMLFieldSetElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
@@ -311,19 +314,19 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         else tell([
           tr('已取消報名：{0}。',canceled.join('、')),
           modern && grants.documents ? tr('如訂票中或已購票，請到機票的異動追蹤核對，並通知財務確認收退。') : tr('如已訂票，請通知票務及財務同工核對。'),
-          modern && event?.roomsEnabled ? tr('如住宿已鎖定，請到住宿逐晚核對房號及保留空位。') : tr('如已配房，請核對最新住宿名單。'),
+          annualRoomManagement && modern && event?.roomsEnabled ? tr('如住宿已鎖定，請到住宿逐晚核對房號及保留空位。') : tr('如已配房，請核對最新住宿名單。'),
         ].join(' '))
       }
-      else if (preserve) tell(tr("已更新原單。"))
+      else if (preserve) tell(tr("已更新報名資料。"))
     } catch(error) {
       if (!signal.aborted) {
         clear()
         if (stop(action,error)) return
-        tell(failure(error,link?'無法核對原單，請重新查詢名冊。':followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
+        tell(failure(error,link?'無法核對報名資料，請重新查詢名冊。':followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
           modern&&action==='tickets'&&(targetCode||command)?'未能確認訂票狀態，請查詢工作名單，核對原訂單，勿重複送出。':
           targetCode?'該筆狀態或權限已變更，請重新查詢。':
           command?'未能確認訂票狀態，請核對此人的最新版本與批次，避免重複訂票。':
-          preserve?'已處理原單，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))
+          preserve?'已處理報名資料，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))
       }
     } finally {
       if(renewal.current===controller)renewal.current=null
@@ -445,11 +448,12 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const hasExtras = roster || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
-  if(modern && event && reviewRooms && roster && table && !booking && !entry && !selected && !busy) {
+  if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
-      <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+      <AnnualOffice
+        position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
@@ -461,14 +465,19 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
         followUp={(code,record,actions,canRelease)=><OfficeFollowUp canRelease={canRelease} key={record.version} code={code} record={record} documents={grants.documents}
           changed={table.rows.some(row=>row[0]===code&&row[4]==='已交辦，需追蹤')} save={update=>void run('roster',true,update)}>{actions}</OfficeFollowUp>}
-        allocation={event.roomsEnabled?setBusy=><AnnualRooms event={event} api={api} table={table}
+        allocation={annualRoomManagement&&event.roomsEnabled?setBusy=><AnnualRooms event={event} api={api} table={table}
           onBusy={setBusy} reload={()=>{changedRooms.current=true}}/>:undefined}
         finishAllocation={()=>{
           if(!changedRooms.current)return
           changedRooms.current=false
           void run('roster')
         }}
-        verify={access.verify} original={(id,code)=>open({id,code})} reviewRooms={reviewRooms}
+        verify={access.verify} original={(id,code,tools)=>open({id,code,tools})}
+        application={entry?{busy:applicationBusy,close:()=>open(undefined),content:
+          <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
+            toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
+            failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
+        }:undefined} reviewRooms={reviewRooms}
         download={download?()=>void run('download'):undefined} hide={clear}
         reloadRoster={()=>void run('roster')} openTable={view=>void run(view)}
         resolve={(action,code)=>{
@@ -481,7 +490,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         }}/>
     </div>
   }
-  return <><AdminSectionCard title={tr("正式報名表格")} description={tr("工作時自動確認權限，閒置 15 分鐘後隱藏資料。")}>
+  return <><AdminSectionCard title={tr(modern?entry?'核對報名資料':selected?'核對護照':table?.view==='missing'?'補件與例外':'報名作業':'正式報名表格')} description={tr("工作時自動確認權限，閒置 15 分鐘後隱藏資料。")}>
     <div className="registration-office sentry-block" data-sentry-block="">
       {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>{tr("返回工作名單")}</Button>}
       {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}
@@ -504,7 +513,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       <div className="toolbar-actions">
         {selected ? <>
           {doc && <Button isDisabled={disabled || !!waiting('confirm')} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
-          {canViewOriginal&&<Button variant="secondary" isDisabled={disabled||!!waiting('roster')} onPress={viewOriginal}>{tr('查看原單')}</Button>}
+          {canViewOriginal&&<Button variant="secondary" isDisabled={disabled||!!waiting('roster')} onPress={viewOriginal}>{tr(modern?'核對報名資料':'查看整筆報名')}</Button>}
           <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>{tr("返回名冊")}</Button>
         </> : <>
         {modern?<>{!table&&!busy&&fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}
@@ -552,13 +561,12 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         {table.view==='roster' && task==='待核對' && grants.documents && <Button isDisabled={disabled} onPress={()=>run('missing')}>{tr("前往逐人核對")}</Button>}
         {table.view==='roster' && table.rows.length>=9000 && <p role="alert">{tr("名冊接近一萬人，請先確認全場匯出與逐人核對方式。報名名額不受影響。")}</p>}
         {!!changed.size && <p role="alert">{tr("已交付資料異動，請停用舊檔。已購票者請人工核對。")}</p>}
-        <label className="operations-field">{tr("搜尋本表")}<input type="search" autoComplete="off" value={query} disabled={busy} onChange={e => {
-          const value = e.target.value
+        <OperationsSearch label={tr("搜尋本表")} placeholder={tr("搜尋本表")} value={query} disabled={busy} onChange={value=>{
           typeQuery(value)
           filter(undefined)
           expand(undefined)
           access.verify(() => { filter(value); go(1) }, 250)
-        }} /></label>
+        }} />
         <label className="operations-field office-sort">{tr("本表排序")}
           <select disabled={disabled} value={sort ? sort.key + ':' + sort.direction : ''} onChange={event => {
             const [key, direction] = event.currentTarget.value.split(':')
@@ -590,7 +598,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                     <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[11]}))}>{row[11]==='可訂票'?tr("開始訂票"):tr("處理訂票")}</Button>}
                   {table.view==='roster' && binding.authorityId && registrationId(table.batchId) && row[4]==='已交辦，需追蹤' &&
                     <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[4]}))}>{tr("處理訂票")}</Button>}
-                  {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>{tr("查看原單")}</Button>}
+                  {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>{tr("查看整筆報名")}</Button>}
                   {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
                     onPress={()=>toggle('details')}>{tr("詳細資料")}</Button>}
                   {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled || !!waiting('inspect') || !!waiting('confirm')} onPress={()=>inspect({target,code,label:code+' · '+name})}>{tr("核對護照")}</Button>

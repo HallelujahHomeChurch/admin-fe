@@ -184,6 +184,8 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
   const [message,tell]=useState('')
   const [revision,refresh]=useState(0)
   const [reviewed,review]=useState(false)
+  const [toolbar,setToolbar]=useState<HTMLDivElement|null>(null)
+  const [summary,setSummary]=useState<HTMLDivElement|null>(null)
   const owner=useRef<AbortController|null>(null)
   const pending=memory.interrupted?.eventId===scope.eventId?memory.interrupted:undefined
   const pendingReminder=pending?.action==='remind' ? view?.mail?.reminders.find(r=>r.operationId===pending.operationId) : undefined
@@ -321,7 +323,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
     }
   }
 
-  return <AdminEditorPageLayout className="annual-fees sentry-block" title={scope.title+' · '+tr('費用')}
+  return <AdminEditorPageLayout className={'annual-fees sentry-block'+(jump?' annual-window':'')} title={jump?scope.title:scope.title+' · '+tr('費用')}
     beforeTitle={<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={()=>back()} isDisabled={busy}><ArrowLeft size={19}/></Button>}
     description={tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
     actions={<>
@@ -331,8 +333,8 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
       <Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>
     </>}>
     {jump&&<div className="annual-nav"><AnnualTabs tab="費用" choose={jump} disabled={busy}
-      edit={studio?()=>jump('報名表單'):undefined}/></div>}
-    {managers&&<WindowManagers api={api} feeScope={scope} discard={()=>lost()}/>}
+      edit={studio?()=>jump('報名表單'):undefined}/><div className="annual-summary-slot" ref={setSummary}/></div>}
+    {jump&&<div className="annual-fee-toolbar" ref={setToolbar}/>}
     {!!delay&&<p role="status">{tr('查詢次數較多，請{0} 秒後再試。',String(delay))}</p>}
     {error?<p role="alert">{tr(error)}</p>:!view?<p role="status">{tr('正在核對最新費用…')}</p>:<>
       {message&&<p role="status" className="fee-message">{message}</p>}
@@ -345,9 +347,10 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
         <Button onPress={()=>{memory.interrupted=undefined;tell(tr('已核對上次操作。'))}}>{tr('已核對紀錄')}</Button>
       </AdminSectionCard>}
       {memory.interrupted && !pending && <p role="alert">{tr('請先返回原場次核對上次操作。')}</p>}
-      <FeePanel restrictedTickets={restrictedTickets} deskEvent={deskEvent?.ticketDeskEnabled?deskEvent:undefined} windows={api} key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
+      <FeePanel toolbar={jump?toolbar:null} summarySlot={jump?summary:null} restrictedTickets={restrictedTickets} deskEvent={deskEvent?.ticketDeskEnabled?deskEvent:undefined} windows={api} key={[view.status,!!view.blockers.length].join('/')} memory={memory} capture={capture} locate={jump?code=>jump('名單',code):undefined} tickets={jump?()=>jump('訂票'):undefined} view={view} names={names} grants={grants} busy={busy}
         blocked={!!memory.interrupted && !busy} reviewed={reviewed}
         check={()=>void run('check')} refreshMail={reload} post={command=>run(command)}/>
     </>}
+    {managers&&<div className="fee-access"><WindowManagers api={api} feeScope={scope} discard={()=>lost()}/></div>}
   </AdminEditorPageLayout>
 }

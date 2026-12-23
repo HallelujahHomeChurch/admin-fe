@@ -37,7 +37,7 @@ export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
   return spreadsheet('票務對帳',rows)
 }
 
-type TicketNote={code:string;audience:string;text:string}
+type TicketNote={code:string;worksheet?:boolean;text:string}
 export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]){
   const byCode=new Map<string,{purchase:Purchase;line:Purchase['lines'][number]}[]>()
   for(const purchase of items)for(const line of purchase.lines){
@@ -46,7 +46,7 @@ export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]
     byCode.set(line.code,entries)
   }
   const latest=new Map<string,string>()
-  for(const n of notes)if(n.audience==='ticket'&&!latest.has(n.code))latest.set(n.code,n.text)
+  for(const n of notes)if(n.worksheet&&!latest.has(n.code))latest.set(n.code,n.text)
   const data=people.map(r=>{
     const entries=byCode.get(r.code)??[]
     function joined(value:(p:Purchase,l:Purchase['lines'][number])=>string|undefined){

@@ -43,7 +43,7 @@ export function PayerLookup({rows,named,person,onSelectPayer,create}:Props) {
       const pending=row.mode==='pending'
       return <div key={row.code} className="payer-row">
         <span>{label(row)}
-          <small>{tr(pending?'資格待確認，請先回名單核實。':row.mode==='payer'?'外部代墊人':modes[row.mode])}</small>
+          <small>{tr(pending?'資格待確認，請先回總覽核實。':row.mode==='payer'?'外部代墊人':modes[row.mode])}</small>
         </span>
         {!pending&&onSelectPayer&&<button type="button" aria-label={tr('選用')+' '+label(row)}
           onClick={()=>pick(row.code)}>{tr('選用')}</button>}

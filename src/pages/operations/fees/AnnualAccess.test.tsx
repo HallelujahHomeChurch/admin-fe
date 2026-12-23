@@ -1,26 +1,21 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
-import {afterAll,beforeAll,afterEach,expect,it,vi} from 'vitest'
+import {afterEach,expect,it,vi} from 'vitest'
 import {useAuth} from '../../../auth/auth-context'
 import {RegistrationsPage} from '../RegistrationsPage'
 import {fixture} from './fixture.test-data'
 import type {Command} from './ledger'
 
 vi.mock('../../../auth/auth-context',()=>({useAuth:vi.fn()}))
-// jsdom does not implement the native modal methods.
-const dialog=HTMLDialogElement.prototype
-beforeAll(()=>{
-  dialog.showModal=function(){this.open=true}
-  dialog.close=function(){this.open=false}
-})
-afterAll(()=>{
-  Reflect.deleteProperty(dialog,'showModal')
-  Reflect.deleteProperty(dialog,'close')
-})
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 const button=(name:string|RegExp)=>screen.findByRole('button',{name})
 async function click(name:string|RegExp){fireEvent.click(await button(name))}
 function fill(label:string,value:string){fireEvent.change(screen.getByLabelText(label),{target:{value}})}
+async function openSummary(){
+  const toggle=await button(/帳務摘要/)
+  if(toggle.getAttribute('aria-expanded')==='false')fireEvent.click(toggle)
+}
 async function enterExternalPayer(code:string) {
+  await openSummary()
   await click('新增代墊人')
   fill('查本場人員與既有代墊人','另位合成付款人')
   fireEvent.click(screen.getByText('找不到付款人？核對外部代墊人'))
@@ -73,15 +68,37 @@ function setup({assigned=false,ended=false,available=true,exporting=false,export
   const mounted=render(<RegistrationsPage/>)
   return {...windows,legacy,profile,challenge,office,scope,view,roster,people,manager,mounted}
 }
+it.each([false,true])('shows the scoped draft status without leaving the roster, assigned %s',async assigned=>{
+  const {decide,legacy}=setup({assigned})
+  const row=(await screen.findByText('合成同工0')).closest('tr')!
+  expect(row.children).toHaveLength(7)
+  expect(row.closest('table')!.querySelectorAll('th')).toHaveLength(7)
+  expect(screen.queryByText('下一步')).toBeNull()
+  expect(await within(row).findByText('待試算')).toBeVisible()
+  expect(screen.queryByText('查帳')).toBeNull()
+  expect(screen.queryByLabelText('查詢人員')).toBeNull()
+  expect(decide).not.toHaveBeenCalled()
+  expect(legacy).not.toHaveBeenCalled()
+})
 it.each([false,true])('opens bound fee commands through the desk without general permissions, assigned %s',async assigned=>{
   const {query,decide,legacy,office,scope,challenge,view}=setup({assigned})
-  const tabs=['名單','機票','住宿','費用',...assigned?[]:['報名表單']]
+  const tabs=['總覽','機票','住宿','費用',...assigned?[]:['報名表單']]
   const nav=async()=>within(await screen.findByRole('navigation',{name:'報名作業'})).getAllByRole('button').map(b=>b.textContent)
   expect(await nav()).toEqual(tabs)
-  await screen.findByRole('navigation',{name:'報名作業'})
+  expect(screen.getByRole('button',{name:'住宿'})).toBeDisabled()
   await click('費用')
   await screen.findByText('合成同工0 · ABCD1234-01')
   expect(await nav()).toEqual(tabs)
+  expect(screen.getByLabelText('查詢人員').closest('.annual-fee-toolbar')).not.toBeNull()
+  expect(screen.getByRole('button',{name:'試算費用'})).toBeVisible()
+  const summary=screen.getByRole('button',{name:/帳務摘要/})
+  const stats=document.getElementById(summary.getAttribute('aria-controls')!)!
+  expect(stats).not.toBeVisible()
+  fireEvent.click(summary)
+  expect(within(stats).getByText('應補合計')).toBeVisible()
+  fireEvent.click(summary)
+  expect(stats).not.toBeVisible()
+  expect(decide).not.toHaveBeenCalled()
   const {authorityId,assignmentId}=office
   const body={annualSettlement:true,office:true,eventId:scope.eventId,eventVersion:scope.eventVersion,authorityId,...assigned?{assignmentId}:{}}
   expect(query).toHaveBeenCalledWith({annualSettlement:true,office:true},expect.anything())
@@ -93,8 +110,13 @@ it.each([false,true])('opens bound fee commands through the desk without general
   await click('確認登記')
   await screen.findByText(/新增代墊人 · 已記錄/)
   expect(decide).toHaveBeenCalledWith({...body,command:{action:'payer',code:'P-0009'},version,operationId:expect.any(String)},expect.anything())
-  await click('住宿')
-  await waitFor(()=>expect(screen.getByRole('button',{name:'住宿'})).toHaveAttribute('aria-current','page'))
+  const rooms=screen.getByRole('button',{name:'住宿'})
+  expect(rooms).toBeDisabled()
+  fireEvent.click(rooms)
+  expect(screen.getByRole('button',{name:'費用'})).toHaveAttribute('aria-current','page')
+  await click('總覽')
+  await waitFor(()=>expect(screen.getByRole('button',{name:'總覽'})).toHaveAttribute('aria-current','page'))
+  expect(screen.queryByText('安排房間')).toBeNull()
   expect(challenge).toHaveBeenCalledTimes(2)
   expect(legacy).not.toHaveBeenCalled()
 })
@@ -142,6 +164,7 @@ it('retains only safe unsent fields on a short suspension, then discards on stal
   const {decide,view,challenge}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
+  await openSummary()
   await click('登記購票')
   fill('交易碼','T-0002');fill('訂單碼','O-0002');fill('本筆金額（元）','750')
   await click(/合成同工0.*全程/)
@@ -191,6 +214,7 @@ it('returns to 訂票 from multiple legs and restores draft only on the original
   const {decide,challenge}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
+  await openSummary()
   await click('登記購票')
   fill('付款人','office');fill('本筆金額（元）','1900')
   fill('航段','out')
@@ -261,7 +285,7 @@ it.each([true,false])('keeps an independent code-only entry after roster throttl
   } else {
     await screen.findByRole('navigation',{name:'報名作業'})
     fireEvent.click(screen.getByText('更多'))
-    await click('隱藏名單')
+    fireEvent.click(await screen.findByRole('menuitem',{name:'隱藏名單'}))
   }
   await click('費用')
   await screen.findByText('逐人明細')
@@ -283,6 +307,7 @@ it('discards a suspended purchase after a ticket changed the ledger source',asyn
   const {view,decide}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
+  await openSummary()
   await click('登記購票')
   fill('本筆金額（元）','1900')
   expect(screen.getByText(/訂票或帳目變更後需重新填寫/)).toBeVisible()
@@ -345,7 +370,7 @@ it.each([false,true])('selects a same-name pair once, registers one charge and f
     {code:people[0],amount:10501,leg:'both'},{code:people[1],amount:10500,leg:'both'}]})
   expect(decide).toHaveBeenCalledOnce()
   expect(decide).toHaveBeenCalledWith(expect.objectContaining({office:true,authorityId:office.authorityId,command}),expect.anything())
-  expect(screen.getByRole('button',{name:'查詢票款 '+people[0]})).toHaveTextContent('10,501')
+  expect(await button('查詢票款 '+people[0])).toHaveTextContent('10,501')
   await click('查詢票款 '+people[0])
   const history=await screen.findByRole('dialog')
   expect(history).toHaveTextContent('T-0001')
@@ -376,6 +401,7 @@ it('requires checking the original operation across desks when the response is l
   await click('確認登記')
   await click('核對上次操作')
   await screen.findByText(/查到這筆操作/)
+  await openSummary()
   expect(await button('登記購票')).toBeDisabled()
   await click('已核對紀錄')
   expect(decide).toHaveBeenCalledOnce()
@@ -436,8 +462,11 @@ it.each(['名單','機票'])('guards close from %s while a charge is outstanding
   roster.rows[0].splice(3,2,'請辦公室協助訂票','已交辦')
   Object.assign(roster,{batchId:crypto.randomUUID(),officeCases:{[a]:{version:crypto.randomUUID(),kind:'order'}}})
   view.rows[0].booking='assigned'
-  if (tab==='機票')await click(tab)
-  await click('查原訂單')
+  if (tab==='機票'){
+    await click(tab)
+    await screen.findByText('下一步')
+    await click('查原訂單')
+  }else fireEvent.click(await screen.findByText(a))
   const details=within(await screen.findByRole('dialog'))
   expect(details.queryByText('查證未購票')).toBeNull()
   await details.findByText(/款項未退清前/)
@@ -461,6 +490,7 @@ it('keeps the reminder available after a manual contact and uses the exact recei
   const {view,decide,office,people}=publishedDesk(true)
   await screen.findByRole('navigation',{name:'報名作業'},{timeout:3000})
   await click('費用')
+  await openSummary()
   await click(/查看待人工通知 · 2/)
   expect(screen.queryByRole('button',{name:/合成同工0 · ABCD1234-01/,expanded:false})).toBeNull()
   await click(/合成同工1 · ABCD1234-02/)
@@ -489,6 +519,7 @@ it('keeps the reminder available after a manual contact and uses the exact recei
 it('checks a missing reminder receipt by operation ID after refreshing without sending another reminder',async()=>{
   const {view,decide}=publishedDesk()
   await click('費用')
+  await openSummary()
   decide.mockImplementationOnce(async({operationId})=>{
     const incomplete=structuredClone(view)
     view.mail!.reminders.push({operationId,count:0,queuedAt:new Date().toISOString()})
@@ -498,6 +529,7 @@ it('checks a missing reminder receipt by operation ID after refreshing without s
   await screen.findByText('未能確認提醒結果，請重新查詢。')
   await click('重新查詢')
   await screen.findByText(/查到上次提醒，已排入 0 人。/)
+  await openSummary()
   expect(await button('提醒未確認者（1）')).toBeDisabled()
   await click('已核對紀錄')
   expect(decide).toHaveBeenCalledTimes(1)
@@ -507,6 +539,7 @@ it('does not offer reminders for an older office response',async()=>{
   const {view}=publishedDesk()
   delete view.mail
   await click('費用')
+  await openSummary()
   await screen.findByText('逐人明細')
   expect(screen.queryByRole('button',{name:/提醒未確認者/})).toBeNull()
 })
