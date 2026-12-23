@@ -462,6 +462,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         passports={management && event.passportUntil ? {...management,endsAt:event.endsAt}:undefined}
         overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+        itinerary={event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return

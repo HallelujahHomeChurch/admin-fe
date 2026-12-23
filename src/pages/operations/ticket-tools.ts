@@ -60,16 +60,19 @@ export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]
   })
   return spreadsheet('機票工作表',[['姓名','家族','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','票務備註'],...data])
 }
-function spreadsheet(name:string,rows:(string|undefined)[][]){
+export function spreadsheet(name:string,rows:(string|undefined)[][],amountColumn=5){
   const content=rows.map((row,index)=>'<Row>'+row.map((v,column)=>{
-    const type=index>0&&column===5&&/^\d+$/.test(v??'')?'Number':'String'
+    const type=index>0&&column===amountColumn&&/^\d+$/.test(v??'')?'Number':'String'
     return '<Cell><Data ss:Type="'+type+'">'+(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>'
   }).join('')+'</Row>').join('')
   return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="'+name+'"><Table>'+content+'</Table></Worksheet></Workbook>'
 }
 export function downloadTickets(items:Purchase[],people:Passenger[],until:string,worksheetNotes?:TicketNote[]){
+  downloadSheet(worksheetNotes?'機票工作表':'票務對帳',worksheetNotes?workSheet(items,people,worksheetNotes):ticketSheet(items,people),until)
+}
+export function downloadSheet(name:string,xml:string,until:string){
   if(document.hidden||!(Date.parse(until)>Date.now()))return
   const link=document.createElement('a')
-  const url=URL.createObjectURL(new Blob([worksheetNotes?workSheet(items,people,worksheetNotes):ticketSheet(items,people)],{type:'application/xml'}))
-  try{link.href=url;link.download=worksheetNotes?'機票工作表.xml':'票務對帳.xml';link.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}))
+  try{link.href=url;link.download=name+'.xml';link.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
 }

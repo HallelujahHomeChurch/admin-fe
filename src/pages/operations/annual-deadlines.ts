@@ -3,6 +3,7 @@ import type { AnnualDeadlineCommand, AnnualDeadlineReview, AnnualDeadlines, Regi
 export type AnnualEvent = RegistrationWindowSummary & {
   passportUntil?: string
   ticketDeskEnabled?: boolean
+  itineraryEnabled?: boolean
   canExportTickets?: boolean
 }
 

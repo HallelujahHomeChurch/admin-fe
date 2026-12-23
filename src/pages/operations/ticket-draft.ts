@@ -42,7 +42,7 @@ export function draftBasis(codes:string[],desk:{
   return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.purchaseBasis,r?.flightGroup?.id,r?.flightGroup?.version]),revisions(desk.selectedPurchases),revisions(related)])
 }
 
-const identifier=/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/
+export const identifier=/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/
 const money=/^[0-9]{1,10}$/
 export function draftValues(data:FormData,keys:string[]){
   const values:Record<string,string>={}

@@ -105,15 +105,9 @@ function FlightForm({editing,groups,preview,cancel}:{editing:GroupFlight|null;gr
       </div>
       {(['out','back'] as const).map(leg=><fieldset key={leg}>
         <legend>{tr(leg==='out'?'去程':'回程')}</legend>
-        {(['Flight','Route','Date','Time','Zone'] as const).map(part=>{
-          const key = `${leg}${part}` as const
-          return <label key={key} className={'flight-'+part}>{tr(flightFields[key])}
-            <Input name={key} defaultValue={editing?.flight[key]} required maxLength={80} list={part==='Zone'?'flight-zones':undefined}
-              placeholder={part==='Zone'?'Asia/Taipei':undefined} type={part==='Date'?'date':part==='Time'?'time':'text'}/>
-          </label>
-        })}
+        <FlightInputs leg={leg} flight={editing?.flight}/>
       </fieldset>)}
-      <datalist id="flight-zones">{['Asia/Taipei','Asia/Kuala_Lumpur','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo'].map(zone=><option key={zone}>{zone}</option>)}</datalist>
+      <FlightZones/>
       {error&&<p role="alert">{tr(error)}</p>}
       <footer><Button variant="ghost" type="button" onPress={cancel}>{tr('取消')}</Button>
       <Button type="submit">{tr('預覽異動')}</Button></footer>
@@ -137,3 +131,15 @@ export function LegacyFlight({value,save}:{value?:Record<string,string>;save:(da
     </form>
   </details>
 }
+
+export function FlightInputs({leg,flight}:{leg:"out"|"back";flight?:Record<string,string>}){
+  const tr=useStaffCopy()
+  return <>{(['Flight','Route','Date','Time','Zone'] as const).map(part=>{
+          const key = `${leg}${part}` as const
+          return <label key={key} className={'flight-'+part}>{tr(flightFields[key])}
+            <Input name={key} defaultValue={flight?.[key]} required maxLength={80} list={part==='Zone'?'flight-zones':undefined}
+              placeholder={part==='Zone'?'Asia/Taipei':undefined} type={part==='Date'?'date':part==='Time'?'time':'text'}/>
+          </label>
+        })}</>
+}
+export function FlightZones(){return <datalist id="flight-zones">{['Asia/Taipei','Asia/Kuala_Lumpur','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo'].map(zone=><option key={zone}>{zone}</option>)}</datalist>}
