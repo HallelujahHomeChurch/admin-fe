@@ -94,13 +94,17 @@ test to Node must preserve its assertions and audit its runtime imports.
 
 ## CI and documentation changes
 
-The required `verify` check always scans dependencies and validates workflow/release
-policies and Bicep. Same-repository PRs and ordinary `main` pushes containing only
-regular, non-executable `README.md` or human Markdown under `docs/` skip application
-install/test/lint/build; documentation-only pushes also skip deployment. Generated,
-fixture, contract, schema, snapshot and test paths, renames, symlinks, mixed changes,
-unknown/malformed events and manual releases use full verification. Production
-still builds its own artifact with production configuration before publishing.
+The required `admin-pr-ci` check records the result of PR CI. Full verification
+runs dependency scanning, application tests, lint, a validation build, policy
+tests and Bicep. Proven human documentation changes can skip application
+verification. Generated, fixture, contract, schema, snapshot and test paths,
+renames, symlinks, mixed changes and unknown events retain full PR verification.
+
+A production release looks up the merged PR and confirms that successful full
+CI checked the same Git tree. The evidence is tied to the CI run and attempt.
+Release builds the production artifact once with production settings and
+verifies the live index and assets. Proven documentation-only pushes skip
+deployment.
 
 ## Scope
 
@@ -138,11 +142,15 @@ headers, and `/api/*` routing.
 ### Static release recovery
 
 Production checks the live main ref before staging and again before the
-conditional index write. A superseded release must stop. If only docs landed
-after the skipped candidate, review and dispatch the current main revision.
-Never rerun historical workflows from before this guard. Use a reviewed revert
-on main for an intentional rollback. The automatic recovery step only restores
-the captured predecessor while the failed candidate still owns the index ETag.
+conditional index write. A superseded release must stop. A manual
+release also requires full CI evidence for the current main tree within the
+30-day evidence retention period. If the current tree only has documentation
+verification, send the next release candidate through full PR CI. Use a reviewed
+revert PR for an intentional rollback. Never rerun historical workflows from
+before the stale-release guard. CI evidence policy changes require a bootstrap
+release with full verification before normal evidence enforcement. The
+automatic recovery step only restores the captured predecessor while the failed
+candidate still owns the index ETag.
 A failed read, conditional-write conflict or ambiguous upload needs inspection
 of the actual origin and public entry point before a new release.
 
@@ -590,7 +598,7 @@ The client requests only live rows and rejects mismatched responses. Ordinary
 events do not expose this list or gain early access from old configuration.
 An uncertain result requires a fresh read before another action.
 
-Global administrators can use 另建新場次 on an annual schedule. If the desk
+Global administrators can use ⋯ → 另建新場次 on an annual schedule. If the desk
 opens directly, choose 返回排程 first. Verify the copied name, Taiwan dates,
 early members only. Annual schedules ignore legacy general reviewers. The new event uses the current standard
 annual template and a fresh ID. Existing applications and event-specific
@@ -659,6 +667,15 @@ While a protected table, basic review, room list or manager directory
 is visible, the console rechecks the event summary every five seconds. Cached
 rows, answers and special needs require a fresh check before expansion.
 Switching back from rooms requests a fresh list.
+
+In the new annual workspace, `annualRoomManagement` in
+`src/pages/operations/annual-room-feature.ts` is off during Phase 1. The 住宿
+button stays in place but cannot open the room desk. Saved room locations fall
+back to the roster. Group labels and room information remain readable. Room
+allocation and lock controls are deferred, not removed from the server. This is
+not an access policy; existing original-entry reviews and legacy desks are
+unchanged.
+
 This check does not request another sensitive proof. An authority change,
 an unavailable summary or a five-second timeout clears the view and aborts
 pending operations. Search input is debounced locally and never sent as part
@@ -672,27 +689,24 @@ the protected annual form.
 Only global or current event managers can enter ticketing. A historical
 ticket-only assignment no longer grants access. Managers can record and
 update purchases for eligible cases and append attributed notes without a
-transfer. Transfer targets must have a current event assignment. Administrative notes and the
-reconciliation download require separate management access. Before a write
+transfer. Transfer targets must have a current event assignment. Staff notes are shared within the event team.
+The reconciliation download requires management access. Before a write
 the tab stores only its operation ID scoped to the user and event version.
 Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
-Open 訂票 on a supported annual event. Use 管理航班 to set up the first itinerary when the protected roster is available.
-Check the flight and current assignment before entering passenger details.
-Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
-charge including past purchases. Check original transactions before adding
-another charge. 更新交易資料與票號 updates an existing purchase. 登記並完成訂票 posts the purchase and completes booking atomically. Participant payments remain separate.
-Unknown results must be checked against the original operation and order.
-The restricted reconciliation file is Excel XML with numeric amounts and text identifiers.
-Office notes are distinct from participant requests and excluded from exports.
+Open 機票 and use 新增航班 to set up the first itinerary. Select a name to check the latest passenger details before buying externally. 登記購票 opens the form for one or several passengers. A single itinerary is automatic. For multiple groups choose one itinerary for the transaction or preserve existing mixed assignments after checking the receipt. Existing locked bookings retain their snapshots. Selection alone does not write to Operations. Saving records the fare, locks identity and captures flight details in one transaction. Use 查看紀錄 to update ticket numbers or booking codes. Resolve registration holds in 總覽. Verify uncertain results against the existing operation before any retry.
+Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest legacy ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude new staff notes and use Excel XML with numeric amounts and text identifiers.
 
 ### Annual workspace and assisted review
 
-The bound annual event opens directly to 名單, 訂票 and 住宿. When
-Operations advertises current annual finance access, 費用 follows 住宿.
-Only a global administrator with form studio access sees 報名表單.
-場次管理 holds the less frequent controls. 更多 groups supplemental lists, authorized
-export and hiding the roster. Sessions retain the original authority checks.
+Use 管理名單 to open 總覽. Search the roster or open a name for details.
+機票 holds the single passenger worksheet, flight manager and purchases.
+The 住宿 tab is disabled for Phase 1. 費用 requires annual finance access.
+Only global administrators with form studio access see 報名表單.
+場次設定 holds deadlines and access controls. 更多 contains supplemental
+lists. Passport details use
+the single English name or a complete legacy pair. Search state stays in
+memory. Only ticket column preferences are saved in local storage.
 Ordinary events keep their basic review and pagination.
 
 The annual roster shows document tasks separately from booking progress.
@@ -720,17 +734,9 @@ release a voided or absent order with no outstanding balance. These actions
 do not charge, refund or contact the platform. Check any subsequent changes
 in the issued ticket's tracking panel.
 
-In 住宿, use the current group link to see matching participants across the
-roster. Pending group changes are separate. Check each night in 安排房間
-before confirming beds for the entire group. A recorded room on one date
-does not establish placement on any other date.
-
-For the bound annual desk, 報名資料修改截止 previews a single Taiwan
-time for passport supplements and room changes. Only a global administrator
-with the live canSetEditDeadline capability may confirm. The agent command
-must return both matching times. Never fall back to sequential writes.
-Pre-existing differences remain visible until explicitly saved. Room locks,
-individual extensions, ticket restrictions and new intake remain independent.
+報名與修改期限 uses three exclusive cutoffs in Taiwan time. Preview and
+confirm only the authorized changes. The registration header shows
+the last accepted second.
 
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of
@@ -772,12 +778,7 @@ listing and removing assignments through the existing management service.
 Additions remain in the live desk. The normal event finance routes and
 older annual server mode keep their named permissions.
 
-In 訂票 select passengers across pages or open one passenger. 登記購票
-records a single real charge in the same journal as 費用. Check the order,
-payer, legs and per-passenger amounts before posting. Use 新增代墊人 first
-for an external payer. 歷次票款 links changes, returns and reversals to the
-original receipt. A second charge on the same order reuses passengers and
-legs but requires its own payer, amount and confirmation. Contextual ledger entries record money only. Use the ticket desk for a new purchase that completes booking.
+In 機票 select the passengers on a single receipt. Enter the actual payer and total once. New records distribute whole currency units by passenger and leg automatically. Historical amounts remain unchanged. Registration records the charge in the 費用 ledger. The annual desk does not offer a supplementary charge on the same purchase or new ticket refunds and change fees.
 
 Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
 For up to five minutes the same tab can keep unsent codes, dates, leg
@@ -802,3 +803,14 @@ Close only when every balance is zero and every notice is acknowledged.
 Corrections require reopening and a new publication. Prior cash entries
 stay in the journal. Transactions involving the operator or someone they
 assisted require another authorized operator.
+
+### Annual passport name rollout
+
+The current ticket table has twelve columns with one passport name. Load
+the compatible Admin reader before switching Operations. The reader also
+accepts the previous thirteen-column ticket table, combining only complete
+legacy pairs in recorded order. Never infer a surname or duplicate a mononym.
+Ticket detail disclosure, reconfirmation, copy and visibility checks retain
+the selected participant and revision. Both XML exports show the current
+authorized passport name, not an immutable record of a prior ticket spelling.
+The separate travel agency handoff still requires approved split fields.

@@ -1,16 +1,15 @@
 .annual-desk,.annual-sheet{color:var(--color-ink);min-width:0;font-size:1rem;line-height:1.6}
 .annual-desk button,.annual-desk summary,.annual-settings summary{cursor:pointer}
-.annual-nav,.annual-nav nav,.annual-query,.annual-shortcuts,.annual-sheet header,.annual-sheet footer{display:flex;align-items:center;gap:1rem}
-.annual-nav,.annual-sheet header{justify-content:space-between;border-bottom:1px solid var(--admin-border)}
-.annual-nav nav button{min-height:48px;padding:0 .55rem;font-weight:600;border-bottom:3px solid transparent}
-.annual-nav [aria-current=page]{border-color:var(--admin-primary-text);color:var(--admin-primary-text)}
+.annual-nav,.annual-query,.annual-shortcuts,.annual-sheet footer{display:flex;align-items:center;gap:1rem}
+.annual-nav{justify-content:space-between;border-bottom:1px solid var(--admin-border)}
+.annual-nav nav button:disabled:not([aria-current]){color:var(--hhc-text-muted);cursor:not-allowed}
 .annual-nav details{position:relative}
 .annual-nav details div{position:absolute;right:0;z-index:3;background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:12px;box-shadow:var(--admin-shadow-overlay);padding:.5rem;min-width:11rem}
 .annual-nav details button{display:block;width:100%;text-align:left;padding:.62rem}
 .annual-desk button:focus-visible,.annual-desk summary:focus-visible{outline:2px solid var(--admin-primary-text);outline-offset:2px}
 .annual-query{margin:1rem 0 .35rem;gap:.5rem}
-.annual-query input,.annual-query select,.annual-sheet input:not([type=checkbox]),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
-.annual-query input{flex:1}
+.annual-query input:where(:not(.resource-directory-search input)),.annual-query select,.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input)),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
+.annual-query input:where(:not(.resource-directory-search input)){flex:1}
 .annual-shortcuts{gap:.25rem;flex-wrap:wrap;margin-bottom:.75rem}
 .annual-shortcuts button,.annual-action,.annual-nav summary,.annual-settings summary{font-size:.93rem;padding:.45rem .65rem;min-height:42px;border-radius:var(--admin-radius-md)}
 .annual-shortcuts b{font-variant-numeric:tabular-nums;margin-left:.16rem}
@@ -24,12 +23,7 @@
 .annual-name:hover{text-decoration:underline}
 .annual-name small{font-family:var(--admin-font-mono)}
 .annual-line [data-attention=true]{color:var(--admin-primary-text);font-weight:600}
-.annual-sheet{position:fixed;inset:0 0 0 auto;background:var(--admin-surface);margin:0;width:min(31rem,100vw);height:100dvh;max-height:100dvh;max-width:100%;padding:0 1.4rem 2rem;border:0;box-shadow:var(--admin-shadow-overlay);overflow-wrap:anywhere}
-.annual-sheet::backdrop{background:color-mix(in srgb,var(--color-ink) 26%,transparent)}
-.annual-sheet header,.annual-sheet footer{position:sticky;top:0;background:var(--admin-surface);padding:1rem 0;margin-bottom:1rem;z-index:1}
-.annual-sheet h3{font-size:1.25rem;font-weight:650}
-.annual-sheet h3 small{display:block;font-size:.875rem;font-weight:500;color:var(--color-muted);font-family:var(--admin-font-mono)}
-.annual-sheet header button{flex-shrink:0;white-space:nowrap}
+.annual-sheet footer{position:sticky;top:0;background:var(--admin-surface);padding:1rem 0;margin-bottom:1rem;z-index:1}
 .annual-sheet footer{top:auto;bottom:0;border-top:1px solid var(--admin-border);justify-content:flex-end}
 .annual-sheet dl{margin:1rem 0;display:grid;grid-template-columns:minmax(5rem,1fr) 2fr;gap:.7rem}
 .annual-sheet dl>div{display:contents}
@@ -37,7 +31,7 @@
 .annual-sheet dd{font-weight:550}
 .annual-sheet label,.annual-sheet section{display:block;margin:.75rem 0}
 .annual-sheet details{padding:.75rem 0}
-.annual-sheet input:not([type=checkbox]),.annual-sheet select{display:block;width:100%}
+.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input)),.annual-sheet select{display:block;width:100%}
 .annual-edit-deadline{display:grid;gap:.75rem;max-width:36rem;padding:.25rem 0 1rem;margin-bottom:.75rem;border-bottom:1px solid var(--admin-border)}
 .annual-edit-deadline>*{min-width:0}
 .annual-edit-deadline>button{justify-self:start}
@@ -45,7 +39,7 @@
  .annual-nav nav{gap:.25rem}
  .annual-nav nav button{white-space:nowrap;flex:none;min-width:44px}
  .annual-query{flex-wrap:wrap}
- .annual-query input{flex-basis:100%}
+ .annual-query input:where(:not(.resource-directory-search input)){flex-basis:100%}
  .annual-query select{flex:auto}
  .annual-shortcuts{gap:.1rem}
  .annual-shortcuts button{padding:.34rem .42rem}
@@ -54,7 +48,6 @@
  .annual-line .annual-action{grid-column:3;grid-row:1;min-height:44px}
  .annual-line span:nth-child(4){grid-column:1 / -1}
  .annual-head{display:none}
- .annual-sheet{width:100%;padding-inline:1.15rem}
 }
 .annual-settings{display:grid;gap:.5rem;color:var(--color-ink);overflow-wrap:anywhere}
 .annual-settings h3{font-weight:650;margin-top:1rem;padding-block:.5rem;border-bottom:1px solid var(--admin-border)}
@@ -81,8 +74,6 @@
  .annual-window .admin-page-header button{padding-inline:.65rem;min-width:44px;min-height:44px}
  .annual-window .annual-shortcuts{flex-wrap:wrap}
 }
-.annual-chip{display:inline-block;padding:.1rem .55rem;background:var(--admin-teal-soft);border-radius:var(--admin-radius-pill);font-size:.85rem;margin:.12rem .28rem .12rem 0}
-.annual-chip[data-attention=true]{background:var(--admin-primary-soft)}
 .annual-group{color:var(--admin-primary-text);text-decoration:underline;text-underline-offset:.19em;font-family:var(--admin-font-mono);text-align:left;overflow-wrap:anywhere;min-height:44px}
 .annual-filter,.annual-case,.annual-plan,.annual-sheet :is(input,fieldset,dl,dd){min-width:0;overflow-wrap:anywhere}
 .annual-line .annual-pending{color:var(--admin-primary-text)}
@@ -97,9 +88,9 @@
 .annual-ticket label{display:flex;align-items:flex-start;gap:.65rem;margin-top:1rem;font-weight:600}
 .annual-ticket input[type=checkbox]{flex-shrink:0;margin-top:.35rem}
 .annual-case label{display:block;margin:.75rem 0}
-.annual-window .annual-sheet select{white-space:nowrap;text-overflow:ellipsis}
-.annual-window .annual-sheet label:has(input[type=checkbox]),.annual-case label:has(input[type=checkbox]){display:flex;align-items:center;gap:.6rem}
-.annual-window .annual-sheet input[type=checkbox],.annual-case input[type=checkbox]{flex-shrink:0;margin:0}
+.annual-sheet select{white-space:nowrap;text-overflow:ellipsis}
+.annual-sheet label:has(input[type=checkbox]),.annual-case label:has(input[type=checkbox]){display:flex;align-items:center;gap:.6rem}
+.annual-sheet input[type=checkbox],.annual-case input[type=checkbox]{flex-shrink:0;margin:0}
 .annual-plan>button{margin:.3rem .3rem .3rem 0}
 .annual-night-list{max-height:32dvh;overflow-y:auto;border-block:1px solid var(--admin-border)}
 .annual-night-list>div{padding:.5rem 0}
@@ -115,7 +106,6 @@
  .annual-line .annual-name small{white-space:nowrap}
  .annual-line .annual-group{display:block}
  .annual-shortcuts button,.annual-nav summary{min-height:44px}
- .annual-sheet{padding-inline:1rem}
  .annual-sheet dl{grid-template-columns:minmax(4.5rem,.8fr) minmax(0,1.5fr)}
 }
 
@@ -130,7 +120,6 @@
   border-radius:var(--admin-radius-control,8px);
 }
 .annual-current-person {padding:.65rem; margin-block:.5rem}
-.annual-sheet:has(.ticket-work){width:min(68rem,100vw)}
 .ticket-work{border:0;margin:0;padding:0;min-width:0}
 .ticket-work .annual-query{flex-wrap:wrap}
 .ticket-work label{display:grid;gap:.25rem;max-width:100%}
@@ -252,7 +241,6 @@
 .annual-grid .annual-name small{font-family:inherit}
 .annual-grid .annual-action{width:100%;padding-inline:.25rem}
 .annual-grid .annual-line .annual-view{color:var(--admin-primary-text);font-weight:500}
-.annual-grid .annual-chip{margin-inline:0}
 @media(min-width:721px){
  .annual-grid.with-org .annual-line{grid-template-columns:minmax(7rem,1fr) 1.22fr 1fr 1.25fr 1fr 6.2rem}
  .annual-grid .annual-head{position:sticky;top:0;z-index:1}
@@ -329,7 +317,24 @@
 .annual-edit-deadline input{max-inline-size:100%;min-inline-size:0}
 .deadline-review,.deadline-reference{font-variant-numeric:tabular-nums}
 .deadline-reference{font-size:.8125rem}
-.deadline-review[data-changed=true]{padding-inline-start:.75rem;border-inline-start:3px solid currentColor}
+.deadline-review{padding:.75rem;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md)}
+.deadline-review[data-changed=true]{background:var(--admin-surface-well);border-inline-start:3px solid var(--admin-primary-text)}
+.deadline-stage{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem;font-variant-numeric:tabular-nums}
+.annual-deadline-panel summary,.annual-edit-deadline :is(input,button){min-height:44px}
+.annual-deadline-panel summary{cursor:pointer;padding-block:.6rem}
+.annual-deadline-panel>button,.annual-cutoff-list>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;min-height:44px;width:100%;text-align:start}
+.annual-deadline-panel>button{color:var(--admin-primary-text);background:var(--admin-surface-well);padding:10px 12px;border-radius:8px}
+.annual-cutoff-list{margin:4px 0 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.annual-cutoff-list>div{border-bottom:1px solid var(--admin-border-subtle);padding:6px 4px}
+.annual-cutoff-list dd{color:var(--hhc-text-muted)}
+.annual-sheet :is(.annual-block-title,.ticket-detail h4){font-size:15px;font-weight:650;letter-spacing:.02em;padding-block:10px 6px;color:var(--admin-primary-text);margin:8px 0}
+.annual-sheet>dl{margin:0 0 14px}
+.annual-sheet>dl>div,.annual-sheet .ticket-detail dl>div{padding:8px 0;border-bottom:1px solid var(--admin-border-subtle)}
+.annual-sheet .purchase-line{border-top:1px solid var(--admin-border-subtle);padding:12px 0}
+.annual-sheet .ticket-payment{border:0;padding:0;margin:0}
+.annual-sheet .ticket-payment legend{font-size:14px;font-weight:600}
+.annual-sheet .ticket-footer{padding-inline:0;gap:8px;flex-wrap:wrap}
+.annual-edit-deadline input[type=datetime-local]{box-sizing:border-box;width:100%}
 
 @media(max-width:720px){.annual-line .empty-need{display:none}}
 
@@ -346,3 +351,52 @@
   .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
   .overseas-links article > div { flex-basis:100%; }
 }
+.annual-nav .resource-workspace-nav{margin:0;border:0;flex-wrap:nowrap}
+.hhc-modal--drawer-right:has(.annual-sheet){width:min(30rem,100%);max-width:100%;scroll-padding-block:5rem}
+.hhc-modal--drawer-right:has(.annual-sheet .ticket-entry){width:min(49rem,100%)}
+.hhc-dialog:has(>.hhc-dialog__body>.annual-sheet)>.hhc-dialog__header{position:sticky;top:0;z-index:4;background:var(--hhc-surface-raised);padding-bottom:12px;border-bottom:1px solid var(--admin-border)}
+.hhc-dialog:has(>.hhc-dialog__body>.annual-sheet[aria-busy=true])>.hhc-dialog__header .hhc-dialog__close{visibility:hidden}
+.annual-sheet{overflow-wrap:anywhere}
+.annual-sheet .resource-directory-search input{width:100%}
+
+/* Shared registration and ticket passenger drawers. */
+.annual-sheet[data-person] .person-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.person-summary h4,.staff-notes h3{font-weight:650}
+.annual-sheet[data-person] dl{margin:0 0 12px;gap:0 12px;align-items:baseline}
+.annual-sheet[data-person] dl>div{display:grid;grid-column:1/-1;grid-template-columns:minmax(5rem,30%) minmax(0,1fr);align-items:center;gap:0 8px;padding:7px 0;min-height:40px;border-bottom:1px solid var(--admin-border-subtle)}
+.annual-sheet[data-person] dl>div:has(.ticket-copy){padding-block:0}
+.annual-sheet[data-person] dt{color:var(--hhc-text-muted);font-size:14px}
+.annual-sheet[data-person] dd{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.annual-sheet[data-person] dd:has(.ticket-copy){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.annual-sheet[data-person] .ticket-copy{display:inline-flex;justify-content:center;align-items:center;width:44px;height:44px;padding:0;justify-self:end;color:var(--hhc-text-muted)}
+.annual-sheet[data-person] .ticket-copy[data-copied=true]{color:var(--color-success,#16803d)}
+[data-theme=dark] .annual-sheet[data-person] .ticket-copy[data-copied=true]{color:#6edda0}
+.annual-sheet[data-person] .copy-error{grid-column:1/-1;font-size:14px;color:var(--color-danger)}
+.annual-sheet[data-person] footer{margin:0;gap:6px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--hhc-surface-raised)}
+.annual-sheet[data-person] footer:empty{display:none}
+.hhc-dialog__body:has(>.annual-sheet[data-person]){padding-bottom:0}
+.annual-sheet .ticket-tools:empty{display:none}
+.person-content,.staff-notes{border:0;margin:0;padding:0;min-width:0}
+.staff-notes .annual-query{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.staff-notes .hhc-select__trigger{max-width:100%;width:100%}
+.staff-notes p{padding-block:10px;border-bottom:1px solid var(--admin-border-subtle)}
+
+.person-section{border-top:1px solid var(--admin-border-subtle)}
+.person-section>button{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:48px;font-weight:600}
+.person-section>button[aria-expanded=true] svg{transform:rotate(180deg)}
+.person-section .staff-notes button[type=submit]{justify-self:end;margin-bottom:12px}
+.person-section .person-summary{margin-top:4px}
+.annual-sheet[data-person] .registration-office{display:grid;gap:12px;min-width:0;padding-bottom:16px}
+.annual-sheet[data-person] .registration-office .toolbar-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.annual-sheet[data-person] .registration-office>button{justify-self:end}
+.person-review{display:flex;justify-content:flex-end;margin-bottom:12px}
+.annual-sheet[data-person] .registration-office p+.toolbar-actions{margin-top:12px}
+.annual-sheet[data-person] .registration-office>div:focus{outline-offset:2px}
+.annual-sheet .person-actions,.annual-sheet[data-person] .registration-office fieldset{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.annual-sheet .person-actions:not(:empty){padding-block:8px 12px}
+.annual-sheet[data-person] .registration-office fieldset>label{width:100%}
+.annual-sheet .staff-notes textarea{width:100%;min-height:96px;resize:vertical}
+.staff-notes .note-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.annual-companions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.annual-companions button{color:var(--admin-primary-text);text-decoration:underline;text-underline-offset:.19em;text-align:left;min-height:32px}
+.annual-companions li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}

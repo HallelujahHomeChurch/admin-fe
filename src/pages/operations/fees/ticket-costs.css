@@ -19,7 +19,6 @@
 .ticket-passenger .annual-name{min-width:0}
 .annual-line .ticket-amount{display:block;margin-top:.25rem;font:inherit;font-size:.86rem;line-height:1.5;text-align:left;font-variant-numeric:tabular-nums}
 .annual-line button.ticket-amount{color:var(--admin-primary-text);min-height:42px;text-decoration:underline;text-underline-offset:3px}
-.ticket-receipts input{display:block;width:100%;background:var(--admin-surface);color:inherit;border:1px solid var(--admin-control-border);padding:.65rem;border-radius:var(--admin-radius-md)}
 .ticket-receipts section{display:grid;gap:.35rem;border-bottom:1px solid var(--admin-border-subtle);padding-block:1rem}
 .ticket-receipts small{color:var(--hhc-text-muted)}
 .ticket-receipts .ticket-tools{margin-top:.4rem}

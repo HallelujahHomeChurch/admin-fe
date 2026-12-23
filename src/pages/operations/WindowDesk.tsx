@@ -11,6 +11,7 @@ import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { AnnualTabs } from './AnnualTabs'
+import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -57,7 +58,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin])
   const [restored]=useState(()=>session?.navigation?.key===navigationKey ? session.navigation.position : undefined)
   const initial=sameDesk ? destination.tab : restored?.tab??'名單'
-  const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'?'名單':initial)
+  const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'||(!annualRoomManagement&&initial==='住宿')?'名單':initial)
   const [editing,setEditing]=useState(initial==='報名表單')
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
@@ -95,7 +96,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     }
   },[destination])
   const scoped=typeof event.intakePaused==='boolean'
-  const roomEnabled=typeof event.stayLocked==='boolean' && typeof api.stayDesk==='function'
+  const roomEnabled=(!modern||annualRoomManagement) && typeof event.stayLocked==='boolean' && typeof api.stayDesk==='function'
   const controls={
     all:[event.paused?'恢復原排程':scoped?'緊急全面暫停':'暫停收件',event.paused?'依原排程和各項限制恢復作業。':'立即停止本場報名、補件與名冊查閱。已送出的紀錄會保留。',event.paused],
     intake:[event.intakePaused?'恢復新報名':'暫停新報名','只影響新報名，原單補件與工作台作業維持。',!!event.intakePaused],
@@ -161,10 +162,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       if (!signal.aborted) { setBusy(false); confirm(undefined) }
     }
   }
+  const deskTitle = (row: Row) => annual ? tr('報名編號') + ' ' + row.entryId.slice(0,8).toUpperCase() : row.name
   const basic=data && <>
         <h2>{tr("正式共 {0} 筆", data.total)}</h2>
-        {data.rows.map(row => <AdminSectionCard key={row.entryId} title={row.name}
-          description={tr(state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + ' · ' + row.entryId.slice(0, 8)}>
+        {data.rows.map(row => <AdminSectionCard key={row.entryId} title={deskTitle(row)}
+          description={tr(state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + (annual ? '' : ' · ' + row.entryId.slice(0, 8))}>
           {row.answers.length > 0 && <>
             <Button variant="secondary" aria-expanded={expanded === row} onPress={() => {
               if (expanded === row) { access.cancelInteraction(); expand(undefined) }
@@ -191,7 +193,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
   return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
     beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>}
-    description={modern?tr(phaseLabel[event.phase])+' ' + tr("· 新報名截止") + ' '+lastSecond(event.closesAt,tr.locale):tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
+    description={modern?tr(phaseLabel[event.phase])+' ' + tr("· 最後可報名時間") + ' '+lastSecond(event.closesAt,tr.locale):tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
     actions={<>
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}
@@ -211,7 +213,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </div>
     </AdminSectionCard> : action ? <AdminSectionCard
       tone={action.decision === 'reject' ? 'danger' : 'default'}
-      title={tr('{0}{1}的正式{2}', action.decision === 'approve' ? tr("核准") : tr("拒絕"),action.row.name,action.row.state==='cancel_pending'?tr("整單取消申請？"):tr("申請？"))}>
+      title={tr('{0}{1}的正式{2}', action.decision === 'approve' ? tr("核准") : tr("拒絕"),deskTitle(action.row),action.row.state==='cancel_pending'?tr("整單取消申請？"):tr("申請？"))}>
       <p>{tr("送出時間 {0} · {1}", taipei(action.row.submittedAt,tr.locale), action.row.entryId.slice(0, 8))}</p>
       <div className="toolbar-actions">
         <Button isDisabled={busy} onPress={cancelConfirmation}>{tr("返回核對")}</Button>
@@ -229,7 +231,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </> : <>
       <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
       {event.authorityId && <p>{[event.globalAdmin && tr('全域管理員'),event.eventAdmin && tr('單場管理員')].filter(Boolean).join(' · ')}</p>}
-      {modern&&<><h3>{tr("報名設定")}</h3><p>{tr("新報名截止 · {0}", lastSecond(event.closesAt,tr.locale))}</p></>}
+      {modern&&<h3>{tr("報名設定")}</h3>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
@@ -251,9 +253,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>{tr("同房需求")}</Button>
       </div>}
       {message && <p role="status">{tr(message)}</p>}
-      {stay?<WindowStayDesk binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">{tr("讀取名單中…")}</p> : <>
+      {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">{tr("讀取名單中…")}</p> : <>
         {office && event.authorityId &&
-          <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
+          <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
             fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {!office && basic}

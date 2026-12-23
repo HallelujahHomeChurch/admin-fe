@@ -6,15 +6,16 @@ import type { Passenger } from './ticket-tools'
 import type { Purchase } from './TicketPurchase'
 
 export function TicketReport({rows,purchases,download,back}:{
-  rows:Passenger[];purchases:Purchase[];download:()=>void;back:()=>void
+  rows:Passenger[];purchases:Purchase[];download:(worksheet?:boolean)=>void;back:()=>void
 }){
   const tr=useStaffCopy()
   const [ready,prepare]=useState(false)
+  const [worksheet,confirmWorksheet]=useState(false)
   const people=new Map(rows.map(r=>[r.code,r.name]))
   const lines=purchases.flatMap(p=>p.lines.map(l=>({p,l})))
   const total=lines.reduce((sum,{l})=>sum+l.amount,0)
   const money=(n:number)=>n.toLocaleString('zh-TW')
-  const headers=['乘客','購票日期','航段','訂單編號','訂位代號','電子機票票號','金額']
+  const headers=['乘客','購票日期','航段','訂單編號','航空公司訂位代號（PNR）','電子機票編號','金額']
   return <section className="ticket-report">
     <div className="ticket-report-head">
       <div><h3>{tr('全場票務對帳')}</h3>
@@ -32,10 +33,13 @@ export function TicketReport({rows,purchases,download,back}:{
           <td key={headers[j+1]} data-label={tr(headers[j+1])}>{value||'—'}</td>)}
       </tr>)}</tbody>
     </table>:<p>{tr('尚無購票紀錄')}</p>}
+    {worksheet&&<p role="status">{tr('工作表包含全場 {0} 位乘客與舊版票務備註，不含新增的同工備註。',rows.length)}</p>}
     <div className="ticket-footer">
+      {rows.length>0&&(worksheet?<Button onPress={()=>download(true)}>{tr('確認下載機票工作表')}</Button>:
+        <Button variant="secondary" onPress={()=>{prepare(false);confirmWorksheet(true)}}>{tr('匯出機票工作表')}</Button>)}
       <Button variant="secondary" onPress={back}>{tr('返回清單')}</Button>
-      {lines.length>0&&(ready?<Button onPress={download}>{tr('確認下載本次結果')}</Button>:
-        <Button onPress={()=>prepare(true)}>{tr('匯出 Excel')}</Button>)}
+      {lines.length>0&&(ready?<Button onPress={()=>download()}>{tr('確認下載本次結果')}</Button>:
+        <Button onPress={()=>{confirmWorksheet(false);prepare(true)}}>{tr('匯出 Excel')}</Button>)}
     </div>
   </section>
 }

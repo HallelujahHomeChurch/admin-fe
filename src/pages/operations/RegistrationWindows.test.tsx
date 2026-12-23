@@ -1,3 +1,4 @@
+import { ticketColumns } from './passport-name'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -45,6 +46,10 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
   return windows
 }
 async function click(name: string | RegExp) {
+  if(name==='更改排程與人員'||name==='另建新場次'){
+    const menu=(await screen.findByText(name)).closest('details')!
+    if(!menu.open)fireEvent.click(menu.querySelector('summary')!)
+  }
   fireEvent.click(await screen.findByRole('button', { name }))
 }
 
@@ -54,7 +59,14 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
   const nav=await screen.findByRole('navigation',{name:'報名作業'})
-  expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','訂票','住宿'])
+  expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['總覽','機票','住宿'])
+  const rooms=within(nav).getByRole('button',{name:'住宿'})
+  expect(rooms).toBeDisabled()
+  const reads=api.officeView.mock.calls.length
+  fireEvent.click(rooms)
+  expect(within(nav).getByRole('button',{name:'總覽'})).toHaveAttribute('aria-current','page')
+  expect(api.officeView).toHaveBeenCalledTimes(reads)
+  expect(screen.queryByText('同房審核')).toBeNull()
   expect(screen.queryByText(/試用新版|切回原版/)).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('button',{name:'返回排程'})).toBeVisible()
@@ -69,7 +81,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   fireEvent.click(screen.getByText('更多'))
   expect(screen.getByText('匯出名單')).toBeVisible()
   expect(screen.getByText('補件與例外')).toBeVisible()
-  expect(screen.getByText('代訂機票表')).toBeVisible()
+  expect(screen.queryByText('代訂機票表')).toBeNull()
   expect(!!screen.queryByText('舊單對齊預覽')).toBe(!assigned)
   expect(api.officeDownload).not.toHaveBeenCalled()
 })
@@ -146,10 +158,10 @@ it.each(['draft','preview'])('restores the unsent %s to editing without replayin
   expect(api.save).not.toHaveBeenCalled()
   await click('返回排程')
   await click('Discard changes')
-  await screen.findByRole('button', { name:'更改排程與人員' })
+  await screen.findByText('更改排程與人員')
   fireEvent(window, new Event('pagehide'))
   fireEvent(window, new Event('pageshow'))
-  await screen.findByRole('button', { name:'更改排程與人員' })
+  await screen.findByText('更改排程與人員')
   expect(screen.queryByLabelText('暫停收件')).toBeNull()
 })
 
@@ -245,7 +257,7 @@ it('shows the same protected office before public opening and clears it when exi
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'合成乙'}})
   expect(screen.queryByText('合成甲')).toBeNull()
   await click('返回排程')
-  await screen.findByText('管理名單（正式 1 筆）')
+  await screen.findByText('管理名單')
   expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
   expect(screen.queryByText('正式報名表格')).toBeNull()
 })
@@ -370,11 +382,11 @@ it('keeps booking assignment exclusive from a second person’s original and cle
   await click('報名總表')
   await click('處理訂票')
   await screen.findByText(/合成甲 · A · 訂票中/)
-  expect(screen.getByRole('button',{name:'查看原單'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'查看整筆報名'})).toBeDisabled()
   await click('取消')
-  await click('查看原單')
+  await click('查看整筆報名')
   await click('返回名冊')
-  expect(await screen.findByRole('button',{name:'查看原單'})).toHaveFocus()
+  expect(await screen.findByRole('button',{name:'查看整筆報名'})).toHaveFocus()
   await click('處理訂票')
   await screen.findByText(/合成甲 · A · 訂票中/)
   await click('報名總表')
@@ -390,7 +402,7 @@ it('focuses ticket assignment on entry and restores the trigger on cancellation'
   await click(/管理名單/)
   await screen.findByText('正式報名表格')
   api.officeView.mockResolvedValueOnce({...event, view:'tickets', batchId:crypto.randomUUID(), until:new Date(Date.now()+60000).toISOString(),
-    headers:Array.from({length:13},(_,i)=>'欄位'+i), rows:[['A','合成甲',...Array(10).fill('-'),'可訂票']]})
+    headers:ticketColumns, rows:[['A','合成甲',...Array(9).fill('-'),'可訂票']]})
   await click('代訂機票')
   api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
   await click('開始訂票')
@@ -516,7 +528,7 @@ it('keeps flight answers per person on the roster and original without enabling 
     stays: Object.fromEntries(codes.map(code => [code, { entryId: row.entryId, choice: 'family' }])),
     needs: { [codes[2]]: '請留嬰兒床' },
   })
-  const buttons = await screen.findAllByRole('button', { name: '查看原單' })
+  const buttons = await screen.findAllByRole('button', { name: '查看整筆報名' })
   flights.forEach((flight, i) => expect(screen.getByText(i === 0 ? '辦公室代訂' : flight).closest('tr')).toHaveTextContent(codes[i]))
   expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
   const participants = flights.map((_, i) => ({
@@ -533,9 +545,9 @@ it('keeps flight answers per person on the roster and original without enabling 
     else expect(person).not.toHaveTextContent('退回補正')
   })
   expect(screen.getByText(/^特殊需求/).textContent).toBe('特殊需求　請留嬰兒床')
-  expect(screen.getByRole('region',{name:'報名原單'})).toHaveFocus()
+  expect(screen.getByRole('region',{name:'報名明細'})).toHaveFocus()
   await click('返回名冊')
-  const restored = await screen.findAllByRole('button',{name:'查看原單'})
+  const restored = await screen.findAllByRole('button',{name:'查看整筆報名'})
   await waitFor(()=>expect(restored[2]).toHaveFocus())
 })
 
@@ -560,7 +572,7 @@ it('preserves special needs line breaks and wraps long text in the original regi
     headers: Array(14).fill('欄位'), rows: [[code, row.name, '已核准', ...Array(11).fill('-')]],
     stays: { [code]: { entryId: row.entryId, choice: 'family' } }, needs: { [code]: note },
   })
-  await click('查看原單')
+  await click('查看整筆報名')
   const paragraph = await screen.findByText(/需要低樓層/)
   expect(paragraph.textContent).toBe('特殊需求　' + note)
   expect(paragraph).toHaveStyle({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })
@@ -583,7 +595,7 @@ it('shows the affected family before deciding one pending stay change', async ()
     {position:1,state:'active',subjectId,revision,pendingStay:{...pending,affectedPositions:[1,2]}},
     {position:2,state:'active',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()},
   ]} as typeof row & {mode:string}],total:1})
-  fireEvent.click((await screen.findAllByRole('button',{name:'查看原單'}))[1])
+  fireEvent.click((await screen.findAllByRole('button',{name:'查看整筆報名'}))[1])
   await click('核准同房調整')
   const approval=await screen.findByText(/確定核准家長.*小孩.*同房調整/)
   expect(approval).toBeVisible()
@@ -788,12 +800,15 @@ it('aborts a stalled permission check and clears the previous page', async () =>
   }
 })
 
+const annualReceipt='報名編號 '+row.entryId.slice(0,8).toUpperCase()
+
 it('requires current authority before rendering answers on the basic fallback desk', async () => {
   const api = await setup(['logistics'], true)
   api.challenge.mockRejectedValueOnce({status:404})
   await screen.findByText(/無法確認資料或權限/)
   await click('重新查詢基本審核名單')
-  await screen.findByText(row.name)
+  await screen.findByText(annualReceipt)
+  expect(screen.queryByText(row.name)).toBeNull()
   expect(screen.queryByText('回答')).toBeNull()
   await click(/查看回答/)
   expect(await screen.findByText('回答')).toBeVisible()
@@ -802,7 +817,7 @@ it('requires current authority before rendering answers on the basic fallback de
   await click(/查看回答/)
   await screen.findByText(/無法確認本場最新權限/)
   expect(screen.queryByText('回答')).toBeNull()
-  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText(annualReceipt)).toBeNull()
   expect(api.challenge).toHaveBeenCalledTimes(1)
 })
 
@@ -813,18 +828,21 @@ it.each(['basic','stay'])('removes an idle %s desk after revocation', async view
     const stayDesk = vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,
       choice:'family',revision:crypto.randomUUID(),people:1,name:'合成住宿'}]})
     Object.assign(api,{stayDesk})
-    await screen.findByText(row.name)
+    await screen.findByText(annualReceipt)
+    expect(screen.queryByText(row.name)).toBeNull()
     if(view==='stay') {
       await click('同房需求')
-      await screen.findByText('合成住宿')
+      await screen.findByText(row.entryId.slice(0,8).toUpperCase())
+      expect(screen.queryByText('合成住宿')).toBeNull()
     } else {
       await click('核准')
-      await screen.findByText(/核准合成資料/)
+      await screen.findByText(new RegExp('核准'+annualReceipt))
     }
     api.query.mockResolvedValueOnce({rows:[]})
     await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
     expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
     expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
+    expect(document.body.textContent).not.toContain(row.entryId.slice(0,8).toUpperCase())
     expect(api.desk).toHaveBeenCalledTimes(1)
     expect(stayDesk).toHaveBeenCalledTimes(view==='stay'?1:0)
     expect(api.challenge).not.toHaveBeenCalled()
@@ -866,13 +884,14 @@ it('leaves the whole desk if the manager list loses its global authority', async
 it('does not reuse cached rows after leaving the room list', async () => {
   const api = await setup(['logistics'],true,{...event,officeTables:false,stayLocked:false})
   Object.assign(api,{stayDesk:vi.fn().mockResolvedValue({locked:false,total:0,rows:[]})})
-  await screen.findByText(row.name)
+  await screen.findByText(annualReceipt)
+  expect(screen.queryByText(row.name)).toBeNull()
   await click('同房需求')
   await screen.findByText(/可調整同房/)
   api.desk.mockRejectedValueOnce({status:403})
   await click('正式名單')
   await screen.findByText(/無法核對名單/)
-  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText(annualReceipt)).toBeNull()
   expect(api.desk).toHaveBeenCalledTimes(2)
 })
 
@@ -916,7 +935,7 @@ it('counts only live submissions and keeps protected settings locked before publ
   expect(screen.getByText('活動設定 · 管理員')).toBeVisible()
   expect(screen.getByText(/補件期限 ·/)).toBeVisible()
   await click('返回排程')
-  await screen.findByText('管理名單（正式 0 筆）')
+  await screen.findByText('管理名單')
   expect(screen.queryByText('更改排程與人員')).toBeNull()
   expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
   expect(api.reset).not.toHaveBeenCalled()
@@ -1069,7 +1088,7 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
   }]
   const original = { ...row, mode: 'live', state: 'confirmed', participants }
   api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
-  fireEvent.click(screen.getByRole('button', { name: '查看原單' }))
+  fireEvent.click(screen.getByRole('button', { name: '查看整筆報名' }))
   fireEvent.click(await screen.findByRole('button', { name: '核准更改機票安排為' + target }))
   expect(screen.getByText(/確定核准/)).toHaveTextContent(target)
 })
@@ -1794,4 +1813,18 @@ it('throttles rapid short-lived roster renewals and still hides the expired tabl
     expect(screen.queryByText('短效名冊')).toBeNull()
     expect(api.challenge).toHaveBeenCalledTimes(6)
   }finally{vi.useRealTimers()}
+})
+
+it('filters schedules without exposing registration counts or hiding the clearing action',async()=>{
+  await setup()
+  expect(await screen.findByRole('button',{name:'管理名單'})).toBeVisible()
+  expect(screen.queryByText(/正式 1 筆/)).toBeNull()
+  fireEvent.change(screen.getByLabelText('搜尋場次'),{target:{value:'不存在'}})
+  expect(screen.queryByText(event.title)).toBeNull()
+  await click('清除條件')
+  fireEvent.click(screen.getByRole('button',{name:/場次狀態/}))
+  fireEvent.click(await screen.findByRole('option',{name:'已截止'}))
+  expect(screen.queryByText(event.title)).toBeNull()
+  await click('清除條件')
+  expect(screen.getByText(event.title)).toBeVisible()
 })

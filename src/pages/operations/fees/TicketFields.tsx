@@ -1,3 +1,4 @@
+import { OperationsSearch } from '../OperationsSearch'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
@@ -28,7 +29,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
   const codes=[...new Set(lines.map(l=>l.code))]
   const oneEach=codes.length===lines.length
   const sameLeg=lines.every(l=>l.leg===lines[0].leg)
-  const automatic=!manual && !refund && oneEach && sameLeg
+  const automatic=!manual && buy && oneEach && sameLeg
   const selected=automatic ? splitLines(lines,amount) : lines
   const sum=selected.reduce((a,l)=>a+l.amount,0)
   const choices=buy ? eligible.map(p=>({...p,leg:segment})) : eligible
@@ -58,7 +59,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
         {keys.map(k=><option key={k} value={k}>{tr(legs[k])}</option>)}
       </select>
     </label>}
-    {choices.length>5&&<input type="search" aria-label={tr('找乘客')} placeholder={tr('搜尋乘客代號或姓名')} value={query} onChange={e=>search(e.target.value)}/>}
+    {choices.length>5&&<OperationsSearch label={tr('找乘客')} placeholder={tr('搜尋乘客代號或姓名')} value={query} onChange={search}/>}
     <div className="fee-picks">
       {available.map(line=>{
         const checked=lines.some(l=>l.code===line.code && l.leg===line.leg)
@@ -119,12 +120,11 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
       {selected.length>0&&<>
         <div className="fee-line">
           <strong>{tr('本筆實際分攤')}</strong>
-          {refund?<Button type="button" size="sm" onPress={useRemainder}>{tr('帶入所選可退餘額')}</Button>:
-            <Button type="button" size="sm" isDisabled={amount<selected.length} onPress={()=>{adjust(true);change(splitLines(lines,amount))}}>{tr('平分本筆')}</Button>}
+          {refund&&<Button type="button" size="sm" onPress={useRemainder}>{tr('帶入所選可退餘額')}</Button>}
         </div>
         <small>{tr(refund?'按原付款人、乘客和航段登記平台實退，不會付款給本人。':
           automatic?'已按人平分，餘數從第一列起每列加 1 元。可直接修改分項。':
-          '請逐列核對金額。按「平分本筆」會按列重分，餘數從第一列起每列加 1 元。')}</small>
+          '請依實際金額逐列填寫。')}</small>
         {selected.map((l,i)=>{
           const limit=choices.find(c=>c.code===l.code&&c.leg===l.leg)?.amount
           return <div className="fee-line fee-part" key={l.code+l.leg}>

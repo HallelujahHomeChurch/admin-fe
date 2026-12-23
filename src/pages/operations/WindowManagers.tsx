@@ -1,3 +1,4 @@
+import { OperationsSearch } from './OperationsSearch'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
@@ -96,7 +97,7 @@ export function WindowManagers({ api, event, feeScope, discard }:Props) {
           return <p key={id}>{label} {user?.roles.includes('admin')?tr("全域及單場管理員"):tr("單場管理員")}
             <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>{tr("移除")}</Button></p>
         })}
-        {!feeScope&&<><label className="operations-field">{tr("姓名或電子郵件")}<input autoComplete="off" type="search" disabled={busy} value={keyword} onChange={e=>{search(e.target.value);show([])}}/></label>
+        {!feeScope&&<><OperationsSearch label={tr("姓名或電子郵件")} placeholder={tr("姓名或電子郵件")} disabled={busy} value={keyword} onChange={value=>{search(value);show([])}}/>
         <Button isDisabled={busy||!keyword.trim()} onPress={()=>run('search')}>{tr("搜尋帳號")}</Button>
         {users.map(u=><p key={u.id}>{identify(u)} {u.roles.includes('admin')?tr("全域管理員"):''}
           {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</p>)}</>}

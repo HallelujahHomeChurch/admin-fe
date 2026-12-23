@@ -1,5 +1,13 @@
-import { createContext, type ReactNode } from 'react'
+import type { ViewPosition } from './TicketDesk'
+import { createContext, type ReactNode, type RefObject } from 'react'
 import type { Passenger } from './ticket-tools'
 
-type Extra=Passenger&{tasks:string[];status:string;followAt?:string;open:()=>void;action?:ReactNode}
-export const TicketRoster=createContext<{extras:Extra[];accounts?:ReactNode;payerPanel?:(use:(code:string)=>void)=>ReactNode}|undefined>(undefined)
+type Extra=Passenger&{tasks:string[];status:string;open:(section?:string,records?:boolean)=>void;blockedReason?:string}
+export const TicketRoster=createContext<{extras:Extra[];ticketPosition?:RefObject<ViewPosition|undefined>;officeActions?:ReactNode;flightSlot?:HTMLDivElement|null;payers?:Map<string,string>;accounts?:ReactNode;payerPanel?:(use:(code:string)=>void)=>ReactNode}|undefined>(undefined)
+
+export type NoteDraft={text:string;correction:string}
+export const PersonPanel=createContext<{
+  code:string;tab:string;target:HTMLDivElement|null;recordOnly:boolean
+  purchaseDirty:RefObject<boolean>;draft:NoteDraft;change:(draft:NoteDraft)=>void;saved:()=>void
+  setBusy:(busy:boolean)=>void;leave:()=>boolean;openTickets:()=>void
+}|undefined>(undefined)

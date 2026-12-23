@@ -5,11 +5,24 @@ workflow=.github/workflows/release.yml
 ci_workflow=.github/workflows/ci.yml
 scanner='ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969'
 
-for scanned_workflow in "$ci_workflow" "$workflow"; do
-  grep -Fq "$scanner" "$scanned_workflow"
-  grep -Fq 'fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1' "$scanned_workflow"
-  grep -Fq -- '--skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace' "$scanned_workflow"
-done
+grep -Fq "$scanner" "$ci_workflow"
+grep -Fq 'fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1' "$ci_workflow"
+grep -Fq -- '--skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace' "$ci_workflow"
+
+# Only full PR CI on the release tree can admit a production deployment.
+grep -q '^  admin-pr-ci:$' "$ci_workflow"
+sed -n '/^  deploy:$/,/^    runs-on:/p' "$workflow" | grep -Fxq '    needs: pr_ci'
+proof_job="$(sed -n '/^  pr_ci:$/,/^  deploy:$/p' "$workflow")"
+printf '%s\n' "$proof_job" | grep -Fxq '        run: python3 .github/scripts/pr-ci-proof.py verify'
+if printf '%s\n' "$proof_job" | grep -Eq 'continue-on-error|id-token|--observe'; then
+  echo 'Production proof must be mandatory and read-only' >&2
+  exit 1
+fi
+if grep -Eq 'pnpm (test:run|lint)|Scan dependencies|test-ci-agent-docs\.py|^  verify:' "$workflow"; then
+  echo 'Full verification belongs to PR CI' >&2
+  exit 1
+fi
+[ "$(grep -c '^[[:space:]]*corepack pnpm build$' "$workflow")" -eq 1 ]
 
 grep -q 'workflow_dispatch:' "$workflow"
 grep -q '^  push:' "$workflow"

@@ -19,6 +19,7 @@ export function EditDeadline({ event, api, done }: {
     stayChangeUntil: tr('住宿、同房與活動資料'),
   }
   const {eventId,eventVersion,authorityId,controlVersion} = event
+  const [opened,toggle]=useState(false)
   const [edits,setEdits] = useState<Partial<Times>>({})
   const [preview,setPreview] = useState<Review>()
   const [busy,setBusy] = useState(false)
@@ -67,9 +68,16 @@ export function EditDeadline({ event, api, done }: {
     }
   }
 
-  return <details>
-    <summary>{tr('報名與修改期限')}</summary>
-    <div className="annual-edit-deadline" aria-busy={busy}>
+  return <section className="annual-deadline-panel">
+    <button type="button" aria-expanded={opened} disabled={busy} onClick={()=>toggle(!opened)}>
+      <strong>{tr('報名與修改期限')}</strong><span>{tr(opened?'收合':'查看')}</span>
+    </button>
+    {!opened&&<><p>{tr("台灣時間，以下時間起停止受理。")}</p><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
+    {opened&&<div className="annual-edit-deadline" aria-busy={busy}>
+      {editable&&!failure&&<div className="deadline-stage" role="status">
+        <strong>{preview?'2 / 2':'1 / 2'} · {tr(preview?'核對變更':'設定期限')}</strong>
+        {preview&&<span>{tr('變更')} {preview.changed.length} / {cutoffs.length}</span>}
+      </div>}
       <p>{tr('台灣時間，從所填時間起停止受理。若要含整日，請填隔日 00:00。')}</p>
       {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
       {event.supplementUntil && Date.parse(event.supplementUntil)<=Date.now() &&
@@ -95,6 +103,7 @@ export function EditDeadline({ event, api, done }: {
               value={edits[k] ?? localTime(value)} onChange={e=>setEdits({...edits,[k]:e.target.value})}/>
           </label> : <strong>{labels[k]}</strong>}
           <small>{tr('目前最後受理時間為 {0}',display(value))}</small>
+          {locked&&<small>{tr(k==='stayChangeUntil'&&event.stayLocked?'同房已鎖定':'已截止')}</small>}
         </div>
       })}
       {!plan && !failure && editable && <p>{tr('請依序填齊三個期限，可同時截止，最晚為場次結束。新設或縮短期限請預留一分鐘以上。')}</p>}
@@ -118,6 +127,6 @@ export function EditDeadline({ event, api, done }: {
         <Button isDisabled={!valid} onPress={()=>send(!!preview)}>{preview?tr('確認儲存'):tr('預覽影響')}</Button>
         {preview && <Button variant="secondary" isDisabled={busy} onPress={()=>setPreview(undefined)}>{tr('取消')}</Button>}
       </div>}
-    </div>
-  </details>
+    </div>}
+  </section>
 }
