@@ -2,15 +2,15 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
-import { failure, roomLabel, validRoom, type Stay } from './office-rows'
+import { failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
-import { groupLabels } from './annual-stay'
+import { groupLabels,roomDecision,type RoomIntent } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
 
-type Request = {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
-function validRequest(room:Request) {
+type Request = RoomIntent & {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
+function validRequest(room:Request,pending=false) {
   const ids=room.familySubjects
-  return validRoom(room) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
+  return validRoom(room,pending) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
     ids.every(registrationId) && new Set(ids).size===ids.length))
 }
 function selectionChange(before:Request,after:Request,tr:ReturnType<typeof useStaffCopy>) {
@@ -21,11 +21,11 @@ function selectionChange(before:Request,after:Request,tr:ReturnType<typeof useSt
   const removed=[...current].filter(id=>!next.has(id)).length
   return tr('同住意願名單（不含發起人）由 {0} 人改為 {1} 人，新增 {2} 人、移出 {3} 人。',current.size,next.size,added,removed)
 }
-type RoomRow = Request & { entryId:string; entryVersion:string; revision:string; state:string; name:string; people:number; vacancies?:number; unplaced?:number; pending?:Request }
+type RoomRow = Request & { groups?:{groupId:string;people:number}[]; entryId:string; entryVersion:string; revision:string; state:string; name:string; people:number; vacancies?:number; unplaced?:number; pending?:Request }
 type RoomList = { rows:RoomRow[]; total:number; locked:boolean }
 const size=20
 
-export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
+export function WindowStayDesk({api,eventId,binding,annual=true}:{annual?:boolean;binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
   const tr = useStaffCopy()
 
   const [rooms,load]=useState<RoomList>()
@@ -45,7 +45,8 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     api.stayDesk({authorityId:binding.authorityId,assignmentId:binding.assignmentId,mode:'live',eventId,stay:true,page,size},signal).then(result=>{
       if(signal.aborted)return
       if(typeof result.locked!=='boolean'||!Number.isSafeInteger(result.total)||result.total<0||
-        !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRequest(r) && (!r.pending||(validRequest(r.pending) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
+        !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRequest(r) &&
+        (!('groups' in r) || (Array.isArray(r.groups) && r.groups.every(g=>g && registrationId(g.groupId) && Number.isSafeInteger(g.people) && g.people>0))) && (!r.pending||(validRequest(r.pending,true) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
       if(page>1&&!result.rows.length)go(1)
       else load(result)
     }).catch(error=>{if(!signal.aborted)tell(failure(error,'無法讀取同房需求。'))})
@@ -70,25 +71,27 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     } catch(error){if(!signal.aborted)tell(failure(error,'無法確認調整結果，請重查同房需求。'))}
     finally{if(!signal.aborted){working(false);load(undefined);choose(undefined)}}
   }
-  const groups=groupLabels(rooms?.rows??[])
+  const groups=groupLabels(rooms?.rows.flatMap(r=>[r,...(r.groups??[]).map(g=>({choice:r.choice,groupId:g.groupId}))])??[])
   return <AdminSectionCard title={tr("同房需求")}>
     {decisionResult && <p role="status">{tr(decisionResult)}</p>}
     {notice && <p role="alert">{tr(notice)}</p>}
     {!rooms ? notice?<Button onPress={()=>{tell('');update(n=>n+1)}}>{tr("重新查詢")}</Button>:<p role="status">{tr("讀取中…")}</p>:<div className="registration-office sentry-block" data-sentry-block="">
       <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
-        <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {room.people} {tr("人")}
-          <p>{roomLabel({choice:room.choice,groupId:room.groupId},tr,groups)}</p>
+        <div>{annual ? tr("報名編號") : room.name} <strong>{room.entryId.slice(0,8).toUpperCase()}</strong> · {tr("原單 {0} 人",room.people)}
+          <p>{currentRoomLabel(room,tr,groups)}</p>
+          {room.groups?.map(g=><p key={g.groupId}>{tr("同房組 {0} 共 {1} 人",groups.get(g.groupId),g.people)}</p>)}
           {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
           {!!room.unplaced && <p>{tr("尚有 {0} 人待安排。", room.unplaced)}</p>}
           {room.pending && <><p>{tr("申請改為 {0}", roomLabel(room.pending,tr,groups))}</p>
+            {roomDecision(room.pending).label && <p>{tr(roomDecision(room.pending).label)}</p>}
             {selectionChange(room,room.pending,tr) && <p>{selectionChange(room,room.pending,tr)}</p>}</>}
         </div>
         {room.pending&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
           <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?tr("確認核准調整"):tr("確認拒絕調整")}</Button>
           <Button isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
         </div>:<div className="toolbar-actions">
-          <Button isDisabled={busy} onPress={()=>choose({room,decision:'approve'})}>{tr("核准調整")}</Button>
+          <Button isDisabled={busy||roomDecision(room.pending).blocked} onPress={()=>choose({room,decision:'approve'})}>{tr("核准調整")}</Button>
           <Button isDisabled={busy} variant="danger" onPress={()=>choose({room,decision:'reject'})}>{tr("拒絕調整")}</Button>
         </div>)}
       </section>)}

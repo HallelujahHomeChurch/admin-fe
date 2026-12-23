@@ -1,7 +1,8 @@
+import {roomDecision,type RoomIntent} from './annual-stay'
 import type { components } from '@hallelujahhomechurch/operations-client'
 import { registrationId } from './registration-receipts'
 
-export type Stay = { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:{choice:Stay['choice'];groupId?:string} }
+export type Stay = RoomIntent & { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:RoomIntent & {choice:Stay['choice'];groupId?:string} }
 export type FollowUp={bookingId:string;trackingVersion:string;revision:string;recipient:string;outcome?:'office'|'member'|'resolved';followAt?:string}
 const documentReasons = ['review','missing','contact','returned'] as const
 type DocumentReason = typeof documentReasons[number]
@@ -59,12 +60,29 @@ export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
 }
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
+export function currentRoomLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+  return roomLabel({...stay,pending:undefined},tr,groups)+
+    (stay.invitationExpired?' · '+tr('已截止，未配對'):stay.invitationInvalid?' · '+tr('邀請碼已失效'):stay.awaitingHost?' · '+tr('等待配對'):'')
+}
+export function roomIntentLabel(stay:Stay,tr:(source:string)=>string){
+  const intent=roomDecision(stay).label
+  return intent?' · '+tr(intent):''
+}
+export function requestLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
+  return roomLabel(stay,tr,groups)+roomIntentLabel(stay,tr)
+}
 export function roomLabel(stay:Stay, tr: (source: string) => string = text => text, groups?:Map<string,string>): string {
   return tr(({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice]) +
     (stay.room?' '+tr('· 有配房紀錄')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+(groups?.get(stay.groupId)??stay.groupId.slice(0,8).toUpperCase()) : stay.choice==='office'?'':' '+tr('· 待定')) +
-    (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr,groups):'')
+    (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr,groups)+(roomDecision(stay.pending).label?' · '+tr(roomDecision(stay.pending).label):''):'')
 }
-export function validRoom(stay:Stay) {
+export function validRoom(stay:Stay & RoomIntent, pending=false) {
+  if(stay.invitationExpired!==undefined && (typeof stay.invitationExpired!=='boolean'||pending))return false
+  const flags=[stay.create,stay.invitationInvalid,stay.awaitingHost]
+  if(flags.some(f=>f!==undefined&&typeof f!=='boolean') ||
+    ((pending || stay.create) && flags.filter(Boolean).length>1) ||
+    ((stay.create || stay.invitationInvalid || (pending && stay.awaitingHost)) && stay.choice!=='friends') ||
+    (stay.awaitingHost && stay.choice==='office'))return false
   return (stay.room===undefined || typeof stay.room==='string') && ['office','family','friends'].includes(stay.choice) &&
     (stay.groupId===undefined || (stay.choice!=='office' && registrationId(stay.groupId)))
 }
@@ -93,7 +111,7 @@ export function validExtras(table:OfficeTable) {
     (!t.followAt||Number.isFinite(Date.parse(t.followAt))))))return false
   return Object.entries(table.flightRequests??{}).every(([code,text])=>codes.has(code) && typeof text==='string' && !!text.trim()) &&
     Object.entries(table.stays??{}).every(([code,stay])=>codes.has(code) && registrationId(stay.entryId) &&
-      code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending) && !('pending' in stay.pending)))) &&
+      code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending,true) && !('pending' in stay.pending)))) &&
     Object.entries(table.needs??{}).every(([code,text])=>codes.has(code) && typeof text==='string') &&
     (!table.deliveryChanged || table.deliveryChanged.every(code=>codes.has(code))) &&
     Object.entries(table.targets??{}).every(([code,target])=>codes.has(code) &&

@@ -1,3 +1,4 @@
+import { ticketColumns } from './passport-name'
 import userEvent from '@testing-library/user-event'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
@@ -165,7 +166,7 @@ it('keeps full ticket data out of the menu and returns to the roster after a sta
   await click('查原訂單')
   await screen.findByRole('dialog')
   expect(officeView).toHaveBeenCalledTimes(1)
-  officeView.mockResolvedValueOnce({...data,officeCases:undefined,view:'tickets',headers:headers.slice(0,13),rows:[[code,'合成同名',...Array(10).fill('-'),'已交辦']]})
+  officeView.mockResolvedValueOnce({...data,officeCases:undefined,view:'tickets',headers:ticketColumns,rows:[[code,'合成同名',...Array(9).fill('-'),'已交辦']]})
   await click('確認購票紀錄')
   officeView.mockRejectedValueOnce({status:409})
   await click('確認已購票')
@@ -343,9 +344,88 @@ it('shows selected night eligibility for an entire group even when searching for
   expect(rooms).toHaveBeenCalledTimes(1)
 })
 
+it('counts reserved and draft beds, then saves all group members even after filtering',async()=>{
+  const data=many(3),night='2027-05-18',groupId=crypto.randomUUID()
+  const codes=data.rows.slice(0,2).map(([id])=>id)
+  const plan={night,revision:crypto.randomUUID(),locked:false,
+    rooms:['301','302','303'].map((name,i)=>({name,capacity:i===0?3:4,accessible:i!==1,nearElevator:false,lowFloor:false})),
+    people:[...data.rows.map(([id],i)=>({code:id,groupId:i<2?groupId:crypto.randomUUID(),eligible:true,vacancy:false,
+      ...(i===2?{draftRoom:'301'}:{})})),{code:'reserved',groupId:crypto.randomUUID(),eligible:false,vacancy:true,room:'301'}]}
+  const rooms=vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce({...plan,revision:crypto.randomUUID(),
+    people:plan.people.map(p=>codes.includes(p.code)?{...p,draftRoom:'303'}:p)})
+  render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
+  const date=screen.getByLabelText(/住宿日期/)
+  fireEvent.change(date,{target:{value:night}})
+  await click('查詢房況')
+  fireEvent.change(await screen.findByLabelText(/搜尋姓名/),{target:{value:codes[0]}})
+  fireEvent.click(screen.getByRole('button',{name:/選取同住組/}))
+  expect(screen.getByText('301 · 可用 1 床 / 3')).toBeVisible()
+  expect(screen.getByRole('option',{name:/301 · 可用 1 床/})).toBeDisabled()
+  await click('選擇房間 302')
+  fireEvent.click(screen.getByLabelText('需要無障礙房'))
+  expect(screen.getByRole('option',{name:/302 ·/})).toBeDisabled()
+  expect(screen.getByText('正式配房').closest('button')).toBeDisabled()
+  await click('選擇房間 303')
+  await click('儲存暫配')
+  await screen.findByText(/已儲存暫配/)
+  expect(rooms.mock.calls[1][0]).toMatchObject({action:'roomDraft',night,revision:plan.revision,name:'303',codes,requiresAccessible:true})
+  fireEvent.change(date,{target:{value:'2027-05-19'}})
+  expect(screen.queryByLabelText('同住人員')).toBeNull()
+  expect(screen.queryByText(/已儲存暫配/)).toBeNull()
+})
+
+it('rejects a mismatched night and recovers via a read only, locked lookup',async()=>{
+  const night='2027-05-18',data=many(1)
+  const plan={night,revision:crypto.randomUUID(),rooms:[],people:[],locked:true}
+  const rooms=vi.fn().mockResolvedValueOnce({...plan,night:'2027-05-19'}).mockResolvedValueOnce(plan)
+  render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:night}})
+  await click('查詢房況')
+  await screen.findByRole('alert')
+  await click('查詢房況')
+  await screen.findByText(/如需調整，請全域管理員/)
+  expect(screen.queryByText('新增房間')).toBeNull()
+  expect(rooms.mock.calls.map(([q])=>[q.action,q.night])).toEqual([['rooms',night],['rooms',night]])
+})
+
 function entryId(code:string){
   return code.split('-')[0].toLowerCase()+'-0000-4000-8000-000000000001'
 }
+it('keeps namesakes, original entry companions and room intentions separate after a combined lookup',()=>{
+  const other='BBBBBBBB-01',second='AAAAAAAA-02',groupId=crypto.randomUUID()
+  const data=roster([person(code),person(second,undefined,'待補件'),person(other)])
+  data.stays={
+    [code]:{entryId:entryId(code),choice:'office',room:'05/18 · 301'},
+    [second]:{entryId:entryId(code),choice:'friends',groupId},
+    [other]:{entryId:entryId(other),choice:'friends',groupId}
+  }
+  const original=vi.fn()
+  render(<AnnualOffice table={data} original={original} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:' 合成同名　aaaaaaaa-０２ '}})
+  fireEvent.click(screen.getByRole('button',{name:/同名 · 請核對編號/}))
+  const sheet=within(screen.getByRole('dialog'))
+  fireEvent.click(sheet.getByText(/同單其他成員/))
+  expect(sheet.getByText(/合成同名 · AAAAAAAA-01/)).toBeVisible()
+  expect(sheet.queryByText(/BBBBBBBB|301/)).toBeNull()
+  expect(sheet.getByText('尚無配房紀錄')).toBeVisible()
+  expect(sheet.getByText(/請本人補齊護照資料/)).toBeVisible()
+  expect(sheet.queryByRole('button',{name:'核對護照'})).toBeNull()
+  fireEvent.click(sheet.getByRole('button',{name:'查看原單'}))
+  expect(original).toHaveBeenCalledWith(entryId(code),second)
+})
+
+it('uses current review tasks, not historical answers, for restricted document access',()=>{
+  const data=roster([person(code,undefined,'已出票')])
+  data.documentTasks={[code]:['review']}
+  data.rows[0][12]='待補件'
+  render(<AnnualOffice table={data} original={vi.fn()} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(screen.getByText('合成同名'))
+  const sheet=within(screen.getByRole('dialog'))
+  expect(sheet.getByText('請其他有權同工核對')).toBeVisible()
+  expect(sheet.queryByText(/請本人補齊|請用「核對護照」/)).toBeNull()
+  expect(sheet.queryByRole('button',{name:'核對護照'})).toBeNull()
+})
+
 function many(count:number){
   const data=roster(Array.from({length:count},(_,i)=>person(String(i+1).padStart(8,'0')+'-01')))
   data.stays=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),choice:'office'}]))
@@ -367,7 +447,8 @@ it('returns to the selected person on page two and gives pending changes priorit
   fireEvent.click(await screen.findByRole('button',{name:/下一頁/}))
   await screen.findByText(subject)
   await click('處理異動')
-  await screen.findByText(/測試報名者.*報名原單/)
+  await screen.findByText(/合成同名.*報名原單/)
+  expect(screen.queryByText(/測試報名者/)).toBeNull()
   await click('返回名冊')
   await waitFor(()=>expect(screen.getByText(subject).closest('button')).toHaveFocus())
   expect(screen.getByRole('button',{name:'待審核異動 21'})).toHaveAttribute('aria-pressed','true')
@@ -437,12 +518,13 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   officeCheck.mockImplementation(async b=>({Event:event.eventId,Version:event.eventVersion,Proof:b.proofId,
     Entry:target.entryId,Subject:target.subjectId,Snapshot:target.snapshotId,Checked:false,Until:data.until,
     Document:{Name:'合成同名',Birthday:'1991-02-03',Gender:'測試',Revision:target.snapshotId,
-      Passport:{Family:'SAMPLE',Given:'TEST',Number:'只供檢視',Expiry:'2032-01-02',IssuingCountry:'MYS',Nationality:'TW'}}}))
+      Passport:{PassportName:'SUKARNO',Family:'',Given:'',Number:'只供檢視',Expiry:'2032-01-02',IssuingCountry:'MYS',Nationality:'TW'}}}))
   let resolve!:(row:unknown)=>void
   original.mockImplementationOnce(()=>new Promise(done=>{resolve=done}))
   await click('核對')
   await click('核對護照')
   await screen.findByText(/只供檢視/)
+  expect(screen.getByText('護照英文姓名 SUKARNO')).toBeVisible()
   expect(screen.getByText('國籍 中華民國 核發國 馬來西亞')).toBeVisible()
   await click('查看原單')
   if(mode==='entry'){
@@ -629,13 +711,16 @@ it('requires the office to check all original entries before approving a reappli
   await waitFor(()=>expect(decide).toHaveBeenCalledTimes(1))
 })
 
-it.each(['valid','identity','token','no flight','assigned','extra details','changed flight'])('binds the changed passenger review to the ticket desk and original batch: %s',async scenario=>{
+it.each(['valid','mononym','punctuation','name conflict','missing name','blank name','unreadable','identity','token','no flight','assigned','extra details','changed flight'])('binds the changed passenger review to the ticket desk and original batch: %s',async scenario=>{
   const {data,batch}=ticketData()
   data.deliveryChanged=[code]
   const {officeView}=await desk(data,true,true)
   const ticketRevision=crypto.randomUUID(),flightRevision=crypto.randomUUID(),recheckToken=crypto.randomUUID(),batchId=crypto.randomUUID()
   const flightGroup={name:'合成航班組',id:crypto.randomUUID(),version:crypto.randomUUID(),flight:{outFlight:'TEST-01',backFlight:'TEST-02',outDate:'2027-03-01'}}
-  const passenger={code,name:'合成同名',state:'blocked',changed:true,canRecheck:true,flightGroup}
+  const fullName=scenario==='mononym'?'SUKARNO':scenario==='punctuation'?"O'NEIL, YI-EN":scenario==='unreadable'?'\u200b':'合成姓 合成名'
+  const englishName=scenario==='name conflict'?'OTHER NAME':scenario==='missing name'?undefined:scenario==='blank name'?' ':fullName
+  if(['mononym','punctuation','unreadable','name conflict'].includes(scenario))batch.rows[0].splice(2,2,fullName)
+  const passenger={code,name:'合成同名',englishName,state:'blocked',changed:true,canRecheck:true,flightGroup}
   if(scenario==='identity')batch.rows[0][10]='合成異動'
   const review={...event,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',until:data.until,batchId,ticketRevision,flightRevision,
     recheckToken:scenario==='token'?undefined:recheckToken,
@@ -656,10 +741,12 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   await waitFor(()=>expect(requests).toHaveLength(1))
   expect(requests[0]).toMatchObject({view:'tickets',ticketDesk:{action:'recheck',codes:[code],flightAware:true}})
   expect(requests[0]).not.toHaveProperty('booking')
-  if(scenario!=='valid'&&scenario!=='changed flight'){
+  if(!['valid','mononym','punctuation','changed flight'].includes(scenario)){
     await screen.findByText(/查詢失敗/)
     expect(screen.queryByText('合成護照甲')).toBeNull()
-    expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+    expect(screen.queryAllByRole('button',{name:/複製|登記購票|儲存購票/})).toHaveLength(0)
+    expect(screen.queryByRole('checkbox',{name:/已停用舊檔/})).toBeNull()
+    expect(requests).toHaveLength(1)
     return
   }
   const confirm=await screen.findByRole('button',{name:'登記購票'})
@@ -671,7 +758,7 @@ it.each(['valid','identity','token','no flight','assigned','extra details','chan
   fireEvent.change(await screen.findByLabelText('金額'),{target:{value:'100'}})
   expect(requests).toHaveLength(1)
   await click('儲存購票紀錄')
-  await screen.findByText(scenario==='valid'?'已登記購票':/未能登記。請核對航段、金額和付款人/)
+  await screen.findByText(scenario==='changed flight'?/未能登記。請核對航段、金額和付款人/:'已登記購票')
   expect(screen.queryByText('合成護照甲')).toBeNull()
   expect(requests).toHaveLength(2)
   expect(requests[1]).toMatchObject({ticketDesk:{action:'charge',completeBooking:true,confirmUpdated:true,codes:[code],batchId,ticketRevision,flightRevision,recheckToken,flightAware:true,operationId:expect.any(String)}})
@@ -737,4 +824,16 @@ it('keeps cancellation review on the roster and provides reasons without extra t
   await click('名單')
   await click('處理異動')
   expect(original).toHaveBeenCalledWith(entryId(code),code)
+})
+
+it.each([undefined,' ','-','資料待確認'])('uses the receipt when the applicant is unavailable (%s)',name=>{
+  const other='AAAAAAAA-02'
+  const applicant=person(code)
+  applicant[1]=name??''
+  const table=roster(name===undefined?[person(other)]:[person(other),applicant])
+  table.stays=Object.fromEntries(table.rows.map(([key])=>[key,{entryId:entryId(code),choice:'office'}]))
+  render(<WindowApplication api={{desk:()=>new Promise(()=>{})} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId!}} table={table} entryId={entryId(code)}
+    close={vi.fn()} done={vi.fn()} failed={vi.fn()}/>)
+  expect(screen.getByRole('heading',{name:/AAAAAAAA · 報名原單/})).toBeVisible()
 })

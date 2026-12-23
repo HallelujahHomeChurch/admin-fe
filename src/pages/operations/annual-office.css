@@ -35,6 +35,10 @@
 .annual-sheet dl>div{display:contents}
 .annual-sheet dt{color:var(--color-muted)}
 .annual-sheet dd{font-weight:550}
+.annual-sheet .annual-identity{padding:.75rem 1rem;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md)}
+.annual-identity p{margin:.25rem 0;font-size:.925rem}
+.annual-sheet .annual-identity details{padding:0}
+.annual-identity summary{cursor:pointer;min-height:44px;padding-block:.6rem;font-weight:600}
 .annual-sheet label,.annual-sheet section{display:block;margin:.75rem 0}
 .annual-sheet details{padding:.75rem 0}
 .annual-sheet input:not([type=checkbox]),.annual-sheet select{display:block;width:100%}

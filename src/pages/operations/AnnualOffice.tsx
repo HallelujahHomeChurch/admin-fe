@@ -11,12 +11,27 @@ import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useLayoutEffect,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
-import { caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
+import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
 import './annual-office.css'
 
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
+const normalize=(value:string)=>value.normalize('NFKC').trim().toLowerCase()
+const nameKey=(value:string)=>normalize(value).replace(/\s+/g,'')
+
+function guidance(p:Person,documents:boolean){
+  if(p.restricted)return ['作業暫停，請先確認資格。']
+  if(p.closed)return []
+  const notes:string[]=[]
+  if(p.tasks.includes('待確認聯絡方式'))notes.push('請先確認聯絡方式，再聯絡本人。')
+  if(p.tasks.includes('已退件待補正'))notes.push('請本人依退件原因補正，重新送出後再核對。')
+  else if(p.tasks.includes('待補護照資料'))notes.push('請本人補齊護照資料，送出後再核對。')
+  if(p.review&&documents)notes.push('請用「核對護照」查看本人的最新送件。')
+  if(p.ready&&documents)notes.push('請先查看機票資料，確認航段與乘客後再訂票。')
+  if(p.recheck&&documents)notes.push('資料已變更，請核對異動資料，不要沿用舊檔。')
+  return notes
+}
 // Registration and room decisions remain on the roster. The ticket desk
 // receives an explanation, never a second way to approve those requests.
 function ticketHold(p:Person) {
@@ -54,6 +69,12 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   const tr = useStaffCopy()
 
   const people=table.rows.map(row=>({...classify(table,row),row}))
+  const names=new Map<string,number>()
+  for(const p of people){
+    const key=nameKey(p.row[1])
+    if(key&&key!=='-'&&key!=='資料待確認')names.set(key,(names.get(key)??0)+1)
+  }
+  const sameName=(p:Person)=>(names.get(nameKey(p.row[1]))??0)>1
   const groups=groupLabels(Object.values(table.stays??{}))
   const [start]=useState<(Partial<NonNullable<AnnualPosition['place']>>&{external:boolean})|undefined>(()=>{
     const jump=position?.jump
@@ -88,6 +109,9 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
   const tools=useRef<HTMLDetailsElement>(null)
   const preview=mode==='preview'
   const person=people.find(p=>p.code===focus)
+  const entry=person?.stay?.entryId
+  const companions=entry?people.filter(p=>p.stay?.entryId===entry&&p!==person):[]
+  const notes=person?guidance(person,documents):[]
   const rooms=tab==='住宿',tickets=tab==='訂票'
   // Check the same journal when an open order is reached via the roster.
   const journal=useTicketPurchases(tickets || !!(person?.booked&&!person.issued),table,verify)
@@ -117,8 +141,13 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     const id=p.stay?.groupId
     if(id)sizes.set(id,(sizes.get(id)??0)+1)
   }
-  const results=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&[p.code,p.row[1],affiliation(table.affiliations?.[p.code]),p.stay?.room,p.stay?.groupId,p.stay?.pending?.groupId,groups.get(p.stay?.groupId??''),groups.get(p.stay?.pending?.groupId??''),p.row[3],tr(p.row[3])]
-    .some(v=>v?.toLowerCase().includes(term.trim().toLowerCase()))):[]
+  const words=normalize(term).split(/\s+/)
+  function matches(p:Person){
+    if(!words[0])return true
+    const fields=[p.code,p.row[1],nameKey(p.row[1]),affiliation(table.affiliations?.[p.code]),p.stay?.room,p.stay?.groupId,p.stay?.pending?.groupId,groups.get(p.stay?.groupId??''),groups.get(p.stay?.pending?.groupId??''),p.row[3],tr(p.row[3])].map(v=>normalize(v??''))
+    return words.every(word=>fields.some(field=>field.includes(word)))
+  }
+  const results=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&matches(p)):[]
   if(sort==='有效同房組別')results.sort((a,b)=>(a.stay?.groupId??'~').localeCompare(b.stay?.groupId??'~','en')||a.code.localeCompare(b.code))
   else if(sort==='家族／家園')results.sort((a,b)=>affiliation(table.affiliations?.[a.code]).localeCompare(affiliation(table.affiliations?.[b.code]),'zh-TW')||a.code.localeCompare(b.code))
   else if(sort!=='原順序')results.sort((a,b)=>a.row[sort==='姓名'?1:0].localeCompare(b.row[sort==='姓名'?1:0],'zh-TW'))
@@ -246,7 +275,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     {rooms&&<div className="annual-tools">
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
 </div>}
-    <div className="annual-query"><input type="search" aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
+    <div className="annual-query"><input type="search" aria-label={searchLabel} placeholder={tr('姓名、編號、房號... 可用空格組合')} autoComplete="off"
       value={query} onChange={e=>{const v=e.target.value;setUnavailable(false);type(v);verify(()=>{search(v);go(1)},250)}}/>
       {table.affiliations&&org.fields}
       {extra.length>0&&<select aria-label={tr("其他篩選")} value={extra.includes(scope)?scope:''} onChange={e=>choose(tab,e.target.value||'全部')}>
@@ -271,8 +300,8 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     {unavailable&&<p role="alert">{tr('該筆狀態或權限已變更，請重新查詢。')}</p>}
     {purchase?.panel}
     <AnnualGrid className={table.affiliations?'with-org':''} headers={[
-      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'有效同房組別':'購票方式'),
-      tr(rooms?'房間安排':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
+      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'同房意願':'購票方式'),
+      tr(rooms?'逐晚配房紀錄':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
     ]}>
     {results.slice((visible-1)*20,visible*20).map(p=>{
       const {row,code,stay}=p
@@ -281,22 +310,25 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
       const requested=stay?.pending
       const name=<button className="annual-name" ref={results[index]===p?target:undefined} aria-haspopup="dialog" onClick={()=>verify(()=>details(p))}>
           {row[1]}<small>{code} {minor(table.ages?.[code])}</small>
+          {sameName(p)&&<small data-attention="true">{tr('同名 · 請核對編號')}</small>}
           {row[2]!=='已核准'&&<small data-attention="true">{tr(row[2])}</small>}
         </button>
       return <div className="annual-line" key={code}>
         {purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}
         {table.affiliations&&<span data-label={tr('家族／家園')}>{affiliation(table.affiliations[code])||'—'}</span>}
-        {rooms&&stay?<span data-label={tr('有效同房組別')}>
+        {rooms?<span data-label={tr('同房意願')}>
+          {!stay?'—':<>
           {stay.groupId?<button className="annual-group" onClick={()=>showGroup(stay.groupId!)}>{groups.get(stay.groupId)}</button>:
             tr(stay.choice==='office'?'由辦公室安排':'待成組')}
           {stay.groupId&&<small>{tr('同房意願整組 {0} 人',sizes.get(stay.groupId)??0)}</small>}
           {stay.choice!=='office'&&<small>{tr(stayChoices[stay.choice])}</small>}
-          {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
+          {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])}{roomIntentLabel(requested,tr)} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
+          </>}
         </span>:<span data-label={tr('購票方式')}>
           {tr(row[3]==='請辦公室協助訂票'?'辦公室代訂':row[3]||'—')}
         </span>}
-        {rooms&&stay?<span data-label={tr('房間安排')} data-attention={!!requested||row[2]==='取消待審'}>
-          {tr(roomProgress(row[2],stay))}{stay.room&&<small className="annual-room">{stay.room}</small>}
+        {rooms?<span data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
+          {stay?tr(roomProgress(row[2],stay)):'—'}{stay?.room&&<small className="annual-room">{stay.room}</small>}
         </span>:<span data-label={tr('目前進度')}>
           <span className="annual-chip" data-attention={p.tasks.includes(p.ticket)}>{tr(p.ticket)}</span>
           {tasks.map(task=><span key={task} className="annual-chip" data-attention="true">{tr(task)}</span>)}
@@ -318,17 +350,28 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,reso
     <PaginationBar page={visible} totalPages={pages} countLabel={results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
     </>}
     {person&&<Sheet title={person.row[1]} code={person.code} close={close}>
-      <p>{tr(person.row[2])}</p>
+      <section className="annual-identity">
+        <strong>{tr(person.row[2])}</strong>
+        {sameName(person)&&<p>{tr('名冊有同名者，請核對完整編號再辦理。')}</p>}
+        {entry&&<p>{tr('原單')} {entry.slice(0,8).toUpperCase()} · {person.code}</p>}
+        {companions.length>0&&<details>
+          <summary>{tr('同單其他成員')} · {companions.length}</summary>
+          <p>{tr('同單不代表同房。正式房號請逐晚核對。')}</p>
+          {companions.map(p=><p key={p.code}>{p.row[1]} · {p.code} · {tr(p.row[2])}</p>)}
+        </details>}
+      </section>
+      {notes.map(note=><p key={note} className="annual-hint">{tr(note)}</p>)}
       {person.tasks.length>0&&<p>{tr("待辦 · {0}", person.tasks.map(task=>tr(task)).join('、'))}</p>}
       <dl><div><dt>{tr("機票安排")}</dt><dd>{tr(person.row[3])}{person.row[3]!==person.ticket&&' · '+tr(person.ticket)}</dd></div>
+        {person.row[4]&&person.row[4]!=='不適用'&&person.row[4]!==person.ticket&&<div><dt>{tr('機票／護照狀態')}</dt><dd>{tr(person.row[4])}</dd></div>}
         {table.flightRequests?.[person.code]&&<div><dt>{tr("申請變更")}</dt><dd>{tr(table.flightRequests[person.code])}</dd></div>}
         {person.stay&&<>
-          <div><dt>{tr("住宿")}</dt><dd>{tr(stayChoices[person.stay.choice])}</dd></div>
+          <div><dt>{tr('同房意願')}</dt><dd>{tr(stayChoices[person.stay.choice])}</dd></div>
           {person.stay.groupId&&<div><dt>{tr('有效同房組別')}</dt><dd>
             <button className="annual-group" onClick={()=>showGroup(person.stay!.groupId!)}>{groups.get(person.stay.groupId)}</button>
           </dd></div>}
-          {person.stay.pending&&<div><dt>{tr("同房調整待審")}</dt><dd>{tr(stayChoices[person.stay.pending.choice])} {person.stay.pending.groupId&&groups.get(person.stay.pending.groupId)}</dd></div>}
-          {person.stay.room&&<div><dt>{tr('有配房紀錄')}</dt><dd>{person.stay.room}</dd></div>}
+          {person.stay.pending&&<div><dt>{tr("同房調整待審")}</dt><dd>{tr(stayChoices[person.stay.pending.choice])}{roomIntentLabel(person.stay.pending,tr)} {person.stay.pending.groupId&&groups.get(person.stay.pending.groupId)}</dd></div>}
+          <div><dt>{tr('逐晚配房紀錄')}</dt><dd>{person.stay.room||tr('尚無配房紀錄')}</dd></div>
         </>}
         {table.needs?.[person.code]&&<div><dt>{tr("特殊需求")}</dt><dd>{table.needs[person.code]}</dd></div>}
         {table.emergencyContacts?.[person.code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[person.code].name}</dd></div>

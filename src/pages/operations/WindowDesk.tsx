@@ -161,10 +161,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       if (!signal.aborted) { setBusy(false); confirm(undefined) }
     }
   }
+  const deskTitle = (row: Row) => annual ? tr('報名編號') + ' ' + row.entryId.slice(0,8).toUpperCase() : row.name
   const basic=data && <>
         <h2>{tr("正式共 {0} 筆", data.total)}</h2>
-        {data.rows.map(row => <AdminSectionCard key={row.entryId} title={row.name}
-          description={tr(state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + ' · ' + row.entryId.slice(0, 8)}>
+        {data.rows.map(row => <AdminSectionCard key={row.entryId} title={deskTitle(row)}
+          description={tr(state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + (annual ? '' : ' · ' + row.entryId.slice(0, 8))}>
           {row.answers.length > 0 && <>
             <Button variant="secondary" aria-expanded={expanded === row} onPress={() => {
               if (expanded === row) { access.cancelInteraction(); expand(undefined) }
@@ -211,7 +212,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </div>
     </AdminSectionCard> : action ? <AdminSectionCard
       tone={action.decision === 'reject' ? 'danger' : 'default'}
-      title={tr('{0}{1}的正式{2}', action.decision === 'approve' ? tr("核准") : tr("拒絕"),action.row.name,action.row.state==='cancel_pending'?tr("整單取消申請？"):tr("申請？"))}>
+      title={tr('{0}{1}的正式{2}', action.decision === 'approve' ? tr("核准") : tr("拒絕"),deskTitle(action.row),action.row.state==='cancel_pending'?tr("整單取消申請？"):tr("申請？"))}>
       <p>{tr("送出時間 {0} · {1}", taipei(action.row.submittedAt,tr.locale), action.row.entryId.slice(0, 8))}</p>
       <div className="toolbar-actions">
         <Button isDisabled={busy} onPress={cancelConfirmation}>{tr("返回核對")}</Button>
@@ -251,7 +252,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>{tr("同房需求")}</Button>
       </div>}
       {message && <p role="status">{tr(message)}</p>}
-      {stay?<WindowStayDesk binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">{tr("讀取名單中…")}</p> : <>
+      {stay?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">{tr("讀取名單中…")}</p> : <>
         {office && event.authorityId &&
           <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
             fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}

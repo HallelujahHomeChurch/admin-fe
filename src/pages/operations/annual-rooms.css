@@ -1,0 +1,52 @@
+.annual-sheet:has(.annual-plan) {
+  width: min(68rem, 100vw);
+  box-sizing: border-box;
+  scroll-padding-block: 6rem 10rem;
+}
+.annual-sheet .annual-plan {border: 0; padding: 0; min-inline-size: 0}
+.annual-plan .night-workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: .75rem;
+}
+.night-workspace > div {min-width: 0}
+.night-workspace select {height: 44px}
+.night-workspace select:focus-visible {outline: 2px solid var(--admin-primary-text); outline-offset: 2px}
+/* Contain WebKit's long selected text only; the full group follows the picker. */
+.night-workspace .annual-night-list + label > select {overflow: hidden}
+.night-workspace p {margin: .35rem 0; font-size: .9rem}
+.night-workspace label:has(input[type=checkbox]) {display: flex; align-items: center; min-height: 44px; gap: .5rem}
+.annual-plan .night-inventory {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  max-height: 32dvh;
+  overflow: auto;
+}
+.night-inventory > div {padding: .65rem .8rem}
+.night-inventory > div + div {border-top: 1px solid var(--admin-border-subtle)}
+.night-inventory span {display: block; color: var(--hhc-text-muted); font-size: .875rem}
+.night-workspace [data-selected=true] {background: var(--admin-surface-well); box-shadow: inset 3px 0 var(--admin-primary-text)}
+.night-workspace button[aria-pressed] {
+  background: var(--admin-surface);
+  color: var(--admin-primary-text);
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-radius-md);
+  padding: .35rem .7rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.night-workspace button[aria-pressed=true] {border-color: currentColor; font-weight: 650}
+.annual-sheet .annual-plan .night-actions {flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; padding-bottom: max(.75rem, env(safe-area-inset-bottom))}
+.night-actions strong {margin-right: auto}
+.night-actions p {flex-basis: 100%; margin: 0}
+.night-actions button {min-height: 44px}
+@media (max-width: 760px) {
+  .annual-plan .night-workspace {grid-template-columns: minmax(0, 1fr); gap: .75rem}
+  .annual-sheet:has(.annual-plan) {padding-inline: 1rem}
+  .annual-plan .night-actions strong {flex-basis: 100%}
+  .annual-plan .night-actions button {padding-inline: .6rem}
+}
+@media (max-height: 640px) {
+  .annual-sheet .annual-plan .night-actions {position: static}
+}
