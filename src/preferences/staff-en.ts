@@ -347,6 +347,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "補件與例外": "Missing documents and exceptions",
   "代訂機票表": "Flight booking list",
   "完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。": "The Excel file includes all {0} member registrations and passport details for those eligible for booking. Overseas groups are excluded. Current filters don’t apply.",
+  "匯出會員名單": "Export member registrations",
   "匯出全場": "Export all registrations",
   "確認下載完整 Excel": "Download full Excel file",
   "安排房間": "Assign rooms",

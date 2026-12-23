@@ -65,7 +65,7 @@ type Props={
   inspectAlignment?:(signal:AbortSignal)=>Promise<AlignmentResult>
   globalAdmin:boolean
 }
-export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
   const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
@@ -75,6 +75,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
   const guest=guestKey?documentsList.groups.get(guestKey):undefined
   useLayoutEffect(()=>{if(guestKey&&!guest)selectGuest(undefined)},[guestKey,guest])
   const people=table.rows.map(row=>({...classify(table,row),row}))
+  const download=people.length?exportRoster:undefined
   const names=new Map<string,number>()
   for(const p of people){
     const key=nameKey(p.row[1])
@@ -425,10 +426,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
     {rooms&&<div className="annual-tools">
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
 </div>}
-    {overview&&overseas&&<OverseasLinks {...overseas} participant={(group,key)=>{
-      const match=documentsList.groups.get(key)
-      if(match?.Group===group)return {status:match.Status,open:()=>verify(()=>selectGuest(key))}
-    }}/>}
+    {overview&&overseas&&<OverseasLinks {...overseas}/>}
     {overview&&!person&&!guest&&documentsList.message}
     <div className="list-toolbar annual-query"><AnnualSearch filtered={overview?!!org.active||scope!=='全部'||sort!=='原順序':undefined} label={searchLabel} placeholder={tr('搜尋姓名或編號')}
       value={query} onValueChange={v=>{setUnavailable(false);type(v);verify(()=>{search(v);go(1)},250)}}>
@@ -573,7 +571,7 @@ export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,v
     {preview&&<Sheet title={tr("舊單對齊預覽")} close={close}>
       <AlignmentPreview table={table} inspect={inspectAlignment}/>
     </Sheet>}
-    {mode==='export'&&download&&<Sheet title={tr("匯出全場")} close={close}><p>{tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
+    {mode==='export'&&download&&<Sheet title={tr(passports?"匯出會員名單":"匯出全場")} close={close}><p>{tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
     {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close} busy={assigning}>{allocation?.(setAssigning)}</Sheet>}
   </div>
 }

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {passportName} from './passport-name'
 import {useStaffCopy} from '../../preferences/staff-copy'
@@ -104,7 +104,13 @@ export function PassportDetail({
       }
     }
   }
-  useEffect(() => () => active.current?.abort(), [])
+  useLayoutEffect(() => () => {
+    if(active.current){
+      active.current.abort()
+      active.current=null
+      busy(false)
+    }
+  }, [busy])
   useEffect(() => {
     if (!doc) return
     const timer = setTimeout(() => reveal(undefined), Math.min(60000, Date.parse(endsAt) - Date.now()))

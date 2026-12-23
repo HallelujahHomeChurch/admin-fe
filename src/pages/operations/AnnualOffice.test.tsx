@@ -973,27 +973,36 @@ it.each([true,false])('opens the scoped passport roster from the annual list and
   expect((screen.getByLabelText(/有效至/) as HTMLInputElement).value).toMatch(/^2090-04-03T00:00/)
 })
 
-it('opens only matching overseas group participants from the link manager on a memberless roster',async()=>{
-  const Group=crypto.randomUUID(),Entry=crypto.randomUUID(),Subject=crypto.randomUUID()
-  const visitor={Group,Entry,Subject,Code:'G-01',Name:'Guest',GroupLabel:'Team',Revision:crypto.randomUUID(),
+it('renews passport summaries with the roster, cancels stale reads and excludes overseas participants from export',async()=>{
+  const visitor={Group:crypto.randomUUID(),Entry:crypto.randomUUID(),Subject:crypto.randomUUID(),
+    Code:'G-01',Name:'Guest',GroupLabel:'Team',Revision:crypto.randomUUID(),
     PassportMode:'event',PassportUntil:'2090-01-01T00:00:00Z',Status:'provided',CanRead:true}
   const overseas=vi.fn().mockResolvedValueOnce([visitor])
-    .mockResolvedValueOnce([{ID:Group,Label:'Team',Generation:crypto.randomUUID(),Pending:false,Expires:'2090-01-01T00:00:00Z'}])
-    .mockResolvedValueOnce([visitor,{...visitor,Subject:crypto.randomUUID(),Name:'Other'}])
+    .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce([visitor])
+    .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce([])
   const access={api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}
-  render(<AnnualOffice table={roster([])} documents globalAdmin verify={apply=>apply()} original={vi.fn()} resolve={vi.fn()}
-    hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} overseas={access} passports={access}/>)
+  const view=(table:OfficeTable)=><AnnualOffice table={table} documents globalAdmin verify={apply=>apply()} original={vi.fn()} resolve={vi.fn()}
+    hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} passports={access}/>
+  const {rerender}=render(view(roster([])))
   await screen.findByText('Guest')
-  await click('匯出名單')
-  expect(await screen.findByText(/包含會員報名 0 人.*不含海外團體/)).toBeVisible()
-  await click('關閉')
-  await click('海外團體連結')
-  await click('查看團員')
-  await screen.findByText(/Other/)
-  expect(screen.queryByRole('button',{name:'Other'})).toBeNull()
-  await click('Guest')
+  expect(screen.queryByRole('button',{name:'匯出名單'})).toBeNull()
+  await openPerson('G-01')
   const dialog=within(await screen.findByRole('dialog'))
-  expect(dialog.getByText('查看護照')).toBeVisible()
   expect(dialog.queryByText('訂票資料')).toBeNull()
   expect(dialog.queryByText('同工備註')).toBeNull()
+  await click('查看護照')
+  rerender(view(roster()))
+  expect(overseas.mock.calls[1][1].aborted).toBe(true)
+  await screen.findByText('Guest')
+  await click('匯出名單')
+  expect(await screen.findByText(/包含會員報名 1 人.*不含海外團體/)).toBeVisible()
+  await click('關閉')
+  rerender(view(roster()))
+  expect(screen.queryByText('Guest')).toBeNull()
+  rerender(view(roster()))
+  expect(overseas.mock.calls[3][1].aborted).toBe(true)
+  await waitFor(()=>expect(screen.queryByText('讀取中…')).toBeNull())
+  expect(screen.queryByText('Guest')).toBeNull()
 })

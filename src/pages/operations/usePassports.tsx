@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import {useLayoutEffect, useEffectEvent, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {PassportDetail} from './PassportDetail'
 import type {OfficeTable} from './office-rows'
@@ -99,13 +99,16 @@ export function usePassports(access: PassportAccess | undefined, table: OfficeTa
     void load()
   })
   const enabled = !!access
-  useEffect(() => {
+  // Silent renewals replace the table without remounting the annual desk.
+  useLayoutEffect(() => {
+    show(undefined)
+    tell('')
     start()
     return () => {
       active.current?.abort()
       active.current = null
     }
-  }, [enabled])
+  }, [enabled,table])
   const members = new Map(rows.filter((p) => p.Group === member).map((p) => [passportKey(p), p]))
   const groups = new Map(rows.filter((p) => p.Group !== member).map((p) => [passportKey(p), p]))
   function lookup(code: string) {

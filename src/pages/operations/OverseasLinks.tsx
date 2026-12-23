@@ -16,20 +16,18 @@ type Link = {
   Paused: boolean
   Expires: string
 }
-type Person = {Entry?:string; Subject?:string; Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string}
+type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string}
 export function OverseasLinks({
   api,
   event,
   version,
   assignment,
   deadline,
-  participant,
 }: {
   api: Pick<AdminApi, 'overseas'>
   event: string
   version: string
   assignment?: string
-  participant?:(group:string,key:string)=>{status:string;open:()=>void}|undefined
   deadline?: string
 }) {
   const tr = useStaffCopy()
@@ -40,11 +38,7 @@ export function OverseasLinks({
   const [search, query] = useState('')
   const [early, warn] = useState(false)
   const [notice, setNotice] = useState('')
-  const people = usePassportRows(staff?.people ?? []).map(p=>{
-    const key=registrationId(p.Entry)&&registrationId(p.Subject)?p.Entry+p.Subject:undefined
-    const match=key&&staff?participant?.(staff.id,key):undefined
-    return {...p,key:key??p.Code,open:match?.open,Status:match?.status??p.Status}
-  })
+  const people = usePassportRows(staff?.people ?? [])
   const roomIds = [...new Set(staff?.people.map((p) => p.Room).filter(registrationId))]
   const current = useRef<AbortController | null>(null)
   useEffect(() => () => current.current?.abort(), [])
@@ -201,8 +195,8 @@ export function OverseasLinks({
                               })}
                             </p>
                             {people.map((p) => (
-                              <p key={p.key}>
-                                {p.Code} · {p.open?<button type="button" className="annual-name" aria-haspopup="dialog" onClick={p.open}>{p.Name}</button>:p.Name} · {tr(passportLabels[passportStatus(p.Status,p.Provided)])} ·{' '}
+                              <p key={p.Code}>
+                                {p.Code} · {p.Name} · {tr(passportLabels[passportStatus(p.Status,p.Provided)])} ·{' '}
                                 {tr(
                                   p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
                                 )}{' '}
