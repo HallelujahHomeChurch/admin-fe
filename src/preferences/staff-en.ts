@@ -44,6 +44,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "繼續同步": "Resume sync",
   "複製連結": "Copy link",
   "請使用 12 至 72 個半形英數或符號，不含空格。": "Use 12 to 72 ASCII letters, digits or symbols without spaces.",
+  "請填晚於目前期限及現在的時間，不能超過團體連結效期或場次結束時間。若連結已停用或效期不足，請先到「海外團體連結」重新啟用或延長效期。從所填時間起停止受理。": "Choose a future time later than the current deadline, no later than the group link expiry or the event end. If needed, reactivate or extend the link under Overseas group links first. Submissions close at the time entered.",
   "請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。": "Choose a future time later than the current deadline and no later than the event end. Submissions close at that time.",
   "請重新載入核對個人期限，勿重複送出。": "Reload and check the individual deadline before trying again.",
   "請重新載入確認結果。若顯示待同步，請續作，避免重複建立。": "Reload to check the result. Resume pending syncs to avoid creating a duplicate.",

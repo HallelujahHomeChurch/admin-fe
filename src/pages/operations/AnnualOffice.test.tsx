@@ -977,8 +977,11 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
   const visitor={Group:crypto.randomUUID(),Entry:crypto.randomUUID(),Subject:crypto.randomUUID(),
     Code:'G-01',Name:'Guest',GroupLabel:'Team',Revision:crypto.randomUUID(),
     PassportMode:'event',PassportUntil:'2090-01-01T00:00:00Z',Status:'provided',CanRead:true}
+  const renewed={...visitor,Revision:crypto.randomUUID(),Extended:true,CanExtend:true}
   const overseas=vi.fn().mockResolvedValueOnce([visitor])
     .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce([renewed])
+    .mockResolvedValueOnce({saved:true})
     .mockResolvedValueOnce([visitor])
     .mockImplementationOnce(()=>new Promise(()=>{}))
     .mockResolvedValueOnce([])
@@ -995,14 +998,18 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
   await click('查看護照')
   rerender(view(roster()))
   expect(overseas.mock.calls[1][1].aborted).toBe(true)
-  await screen.findByText('Guest')
+  await openPerson('G-01')
+  await click('恢復場次期限')
+  await click('確認恢復')
+  expect(overseas.mock.calls[3][0]).toMatchObject({Action:'passportRestore',Expected:renewed.Revision})
+  await click('關閉')
   await click('匯出名單')
   expect(await screen.findByText(/包含會員報名 1 人.*不含海外團體/)).toBeVisible()
   await click('關閉')
   rerender(view(roster()))
   expect(screen.queryByText('Guest')).toBeNull()
   rerender(view(roster()))
-  expect(overseas.mock.calls[3][1].aborted).toBe(true)
+  expect(overseas.mock.calls[5][1].aborted).toBe(true)
   await waitFor(()=>expect(screen.queryByText('讀取中…')).toBeNull())
   expect(screen.queryByText('Guest')).toBeNull()
 })

@@ -1,5 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
+import {registrationId} from './registration-receipts'
 import {passportName} from './passport-name'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {localTime} from './annual-deadlines'
@@ -204,7 +205,9 @@ export function PassportDetail({
                       onChange={(e) => change(e.target.value)}
                     />
                   </label>
-                  <p>{tr('請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。')}</p>
+                  <p>{tr(registrationId(p.Group)
+                    ? '請填晚於目前期限及現在的時間，不能超過團體連結效期或場次結束時間。若連結已停用或效期不足，請先到「海外團體連結」重新啟用或延長效期。從所填時間起停止受理。'
+                    : '請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。')}</p>
                   <p>
                     {tr('結束時間')} {localTime(endsAt).replace('T', ' ')}
                   </p>
