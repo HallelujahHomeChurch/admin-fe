@@ -1,3 +1,5 @@
+import type {useAuth} from '../../auth/auth-context'
+import type {AnnualEvent} from './annual-deadlines'
 import {useLayoutEffect, useEffectEvent, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {PassportDetail} from './PassportDetail'
@@ -7,6 +9,14 @@ import {useStaffCopy} from '../../preferences/staff-copy'
 import {registrationId} from './registration-receipts'
 import {passportStatus, usePassportRows, type PassportStatus} from './passport-status'
 import {useVisibleOffice} from './office-session'
+
+export function overseasManagement(api: ReturnType<typeof useAuth>['api'], event: AnnualEvent) {
+  if (!api || !('overseas' in api) || typeof api.overseas !== 'function' || !registrationId(event.authorityId) ||
+      !(event.globalAdmin || (event.eventAdmin && registrationId(event.assignmentId)))) return
+  const deadline = event.passportUntil && (!event.stayChangeUntil || Date.parse(event.passportUntil) > Date.parse(event.stayChangeUntil))
+    ? event.passportUntil : event.stayChangeUntil
+  return {api, event: event.eventId, version: event.eventVersion, assignment: event.globalAdmin ? undefined : event.assignmentId, deadline}
+}
 
 export type Person = {
   Group: string

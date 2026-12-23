@@ -1025,3 +1025,21 @@ it('uses the same loading state for the roster and ticket lookup without flashin
   expect(loader()).toHaveClass('annual-loading')
   expect(screen.queryByRole('button',{name:'查詢機票名單'})).toBeNull()
 })
+
+it.each(['global','assigned','unassigned','noAuthority'])('allows the first overseas link only after an empty desk loads (%s)',async role=>{
+  const live={...event,annual:true,officeTables:false,stayLocked:false,liveCount:0,phase:'open',closesAt:event.endsAt,
+    authorityId:role==='noAuthority'?undefined:event.authorityId,globalAdmin:role==='global'||role==='noAuthority',
+    eventAdmin:role==='assigned',assignmentId:role==='assigned'?crypto.randomUUID():undefined} as AnnualEvent
+  const overseas=vi.fn().mockResolvedValue([])
+  vi.mocked(useAuth).mockReturnValue({api:{overseas}} as unknown as ReturnType<typeof useAuth>)
+  const api={desk:vi.fn().mockResolvedValue({rows:[],total:0}),query:vi.fn().mockResolvedValue({rows:[live]})} as unknown as WindowProps['api']
+  render(<WindowDesk event={live} api={api} grants={{...registrationGrants([]),logistics:true}} back={vi.fn()}/>)
+  expect(screen.queryByText('海外團體連結')).toBeNull()
+  await screen.findByText(/正式共 0 筆/)
+  if(role==='unassigned'||role==='noAuthority')expect(screen.queryByText('海外團體連結')).toBeNull()
+  else {
+    await click('海外團體連結')
+    expect(await screen.findByText('建立連結')).toBeVisible()
+    expect(overseas.mock.calls[0][0]).toEqual({Action:'links', Event:live.eventId, Version:live.eventVersion, Assignment:live.assignmentId})
+  }
+})

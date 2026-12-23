@@ -1477,8 +1477,6 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "報名已更新，請重新查詢名冊。": "Registration updated. Reload the list.",
   "已拒絕": "Declined",
   "這次的機票如何安排？": "How will flights be arranged?",
-  "自行購票（含海外出發），免填護照資料": "Book independently, including overseas departures. Passport details are not required.",
-  "自行購票或有特殊情況": "Independent booking or special circumstances",
   "恢復原排程": "Resume original schedule",
   "緊急全面暫停": "Emergency stop",
   "暫停收件": "Pause submissions",
