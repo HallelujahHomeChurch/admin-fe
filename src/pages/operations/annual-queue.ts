@@ -11,8 +11,7 @@ export function classify(t:OfficeTable, r:string[]) {
   const closed=state==='已取消'||state==='已退回'
   const record=t.officeCases?.[code]
   const independent=record?.kind==='contact'&&record.outcome==='independent'
-  const contact=state==='已核准'&&!t.flightRequests?.[code]&&!independent&&contactChoices.has(flight)
-  const chase=changed||check.includes('需追蹤')||!!t.flightRequests?.[code]
+  const contact=state==='已核准'&&!t.flightRequests?.[code]&&!independent&&(record?.kind==='contact'||contactChoices.has(flight))
   const reasons=t.documentTasks?.[code]
   const review=!closed&&matchesFilter(t,r,'待核對')
   const missing=matchesFilter(t,r,'待補件')
@@ -30,9 +29,8 @@ export function classify(t:OfficeTable, r:string[]) {
   const issued=check.startsWith('已出票')
   // The original issued-ticket reminder and a platform enquiry have different lifetimes.
   const resolved=issued&&follow?.outcome==='resolved'
-  const followAt=issued?follow?.followAt:record?.followAt
-  const deferred=!!followAt&&Date.parse(followAt)>Date.now()
-  const followDue=!!followAt&&!deferred
+  const chase=!resolved&&(changed||check.includes('需追蹤')||!!t.flightRequests?.[code])
+  const trackable=check==='已出票，需追蹤'&&!!follow&&!resolved
   const tasks:string[]=[]
   if (review) tasks.push('待同工核對')
   if (!closed && missing) tasks.push('待補護照資料')
@@ -40,18 +38,19 @@ export function classify(t:OfficeTable, r:string[]) {
   if (!closed && returned) tasks.push('已退件待補正')
   if (!closed && matchesFilter(t,r,'待審')) tasks.push('待審核異動')
   if (restricted) tasks.push('暫停或資格待確認')
-  if (followDue || contact&&!deferred&&!resolved) tasks.push('待聯絡')
-  if (chase&&!deferred&&!resolved) tasks.push('待追蹤異動')
+  if (contact) tasks.push('待聯絡')
+  if (record?.kind==='order'&&record.outcome&&!issued) tasks.push('查原訂單')
+  if (chase) tasks.push('待追蹤異動')
   const booked=/^已(交辦|出票)/.test(check)
-  const ticket=booked?check:independent?'已確認自行安排':ready?'待訂票':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
-  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,followAt,deferred}
+  const ticket=issued?'已購票':booked?'訂票中':independent?'已確認自行安排':ready?'待購票':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
+  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,trackable}
 }
 
 // A preliminary count for the authorised roster only. No document assertion,
 // provider calls, record updates or per-person export.
 export function previewAlignment(t:OfficeTable) {
   if(t.view!=='roster') throw Error('請先讀取名單')
-  const counts={'訂票中或已出票':0,'資料齊備':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
+  const counts={'訂票中或已購票':0,'資料齊備':0,'自行安排':0,'需補件':0,'候選，待驗證':0,'其他例外':0}
   const orders=new Set<string>()
   let people=0,unknown=false
   for(const row of t.rows) {
@@ -60,7 +59,7 @@ export function previewAlignment(t:OfficeTable) {
     const {stay,ready,waiting,chase,review}=classify(t,row)
     if(stay) orders.add(stay.entryId)
     else unknown=true
-    if(/^已(交辦|出票)/.test(row[4])) counts['訂票中或已出票']++
+    if(/^已(交辦|出票)/.test(row[4])) counts['訂票中或已購票']++
     else if(chase||contactChoices.has(row[3])||!stay) counts['其他例外']++
     else if(ready) counts['資料齊備']++
     else if(row[4]==='不適用') counts['自行安排']++

@@ -34,6 +34,8 @@ it('requires a matching server preview and preserves untouched microseconds', as
   click('預覽影響')
   await screen.findByText('確認儲存')
   expect(screen.getByText(/合成場次/)).toBeVisible()
+  expect(screen.getByText('2 / 2 · 核對變更')).toBeVisible()
+  expect(screen.getByText('變更 1 / 3')).toBeVisible()
   expect(screen.getByText(/2090-03-31 23:59:59/)).toBeVisible()
   expect(deadlines).toHaveBeenCalledOnce()
   expect(done).not.toHaveBeenCalled()

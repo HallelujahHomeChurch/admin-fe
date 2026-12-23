@@ -1,0 +1,227 @@
+import {useEffect, useRef, useState} from 'react'
+import {Button} from '@hallelujahhomechurch/ui'
+import {passportName} from './passport-name'
+import {useStaffCopy} from '../../preferences/staff-copy'
+import {localTime} from './annual-deadlines'
+import {passportLabels} from './passport-status'
+import {useVisibleOffice} from './office-session'
+import type {Person, PassportAccess} from './usePassports'
+
+type DocumentFields = {
+  PassportName?: string
+  Family: string
+  Given: string
+  Number: string
+  Expiry: string
+  Nationality: string
+  IssuingCountry: string
+}
+type Action = 'passportRead' | 'passportExtend' | 'passportRestore'
+export function PassportDetail({
+  api,
+  event,
+  version,
+  assignment,
+  endsAt,
+  p,
+  busy,
+  fail,
+  reload,
+}: PassportAccess & {
+  p: Person
+  busy: (value: boolean) => void
+  fail: (message: string) => void
+  reload: () => Promise<void>
+}) {
+  const tr = useStaffCopy()
+  const visible = useVisibleOffice()
+  const [working, pending] = useState(false)
+  const [selected, select] = useState<Action>()
+  const [doc, reveal] = useState<DocumentFields>()
+  const [until, change] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const expires = Date.parse(until + '+08:00')
+  const later = expires > Math.max(Date.now(), Date.parse(p.PassportUntil)) && expires <= Date.parse(endsAt)
+
+  function reset() {
+    select(undefined)
+    reveal(undefined)
+    change('')
+  }
+  async function run(action: Action) {
+    if (active.current || !visible()) return
+    const writing = action === 'passportExtend' || action === 'passportRestore'
+    if (writing && (!p.CanExtend || (action === 'passportExtend' ? !later : !p.Extended))) return
+    if (action === 'passportRead' && !p.CanRead) return
+    const request = new AbortController()
+    active.current = request
+    pending(true)
+    busy(true)
+    reveal(undefined)
+
+    try {
+      const value = await api.overseas(
+        {
+          Action: action,
+          Event: event,
+          Version: version,
+          Assignment: assignment,
+          Entry: p.Entry,
+          Subject: p.Subject,
+          Expected: p.Revision,
+          ...(action === 'passportExtend' ? {Expires: new Date(expires).toISOString()} : {}),
+        },
+        request.signal,
+      )
+      if (request.signal.aborted || !visible()) return
+      if (action === 'passportRead') {
+        const data = value as DocumentFields
+        if (
+          !data ||
+          !passportName(data).trim() ||
+          !['Number', 'Expiry', 'Nationality', 'IssuingCountry'].every(
+            (k) => typeof data?.[k as keyof DocumentFields] === 'string',
+          ) ||
+          !data.Number
+        )
+          throw Error()
+        reveal(data)
+        return
+      }
+      if ((value as {saved?: boolean})?.saved !== true) throw Error()
+      reset()
+      await reload()
+    } catch {
+      if (!request.signal.aborted) {
+        reset()
+        fail(writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
+      }
+    } finally {
+      if (active.current === request) {
+        active.current = null
+        pending(false)
+        busy(false)
+      }
+    }
+  }
+  useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => {
+    if (!doc) return
+    const timer = setTimeout(() => reveal(undefined), Math.min(60000, Date.parse(endsAt) - Date.now()))
+    return () => clearTimeout(timer)
+  }, [doc, endsAt])
+  return (
+    <section className="sentry-block" data-sentry-block="" aria-busy={working}>
+      <h4 className="annual-block-title">{tr('護照')}</h4>
+      <p>
+        {tr(passportLabels[p.Status])}
+        {(p.PassportMode === 'booking' || p.PassportMode === 'event') && (
+          <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
+        )}
+      </p>
+      {Date.parse(p.PassportUntil) > 0 && (
+        <p>
+          {tr('護照最後受理時間（台灣）')} {localTime(p.PassportUntil, true)} {p.Extended && tr('已展延')}
+        </p>
+      )}
+      <div className="toolbar-actions">
+        {p.CanRead && (
+          <Button
+            variant="secondary"
+            isDisabled={working}
+            onPress={() => {
+              reset()
+              select('passportRead')
+              void run('passportRead')
+            }}
+          >
+            {tr('查看護照')}
+          </Button>
+        )}
+        {p.CanExtend && (
+          <Button
+            variant="secondary"
+            isDisabled={working}
+            onPress={() => {
+              reset()
+              select('passportExtend')
+            }}
+          >
+            {tr('展延護照期限')}
+          </Button>
+        )}
+        {p.Extended && p.CanExtend && (
+          <Button
+            variant="ghost"
+            isDisabled={working}
+            onPress={() => {
+              reset()
+              select('passportRestore')
+            }}
+          >
+            {tr('恢復場次期限')}
+          </Button>
+        )}
+      </div>
+      {selected && (
+        <div className="passport-detail">
+          {selected === 'passportRead' ? (
+            doc && (
+              <>
+                <dl>
+                  <dt>{tr('護照英文姓名')}</dt>
+                  <dd>{passportName(doc)}</dd>
+                  <dt>{tr('護照號碼')}</dt>
+                  <dd>{doc.Number}</dd>
+                  <dt>{tr('護照效期')}</dt>
+                  <dd>{doc.Expiry}</dd>
+                  <dt>{tr('國籍')}</dt>
+                  <dd>{doc.Nationality}</dd>
+                  <dt>{tr('核發國')}</dt>
+                  <dd>{doc.IssuingCountry}</dd>
+                </dl>
+                <Button variant="ghost" onPress={reset}>
+                  {tr('隱藏護照')}
+                </Button>
+              </>
+            )
+          ) : (
+            <>
+              {selected === 'passportExtend' ? (
+                <>
+                  <label>
+                    {tr('展延至（台灣時間）')}
+                    <input
+                      type="datetime-local"
+                      step="1"
+                      value={until}
+                      onChange={(e) => change(e.target.value)}
+                    />
+                  </label>
+                  <p>{tr('請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。')}</p>
+                  <p>
+                    {tr('結束時間')} {localTime(endsAt).replace('T', ' ')}
+                  </p>
+                </>
+              ) : (
+                <p>{tr('取消這位參加者的展延。若場次期限已過，將立即停止受理。')}</p>
+              )}
+              <p>{tr('只調整個人護照期限，不變更訂票委託、住宿或團體連結。')}</p>
+              <div className="toolbar-actions">
+                <Button
+                  isDisabled={working || (selected === 'passportExtend' && !later)}
+                  onPress={() => void run(selected)}
+                >
+                  {tr(selected === 'passportExtend' ? '確認展延' : '確認恢復')}
+                </Button>
+                <Button variant="ghost" isDisabled={working} onPress={reset}>
+                  {tr('取消')}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

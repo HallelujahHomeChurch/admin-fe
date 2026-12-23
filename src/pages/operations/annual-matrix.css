@@ -1,0 +1,56 @@
+.annual-matrix-frame{container-type:inline-size;min-width:0;max-width:100%;min-height:0}
+.annual-matrix-frame>.hhc-data-table-frame__body{max-height:max(15rem,calc(100dvh - 23rem));scroll-padding-top:44px}
+.annual-matrix{table-layout:fixed;min-width:0}
+.annual-matrix :is(th,td){white-space:normal;overflow-wrap:anywhere}
+.annual-matrix .hhc-sortable-column-header__button{white-space:normal}
+.annual-matrix-frame .annual-matrix thead{z-index:3}
+@container(min-width:48.01rem){
+.annual-ticket-grid .data-table tbody:not(:last-child) tr:last-child td,.annual-ticket-grid .data-table td[rowspan]{border-bottom:1px solid var(--admin-border-subtle)}
+.annual-ticket-grid .data-table tbody td{background:var(--admin-surface)}
+.annual-ticket-grid .data-table tbody:hover td{background:var(--admin-row-hover)}
+.annual-ticket-grid .data-table tbody[data-selected=true] td{background:var(--admin-primary-soft)}
+}
+.annual-overview .data-table th:first-child{width:21%}
+.annual-overview .data-table th:nth-child(2){width:17%}
+.annual-ticket-grid .data-table :is(th,td):first-child:not(.matrix-receipt){padding-inline:6px}
+.annual-matrix-frame .annual-matrix tbody th[scope=row]{background:transparent;text-transform:none;font-size:inherit;letter-spacing:normal;color:inherit}
+.annual-matrix small{display:block;color:var(--hhc-text-muted);font-size:12px;font-weight:400}
+.annual-matrix button{text-align:start;max-width:100%;overflow-wrap:anywhere}
+.annual-matrix .annual-name,.matrix-name>button:first-child{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;font-weight:650;min-height:0}
+.matrix-name button small:last-child{flex-basis:100%}
+.annual-matrix button:hover{text-decoration:underline}
+
+.annual-matrix .matrix-action button{background:transparent;padding:0;color:var(--admin-primary-text);font-weight:600;min-height:32px}
+.annual-matrix .matrix-action .annual-view{color:var(--hhc-text-muted);font-weight:400}
+.matrix-receipt[data-field='4'],.matrix-receipt[data-field='4'] button{text-align:end}
+.matrix-toggle{display:none}
+.matrix-fields label{display:flex;align-items:center;gap:8px;min-height:44px}
+.matrix-fields input,.annual-matrix input{accent-color:var(--admin-primary-text)}
+.matrix-fields button{min-height:44px;color:var(--admin-primary-text)}
+@container(min-width:48.01rem){
+ .annual-ticket-grid .annual-matrix :is(th,td):first-child:not(.matrix-receipt){position:sticky;left:0;text-align:center}
+ .annual-ticket-grid .annual-matrix :is(th:nth-child(2),.matrix-name){position:sticky;left:40px}
+ .annual-ticket-grid .annual-matrix :is(th:last-child,.matrix-action){position:sticky;right:0}
+ .annual-ticket-grid .annual-matrix th:is(:first-child,:nth-child(2),:last-child){z-index:4}
+ .annual-ticket-grid .annual-matrix td:is(:first-child,.matrix-name,.matrix-action):not(.matrix-receipt){z-index:1}
+}
+@container(max-width:48rem){
+ .annual-matrix{display:block;min-width:0!important}
+ .annual-matrix :is(thead,colgroup){display:none}
+ .annual-matrix tbody{display:block}
+ .annual-matrix tr{display:grid;align-items:center;gap:0 8px;padding:6px 12px;border-bottom:1px solid var(--admin-border-subtle);grid-template-columns:minmax(0,1fr) fit-content(36%) fit-content(27%)}
+ .annual-matrix-frame .annual-matrix tbody tr>td{height:auto;padding:0;min-width:0;border:none;font-size:13px;background:none}
+ .annual-matrix :is(button,.annual-name,.matrix-action button,.matrix-name>button:first-child){min-height:44px;align-items:center}
+ .annual-overview td:is(:nth-child(2),:nth-child(6)){display:none}
+ .annual-overview td:nth-child(3){grid-column:2/4;justify-self:end}
+ .annual-overview td[data-label]::before{content:attr(data-label) ' ';color:var(--hhc-text-muted)}
+ .annual-ticket-grid tr{grid-template-columns:28px minmax(0,1fr) fit-content(32%)}
+ .annual-ticket-grid .matrix-action{grid-column:3;grid-row:1}
+ .annual-ticket-grid .matrix-flight{grid-column:2;grid-row:2}
+ .annual-ticket-grid .matrix-progress{grid-column:3;grid-row:2}
+ .annual-ticket-grid .matrix-toggle{display:block;font-size:12px;color:var(--admin-primary-text)}
+ .annual-ticket-grid tbody[data-expanded=false] :is(.matrix-receipt,tr:not(:first-child)){display:none}
+ .annual-ticket-grid .matrix-receipt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+ .annual-ticket-grid .matrix-receipt::before{content:attr(data-label);color:var(--hhc-text-muted);flex-shrink:0}
+}
+@container(max-width:48rem){.annual-matrix-frame>.hhc-data-table-frame__body{max-height:none}}

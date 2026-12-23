@@ -1,5 +1,5 @@
-import {Button} from '@hallelujahhomechurch/ui'
-import {useCallback, type ReactNode, type Ref} from 'react'
+import {Drawer} from '@hallelujahhomechurch/ui'
+import {type ReactNode, type Ref} from 'react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 
 export function AnnualGrid({children,headers,className='',gridRef,label}:{
@@ -13,15 +13,18 @@ export function AnnualGrid({children,headers,className='',gridRef,label}:{
   </div>
 }
 
+// The shared drawer portals its heading (including passenger names) outside the protected roster.
+function protectDrawer(content:HTMLDivElement|null){
+  const dialog=content?.closest('[role="dialog"]')
+  dialog?.classList.add('sentry-block')
+  dialog?.setAttribute('data-sentry-block','')
+}
+
 export function Sheet({title,code,close,children,busy}:{title:string;code?:string;close:()=>void;children:ReactNode;busy?:boolean}) {
   const tr = useStaffCopy()
 
-  const mount=useCallback((el:HTMLDialogElement|null)=>{
-    if(el&&!el.open) el.showModal()
-    return ()=>el?.close()
-  },[])
-  return <dialog className="annual-sheet" aria-label={code?title+' · '+code:title} ref={mount} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
-    <header><h3>{title}{code&&<small>{code}</small>}</h3><Button variant="ghost" isDisabled={busy} onPress={close}>{tr("關閉")}</Button></header>
-    {children}
-  </dialog>
+  return <Drawer isOpen fullScreenOnMobile placement="right" title={code?title+' · '+code:title}
+    closeLabel={tr('關閉')} isDismissable={!busy} onOpenChange={open=>{if(!open&&!busy)close()}}>
+    <div ref={protectDrawer} className="annual-sheet" data-person={code?true:undefined} aria-busy={busy}>{children}</div>
+  </Drawer>
 }

@@ -21,6 +21,7 @@ export function EditDeadline({ event, api, done }: {
     stayChangeUntil: tr('住宿、同房與活動資料'),
   }
   const {eventId,eventVersion,authorityId,controlVersion} = event
+  const [opened,toggle]=useState(false)
   const [edits,setEdits] = useState<Partial<Times>>({})
   const [preview,setPreview] = useState<Review>()
   const [busy,setBusy] = useState(false)
@@ -69,13 +70,20 @@ export function EditDeadline({ event, api, done }: {
     }
   }
 
-  return <details>
-    <summary>{tr('報名與修改期限')}</summary>
-    <div className="annual-edit-deadline" aria-busy={busy}>
+  return <section className="annual-deadline-panel">
+    <button type="button" aria-expanded={opened} disabled={busy} onClick={()=>toggle(!opened)}>
+      <strong>{tr('報名與修改期限')}</strong><span>{tr(opened?'收合':'查看')}</span>
+    </button>
+    {!opened&&<><p>{tr("台灣時間，以下時間起停止受理。")}</p><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
+    {opened&&<div className="annual-edit-deadline" aria-busy={busy}>
+      {editable&&!failure&&<div className="deadline-stage" role="status">
+        <strong>{preview?'2 / 2':'1 / 2'} · {tr(preview?'核對變更':'設定期限')}</strong>
+        {preview&&<span>{tr('變更')} {preview.changed.length} / {cutoffs.length}</span>}
+      </div>}
       <p>{tr('台灣時間，從所填時間起停止受理。若要含整日，請填隔日 00:00。')}</p>
       {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
       {event.supplementUntil && Date.parse(event.supplementUntil)<=Date.now() &&
-        <p>{tr('基本資料與代訂護照已截止。個別護照展延請到名單的「全員護照」。')}</p>}
+        <p>{tr('基本資料與代訂護照已截止。請在名單點選姓名展延個人護照期限。')}</p>}
       {!editable && <p>{event.globalAdmin ? tr('目前無法設定，請返回排程重新讀取。') : tr(event.eventAdmin && (!event.stayChangeUntil || !event.supplementUntil)?'請全域管理員先設定補件與住宿期限。':'由全域管理員設定。')}</p>}
       {!preview && <details>
         <summary>{tr('核對場次與精確時間')}</summary>
@@ -97,6 +105,7 @@ export function EditDeadline({ event, api, done }: {
               value={edits[k] ?? localTime(value)} onChange={e=>setEdits({...edits,[k]:e.target.value})}/>
           </label> : <strong>{labels[k]}</strong>}
           <small>{tr('目前最後受理時間為 {0}',display(value))}</small>
+          {locked&&<small>{tr(k==='stayChangeUntil'&&event.stayLocked?'同房已鎖定':'已截止')}</small>}
         </div>
       })}
       {!plan && !failure && editable && <p>{tr('基本資料截止不得早於新增報名。海外及特殊狀況護照和住宿活動各自不得早於基本資料或晚於場次結束。新設或縮短期限請預留一分鐘以上。')}</p>}
@@ -120,6 +129,6 @@ export function EditDeadline({ event, api, done }: {
         <Button isDisabled={!valid} onPress={()=>send(!!preview)}>{preview?tr('確認儲存'):tr('預覽影響')}</Button>
         {preview && <Button variant="secondary" isDisabled={busy} onPress={()=>setPreview(undefined)}>{tr('取消')}</Button>}
       </div>}
-    </div>
-  </details>
+    </div>}
+  </section>
 }

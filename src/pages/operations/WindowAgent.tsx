@@ -5,7 +5,8 @@ import type { AgentCommand, OfficeAuthority, RegistrationPerson } from '@hallelu
 import { registrationId } from './registration-receipts'
 import type { WindowProps } from './RegistrationWindows'
 
-export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,until}:{
+export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,until,onBusy}:{
+  onBusy?:(busy:boolean)=>void
   api:WindowProps['api'];scope:OfficeAuthority & {eventId:string;eventVersion:string;entryId:string}
   person:RegistrationPerson;canReturn:boolean;name:string;done:()=>void;failed:(s:string)=>void;signal:AbortSignal;until:string
 }) {
@@ -19,13 +20,14 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
   const [reason,describe]=useState('')
   const [deadline,setDeadline]=useState('')
   const [busy,working]=useState(false)
-  const labels={transfer:'移交代辦',revoke:'撤回代辦權',return:'退回補正',reopen:'重開補件'}
+  const labels=onBusy?{transfer:'變更代填人',revoke:'取消代填權限',return:'退回資料請本人修改',reopen:'重開補件期限'}:
+    {transfer:'移交代辦',revoke:'撤回代辦權',return:'退回補正',reopen:'重開補件'}
   const {revision,subjectId}=person
   const {eventId,eventVersion,entryId:_entryId,...binding}=scope
   if(!registrationId(revision)||!registrationId(subjectId)||!binding.authorityId)return null
   async function submit(find=false){
     if(!action||!revision||busy||signal.aborted)return
-    working(true)
+    working(true);onBusy?.(true)
     try {
       if(document.hidden||Date.parse(until)<=Date.now())throw Error()
       if(find){
@@ -43,16 +45,16 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
       if(!registrationId(result.revision))throw Error()
       done()
     }catch{if(!signal.aborted)failed('未能確認操作結果。請重新查詢這位參加者，核對最新狀態。')}
-    finally{if(!signal.aborted)working(false)}
+    finally{if(!signal.aborted){working(false);onBusy?.(false)}}
   }
   return <>
     {person.contactPending&&<p>{tr("待確認聯絡方式，請接手人確認。原聯絡資料已停用。")}</p>}
     {person.returned&&<p>{tr("已退件待補正 {0}", person.supplementUntil && '· ' + new Date(person.supplementUntil).toLocaleString(tr.locale,{timeZone:'Asia/Taipei'}))}</p>}
     {!action?<div className="toolbar-actions">
       {(person.position??1)>1 && <>
-        <Button variant="secondary" onPress={()=>choose('transfer')}>{tr("移交代辦")}</Button>
-        <Button variant="secondary" onPress={()=>choose('revoke')}>{tr("撤回代辦權")}</Button></>}
-      {canReturn && (person.returned?<Button onPress={()=>choose('reopen')}>{tr("重開補件")}</Button>:<Button variant="secondary" onPress={()=>choose('return')}>{tr("退回補正")}</Button>)}
+        <Button variant="secondary" onPress={()=>choose('transfer')}>{tr(labels.transfer)}</Button>
+        <Button variant="secondary" onPress={()=>choose('revoke')}>{tr(labels.revoke)}</Button></>}
+      {canReturn && (person.returned?<Button onPress={()=>choose('reopen')}>{tr(labels.reopen)}</Button>:<Button variant="secondary" onPress={()=>choose('return')}>{tr(labels.return)}</Button>)}
     </div>:<fieldset disabled={busy}>
       <legend>{name} · {tr(labels[action])}</legend>
       {action==='transfer'&&<>

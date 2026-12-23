@@ -11,7 +11,7 @@ export type AnnualPosition = {
   tab?:DeskTab
   jump?: {code:string; expires:number}
   place?: {
-    expires:number; tab:AnnualTab; scope:string; sort:string; group:string
+    expires:number; tab:AnnualTab; scope:string; sort:string; direction?:"asc"|"desc"; group:string
     page:number; query?:string; code?:string; neighbor?:string
   }
 }

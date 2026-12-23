@@ -1,12 +1,15 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {expect, it, vi} from 'vitest'
-import {PassportRoster} from './PassportRoster'
+import {AnnualOffice} from './AnnualOffice'
+import {validExtras, type OfficeTable} from './office-rows'
+import userEvent from '@testing-library/user-event'
 
 const event = crypto.randomUUID(),
   version = crypto.randomUUID(),
   assignment = crypto.randomUUID()
 const person = (Name: string, Status: string) => ({
   Name,
+  Group: crypto.randomUUID() as string,
   Status,
   Entry: crypto.randomUUID(),
   Subject: crypto.randomUUID(),
@@ -24,26 +27,52 @@ const missing = {...person('River', 'missing'), GroupLabel: 'Overseas team'}
 const overdue = {...person('Oak', 'overdue'), PassportUntil: '2020-03-01T16:00:00Z'}
 const unavailable = person('Sky', 'unverified')
 const doc = {
-  Family: 'DEMO',
-  Given: 'TEST',
+  PassportName: 'DEMO TEST',
   Nationality: 'TWN',
   IssuingCountry: 'TWN',
   Number: 'TEST0001',
   Expiry: '2099-03-15',
 }
-function mount(rows = [ready, missing, overdue, unavailable], assigned = true) {
+const zero = '00000000-0000-0000-0000-000000000000'
+const member = {...ready, Group: zero}
+function mount(rows = [ready, missing, overdue, unavailable], assigned = true, table: OfficeTable = empty()) {
   const overseas = vi.fn().mockResolvedValueOnce(rows)
   render(
-    <PassportRoster
-      api={{overseas}}
-      event={event}
-      version={version}
-      assignment={assigned ? assignment : undefined}
-      endsAt="2090-04-10T16:00:00Z"
-      busy={vi.fn()}
+    <AnnualOffice
+      table={table}
+      passports={{
+        api: {overseas},
+        event,
+        version,
+        assignment: assigned ? assignment : undefined,
+        endsAt: '2090-04-10T16:00:00Z',
+      }}
+      documents
+      globalAdmin={!assigned}
+      verify={(apply) => apply()}
+      original={vi.fn()}
+      resolve={vi.fn()}
+      hide={vi.fn()}
+      reviewRooms={vi.fn()}
     />,
   )
   return overseas
+}
+function empty(): OfficeTable {
+  return {
+    view: 'roster',
+    headers: Array.from({length: 14}, (_, i) => String(i)),
+    rows: [],
+    until: '2090-04-10T16:00:00Z',
+    eventId: event,
+    eventVersion: version,
+  } as OfficeTable
+}
+async function filter(label: string) {
+  await userEvent.click(screen.getByRole('button', {name: '篩選與排序'}))
+  await userEvent.click(screen.getByRole('button', {name: /篩選報名與待辦/}))
+  await userEvent.click(await screen.findByRole('option', {name: new RegExp(label + ' ·')}))
+  await userEvent.click(screen.getByRole('button', {name: '收合篩選'}))
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', {name}))
 it('filters the full roster and separates unknown documents from outstanding ones', async () => {
@@ -55,16 +84,18 @@ it('filters the full roster and separates unknown documents from outstanding one
     Assignment: assignment,
     Action: 'passportList',
   })
-  click(/已逾期 1/)
+  await filter('已逾期')
   expect(screen.getByText('Oak')).toBeVisible()
   expect(screen.queryByText('Sky')).toBeNull()
-  click(/待補件 1/)
+  await filter('待補件')
   expect(screen.getByText('River')).toBeVisible()
-  click(/無法核對 1/)
+  await filter('無法核對')
   expect(screen.getByText('Sky')).toBeVisible()
+  click(/Sky-01/)
   expect(screen.queryByText('查看護照')).toBeNull()
   expect(screen.queryByText('展延護照期限')).toBeNull()
-  click(/全部 4/)
+  click('關閉')
+  await filter('全部')
   fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'team'}})
   expect(screen.getByText('River')).toBeVisible()
   expect(screen.queryByText('Demo')).toBeNull()
@@ -73,6 +104,7 @@ it('filters the full roster and separates unknown documents from outstanding one
 it('fetches only the selected passport and hides the document after one minute', async () => {
   const call = mount()
   await screen.findByText('Demo')
+  click(/Demo-01/)
   call.mockResolvedValueOnce(doc)
   vi.useFakeTimers()
   try {
@@ -86,6 +118,7 @@ it('fetches only the selected passport and hides the document after one minute',
       Subject: ready.Subject,
       Expected: ready.Revision,
     })
+    expect(screen.getByText(doc.PassportName)).toBeVisible()
     expect(screen.getByText(doc.Number)).toBeVisible()
     act(() => vi.advanceTimersByTime(60000))
     expect(screen.queryByText(doc.Number)).toBeNull()
@@ -106,6 +139,7 @@ it('extends just one deadline, refreshes the revision and restores without a tic
     .mockResolvedValueOnce([extended])
     .mockResolvedValueOnce({saved: true})
     .mockResolvedValueOnce([missing])
+  fireEvent.click(await screen.findByText('River-01'))
   fireEvent.click(await screen.findByText('展延護照期限'))
   const field = screen.getByLabelText('展延至（台灣時間）')
   for (const value of ['2090-03-01T00:00', '2090-04-12T00:00']) {
@@ -130,6 +164,7 @@ it('extends just one deadline, refreshes the revision and restores without a tic
 it('clears the roster on denial and does not retry', async () => {
   const call = mount([ready])
   call.mockRejectedValueOnce(Error())
+  fireEvent.click(await screen.findByText('Demo-01'))
   fireEvent.click(await screen.findByText('查看護照'))
   await screen.findByText('無法讀取護照資料，請重新載入清單。')
   expect(screen.queryByText('Demo')).toBeNull()
@@ -138,6 +173,7 @@ it('clears the roster on denial and does not retry', async () => {
 it('distinguishes a confirmed save followed by a failed read', async () => {
   const call = mount([{...overdue, Extended: true}])
   call.mockResolvedValueOnce({saved: true}).mockRejectedValueOnce(Error())
+  fireEvent.click(await screen.findByText('Oak-01'))
   fireEvent.click(await screen.findByText('恢復場次期限'))
   click('確認恢復')
   await screen.findByText('已儲存，請重新載入清單。')
@@ -149,12 +185,16 @@ it('moves a missing passport to overdue at its own deadline without another docu
   try {
     const at = Date.now() + 3000
     const call = mount([{...missing, PassportUntil: new Date(at).toISOString()}, ready])
-    await act(async () => { await vi.advanceTimersByTimeAsync(2999) })
-    click(/待補件 1/)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2999)
+    })
+    expect(screen.getByText('待補件')).toBeVisible()
     expect(screen.getByText('River')).toBeVisible()
-    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(screen.queryByText('River')).toBeNull()
-    click(/已逾期 1/)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(screen.getByText('已逾期')).toBeVisible()
+    click(/River-01/)
     expect(screen.getByText('River')).toBeVisible()
     click('展延護照期限')
     expect(screen.getByLabelText('展延至（台灣時間）')).toBeVisible()
@@ -162,4 +202,28 @@ it('moves a missing passport to overdue at its own deadline without another docu
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('binds member actions to both ids despite colliding display codes', async () => {
+  const data = empty()
+  data.rows = [[member.Code, 'Member', '已核准', '自行安排', '不適用', ...Array(9).fill('-')]]
+  data.participantRefs = {[member.Code]: {entryId: member.Entry, subjectId: member.Subject}}
+  expect(validExtras(data)).toBe(true)
+  expect(
+    validExtras({...data, participantRefs: {[member.Code]: {entryId: member.Entry, subjectId: zero}}}),
+  ).toBe(false)
+  const other = {...member, Subject: crypto.randomUUID(), Status: 'missing'}
+  const visitor = {...ready, Entry: crypto.randomUUID(), Name: 'Visitor'}
+  const call = mount([other, member, visitor], false, data)
+  await screen.findByText('Visitor')
+  click(/Member/)
+  call.mockResolvedValueOnce({...doc, PassportName: undefined, Family: 'DEMO', Given: 'TEST'})
+  click('查看護照')
+  expect(await screen.findByText('DEMO TEST')).toBeVisible()
+  expect(call.mock.calls[1][0]).toMatchObject({Entry: member.Entry, Subject: member.Subject})
+  click('關閉')
+  click(/Visitor/)
+  expect(screen.queryByText('DEMO TEST')).toBeNull()
+  expect(screen.queryByText('機票安排')).toBeNull()
+  expect(screen.queryByText('同工備註')).toBeNull()
 })

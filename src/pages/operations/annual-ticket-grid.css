@@ -1,0 +1,26 @@
+.annual-flight-slot{margin-inline-start:auto}
+.ticket-clear .ticket-more{border:0;min-width:0;margin:0;padding:0}
+.ticket-more summary{min-height:44px;cursor:pointer;padding:.6rem .5rem;color:var(--admin-primary-text)}
+.annual-window .ticket-desk:has(.annual-ticket-grid) .ticket-work>.ticket-flights:empty{display:none}
+.annual-flight-manager{display:grid;gap:16px;min-width:0;padding-top:16px;overflow-wrap:anywhere}
+.flight-list-heading,.flight-heading,.flight-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.flight-list-heading button,.flight-heading button,.flight-name button{margin-inline-start:auto}
+.flight-plan{border:1px solid var(--admin-border);border-radius:var(--admin-radius-lg);padding:14px 16px}
+.flight-plan small,.annual-flight-manager>p{display:block;font-size:13px;color:var(--hhc-text-muted);line-height:1.6}
+.flight-leg{display:grid;grid-template-columns:4rem 1fr;gap:8px;padding-top:12px;margin-top:12px;border-top:1px solid var(--admin-border-subtle);font-variant-numeric:tabular-nums}
+.flight-leg>span{display:flex;align-items:center;gap:6px;align-self:start;color:var(--admin-primary-text);font-size:14px}
+.flight-leg strong{margin-right:6px}
+.flight-plan .toolbar-actions{margin-top:8px;flex-wrap:wrap}
+.annual-flight-manager form.flight-editor,.ticket-setup form.flight-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:0;margin:0}
+.flight-editor fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;border:0;border-top:1px solid var(--admin-border);padding:10px 0 0}
+.flight-editor legend{font-weight:650;color:var(--admin-primary-text);padding-right:12px}
+.flight-editor .flight-Zone{grid-column:1/-1}
+.flight-editor label{display:grid;gap:4px;font-size:14px;min-width:0}
+.flight-editor .flight-name label,.flight-editor input{width:100%;min-width:0;max-width:100%}
+.flight-editor footer{display:flex;justify-content:flex-end;gap:8px}
+.hhc-dialog__body:has(>.annual-sheet .flight-editor){padding-block:0}
+.annual-flight-manager .flight-editor footer{margin:0;padding-block:12px calc(12px + env(safe-area-inset-bottom))}
+@media(max-width:960px){.annual-flight-slot{display:none}}
+@media(max-width:380px){.flight-editor fieldset{gap:8px}.flight-editor input{padding-inline:5px}}
+.annual-window .ticket-desk:has(.booking-list)>.ticket-tools[data-embedded=true]{align-self:start}
+.annual-window .ticket-work>.booking-query:has(.annual-find){border-start-end-radius:0}

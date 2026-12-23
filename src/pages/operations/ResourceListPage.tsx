@@ -1,5 +1,6 @@
+import { OperationsSearch } from './OperationsSearch'
 import { DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
-import { Building2, CalendarDays, Car, Pencil, Plus, Search } from 'lucide-react'
+import { Building2, CalendarDays, Car, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
@@ -108,9 +109,7 @@ export function ResourceListPage() {
         {(['all', 'venue', 'vehicle'] as const).map(type => <button key={type} type="button" aria-pressed={type === activeKind}
           onClick={() => setFilter('kind', type === 'all' ? '' : type)}>{type === 'all' ? copy.all : labels[type]} <span>{resources && (type === 'all' ? resources.length : resources.filter(item => item.kind === type).length)}</span></button>)}
       </div>
-      <label className="resource-directory-search"><Search size={16} aria-hidden="true" />
-        <input type="search" aria-label={labels.search} placeholder={copy.search} value={params.get('q') ?? ''} onChange={event => setFilter('q', event.target.value)} />
-      </label>
+      <OperationsSearch label={labels.search} placeholder={copy.search} value={params.get('q') ?? ''} onChange={value => setFilter('q', value)} />
     </div>
     <div className="resource-directory-body">
       <OperationNotice state={revision || location.state?.resourceSaved ? 'saved' : null} />
