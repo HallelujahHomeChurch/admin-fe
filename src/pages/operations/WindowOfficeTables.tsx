@@ -1,3 +1,4 @@
+import { OverseasLinks } from './OverseasLinks'
 import { AnnualLoading } from './AnnualControls'
 import { OperationsSearch } from './OperationsSearch'
 import { passportName, ticketFields, ticketTable } from './passport-name'
@@ -455,6 +456,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
+      {account && 'overseas' in account && typeof account.overseas==='function' &&
+        <OverseasLinks deadline={event.stayChangeUntil} key={[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin].join('/')} api={account} event={eventId} version={eventVersion} assignment={event.globalAdmin?undefined:event.assignmentId}/>}
       <AnnualOffice
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
