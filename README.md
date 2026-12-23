@@ -735,8 +735,9 @@ do not charge, refund or contact the platform. Check any subsequent changes
 in the issued ticket's tracking panel.
 
 報名與修改期限 uses three exclusive cutoffs in Taiwan time. Preview and
-confirm only the authorized changes. The registration header shows
-the last accepted second.
+confirm only the authorized changes in 場次設定.
+Use 登記費用 for draft receipts, withdrawals, fee amounts and corrections.
+Ticket purchases stay in 機票 when unified ticketing is active.
 
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of

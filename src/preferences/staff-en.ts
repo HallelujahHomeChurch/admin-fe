@@ -1,5 +1,9 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "登記費用": "Record transaction",
+  "購票狀態": "Booking status",
+  "訂位代號／票號": "PNR / ticket number",
+  "購票平台／訂單": "Platform / order",
   "個人資料": "Personal details",
   "捨棄尚未儲存的備註？": "Discard unsaved notes?",
   "訂票資料": "Booking details",

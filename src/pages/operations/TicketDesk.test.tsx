@@ -83,10 +83,10 @@ it('persists only known ticket column labels and restores the default table',asy
   try{
     await setup(false,true)
     const heads=()=>Array.from(document.querySelectorAll('.annual-ticket-grid th'),e=>e.textContent)
-    expect(heads()).not.toContain('付款資訊')
+    expect(heads()).not.toContain('付款人')
     fireEvent.click(screen.getByText(/欄位 · 1 隱藏/))
-    fireEvent.click(screen.getByLabelText('平台／訂單'))
-    expect(heads()).not.toContain('平台／訂單')
+    fireEvent.click(screen.getByLabelText('購票平台／訂單'))
+    expect(heads()).not.toContain('購票平台／訂單')
     expect(localStorage.getItem(key)).toBe(JSON.stringify(['付款資訊','平台／訂單']))
     fireEvent.click(screen.getByText('恢復預設'))
     expect(heads()).toHaveLength(10)
@@ -96,11 +96,11 @@ it('persists only known ticket column labels and restores the default table',asy
 it('keeps one annual ticket grid before and after a mixed split purchase',async()=>{
   const api=await setup(false,true)
   const headers=()=>Array.from(document.querySelectorAll('.annual-ticket-grid thead th'),e=>e.querySelector('button span')?.textContent??e.textContent)
-  const expected=['','乘客','航班／航段','購票進度','日期／交易','付款資訊','票款 (NT$)','PNR／電子票號','平台／訂單','操作']
+  const expected=['','乘客','航班','購票狀態','購票日期','付款人','票款 (NT$)','訂位代號／票號','購票平台／訂單','操作']
   expect(headers()).toEqual(expected)
   const purchase={order:'O-0001',payer:'office',amount:300,date:'2025-01-01',ref:'T-0001',revision:crypto.randomUUID(),platform:'Trip.com',platformOrder:'SAMPLE-001',bookingCode:'GROUP1',lines:[{code,leg:'out',amount:100,ticketNumber:'000123'},{code,leg:'back',amount:200,bookingCode:'LOCAL2',ticketNumber:'000456'}]}
   api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'issued',paid:true},...desk.rows.slice(1)],purchases:[purchase]})
-  fireEvent.click(screen.getByText('重新查詢'))
+  fireEvent.click(screen.getByRole('button',{name:'重新查詢'}))
   expect((await screen.findByText('LOCAL2')).closest('button')).toHaveTextContent('000456')
   expect(screen.getByText('GROUP1').closest('button')).toHaveTextContent('000123')
   expect(headers()).toEqual(expected)
@@ -1108,4 +1108,16 @@ it.each([true,false])('saves one mixed receipt and preserves locked routes (lock
   const command=api.officeView.mock.calls[3][0].ticketDesk
   expect(command.flightGroupIds).toEqual({[code]:b.id})
   expect(command.mixedReceipt).toBe(true)
+})
+
+it('filters the embedded table and opens the shared actions menu without a new request',async()=>{
+  const api=await setup(false,true)
+  const purchased=screen.getByRole('button',{name:'已購票 0'})
+  fireEvent.click(purchased)
+  await screen.findByText('目前沒有符合的人員。')
+  fireEvent.click(screen.getByRole('button',{name:'全部 2'}))
+  await screen.findByText('合成甲')
+  await userEvent.click(screen.getByRole('button',{name:'更多'}))
+  expect(await screen.findByRole('menuitem',{name:'清除本頁資料'})).toBeVisible()
+  expect(api.officeView).toHaveBeenCalledOnce()
 })

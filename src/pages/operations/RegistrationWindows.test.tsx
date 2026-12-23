@@ -60,6 +60,8 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
     headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
   const nav=await screen.findByRole('navigation',{name:'報名作業'})
   expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['總覽','機票','住宿'])
+  expect(nav.closest('.admin-page-header')).not.toBeNull()
+  expect(screen.queryByText(/最後可報名時間/)).toBeNull()
   const rooms=within(nav).getByRole('button',{name:'住宿'})
   expect(rooms).toBeDisabled()
   const reads=api.officeView.mock.calls.length
@@ -78,7 +80,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   expect(screen.queryByText(/補件期限 ·|住宿修改期限 ·/)).toBeNull()
   await click('關閉場次設定')
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
-  fireEvent.click(screen.getByText('更多'))
+  fireEvent.click(screen.getByRole('button',{name:'更多'}))
   expect(screen.getByText('匯出名單')).toBeVisible()
   expect(screen.getByText('補件與例外')).toBeVisible()
   expect(screen.queryByText('代訂機票表')).toBeNull()
@@ -1767,7 +1769,7 @@ it('prioritizes an explicit table request over renewal and ignores its late resu
     expect(api.officeView).toHaveBeenCalledTimes(2)
     const renewal=api.officeView.mock.calls.at(-1)?.[1]
     expect(renewal.aborted).toBe(false)
-    fireEvent.click(screen.getByText('更多'))
+    fireEvent.click(screen.getByRole('button',{name:'更多'}))
     await act(async()=>{fireEvent.click(screen.getByText('補件與例外'))})
     expect(renewal.aborted).toBe(true)
     expect(api.officeView).toHaveBeenLastCalledWith(expect.objectContaining({view:'missing'}),expect.anything())

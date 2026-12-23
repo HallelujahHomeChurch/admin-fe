@@ -12,6 +12,7 @@ import { useOfficeCooldown } from '../useOfficeCooldown'
 import { stillReadable, useOfficeAccess } from '../useOfficeAccess'
 import type { WindowProps } from '../RegistrationWindows'
 import { WindowManagers } from '../WindowManagers'
+import { AnnualLoading,AnnualRefresh } from '../AnnualControls'
 import { AnnualTabs } from '../AnnualTabs'
 import { eligible, hasStudio } from '../StudioApi'
 import { clearFeeDraft, FeeEntry, FeeReturn, type DeskTab, type Destination, type FeeLocation, type FeeMemory, type RosterNames } from './entry'
@@ -143,6 +144,11 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   function reload() {
     show(undefined); fail(''); refresh(n=>n+1)
   }
+  if(!events&&!error&&source&&selected.deskEvent)return <AdminEditorPageLayout className="annual-fees annual-window" title={selected.deskEvent.title}
+    beforeTitle={<Button variant="ghost" aria-label={tr('返回報名管理')} onPress={()=>back()}><ArrowLeft size={19}/></Button>}
+    badges={<div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>}>
+    <AnnualLoading/>
+  </AdminEditorPageLayout>
   const scope=events?.find(s=>s.eventId===id)
   const jump=!ended && office && source && scope && sameAccess(source,scope) && selected.endsAt && active(selected.endsAt) && source.authorityId
     ? (tab:DeskTab,code?:string)=>{removeNames();back({...source,authorityId:source.authorityId!,tab,code})} : undefined
@@ -154,7 +160,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   return <AdminEditorPageLayout title={tr('年會費用')} description={tr('活動結束後仍可在保存期限內對帳，期限以台灣時間顯示。')}
     actions={<Button onPress={()=>back()}>{tr('返回報名管理')}</Button>}>
     {error?<AdminSectionCard><p role="alert">{delay?tr('查詢次數較多，請{0} 秒後再試。',String(delay)):tr(error)}</p><Button isDisabled={!!delay} onPress={reload}>{tr('重新查詢')}</Button></AdminSectionCard>
-      :!events?<p role="status">{tr('正在核對費用權限…')}</p>:<>
+      :!events?<AnnualLoading/>:<>
         {id&&<p role="alert">{tr('原場次已過期或權限已變更，請確認場次。')}</p>}
         {!events.length&&<p>{tr('目前沒有可查詢的年會費用。')}</p>}
         {events.map(item=><AdminSectionCard key={item.eventId} title={item.title}
@@ -325,18 +331,18 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
 
   return <AdminEditorPageLayout className={'annual-fees sentry-block'+(jump?' annual-window':'')} title={jump?scope.title:scope.title+' · '+tr('費用')}
     beforeTitle={<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={()=>back()} isDisabled={busy}><ArrowLeft size={19}/></Button>}
-    description={tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
+    badges={jump&&<div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>}
+    description={jump?undefined:tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
     actions={<>
+      {jump&&<div className="annual-summary-slot" ref={setSummary}/>}
       {backToDesk&&<Button variant="ghost" isDisabled={busy} onPress={backToDesk}>{tr('返回報名管理')}</Button>}
       {view && grants.export && view.canExport===true && !memory.interrupted &&
         <Button variant="secondary" isDisabled={busy} onPress={()=>void run('download')}>{tr('下載對帳')}</Button>}
-      <Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>
+      {jump?<AnnualRefresh disabled={busy||!!delay} reload={reload}/>:<Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>}
     </>}>
-    {jump&&<div className="annual-nav"><AnnualTabs tab="費用" choose={jump} disabled={busy}
-      edit={studio?()=>jump('報名表單'):undefined}/><div className="annual-summary-slot" ref={setSummary}/></div>}
     {jump&&<div className="annual-fee-toolbar" ref={setToolbar}/>}
     {!!delay&&<p role="status">{tr('查詢次數較多，請{0} 秒後再試。',String(delay))}</p>}
-    {error?<p role="alert">{tr(error)}</p>:!view?<p role="status">{tr('正在核對最新費用…')}</p>:<>
+    {error?<p role="alert">{tr(error)}</p>:!view?<AnnualLoading/>:<>
       {message&&<p role="status" className="fee-message">{message}</p>}
       {pending && !busy && <AdminSectionCard title={tr('上次操作待核對')}>
         <p role="alert">{tr(actions[pending.action])} · {pending.action==='remind'?

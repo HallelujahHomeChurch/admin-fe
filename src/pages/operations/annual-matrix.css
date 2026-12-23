@@ -1,5 +1,5 @@
 .annual-matrix-frame{container-type:inline-size;min-width:0;max-width:100%;min-height:0}
-.annual-matrix-frame>.hhc-data-table-frame__body{max-height:max(15rem,calc(100dvh - 23rem));scroll-padding-top:44px}
+.annual-matrix-frame>.hhc-data-table-frame__body{max-height:max(15rem,calc(100dvh - var(--annual-offset, 23rem)));scroll-padding-top:44px}
 .annual-matrix{table-layout:fixed;min-width:0}
 .annual-matrix :is(th,td){white-space:normal;overflow-wrap:anywhere}
 .annual-matrix .hhc-sortable-column-header__button{white-space:normal}
@@ -54,3 +54,13 @@
  .annual-ticket-grid .matrix-receipt::before{content:attr(data-label);color:var(--hhc-text-muted);flex-shrink:0}
 }
 @container(max-width:48rem){.annual-matrix-frame>.hhc-data-table-frame__body{max-height:none}}
+.annual-matrix-frame .matrix-action,.annual-ticket-grid thead th:last-child{text-align:end}
+.annual-matrix .matrix-name:has(.matrix-note)>button:first-child{display:inline-flex;max-width:calc(100% - 32px);vertical-align:middle}
+.annual-matrix .matrix-note{display:inline-flex;align-items:center;justify-content:center;width:32px;min-height:32px;color:var(--admin-primary-text);vertical-align:middle}
+.annual-matrix .matrix-receipt,.annual-matrix .matrix-flight{font-variant-numeric:tabular-nums}
+@container(min-width:48.01rem){
+ .annual-matrix-frame .annual-matrix tbody tr>:is(td,th){padding-block:8px;height:60px;line-height:1.45}
+ .annual-matrix-frame .annual-matrix thead th{height:40px;padding-block:6px}
+ .annual-matrix-frame .matrix-receipt button{line-height:1.45}
+ .annual-matrix-frame .matrix-receipt small{margin-top:2px}
+}

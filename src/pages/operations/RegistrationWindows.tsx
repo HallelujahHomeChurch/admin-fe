@@ -1,3 +1,4 @@
+import {AnnualLoading} from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
@@ -205,6 +206,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
+  if(!list&&!error&&!delay&&!notice&&!pending&&!memory?.pending.size&&!memory?.draft)return <AnnualLoading/>
   const phases = ['open','scheduled','paused','closed'] as const
   const state = (item:Summary) => item.intakePaused && !item.paused ? 'intake' : item.phase
   const matches = list?.filter(item => pending || (
@@ -237,7 +239,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         }}>{tr("重新載入")}</Button>
         {memory?.draft && <Button onPress={() => reload()}>{tr("放棄未儲存的修改")}</Button>}
       </>}</>
-      : !list || target ? <p role="status">{tr("讀取排程中…")}</p> : <>
+      : !list || target ? <AnnualLoading/> : <>
         {cleanup?.map(c=><p key={c.eventId}>
           {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt,tr.locale)} · {tr({scheduled:'預計清理，請確認未結訂票並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status])}
           {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&

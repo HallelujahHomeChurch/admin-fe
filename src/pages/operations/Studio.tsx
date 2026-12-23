@@ -1,4 +1,5 @@
 import './Studio.css'
+import { AnnualLoading } from './AnnualControls'
 import { useEffectEvent, useImperativeHandle, type Ref, useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -166,7 +167,7 @@ function Editor({ api, event, guard }: { guard?:Ref<StudioGuard>; api: StudioApi
     </div>
       {current?.publishLocked && <p role="status">本場報名受保護，僅可編輯草稿</p>}
       {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">正在核對表單…</p>}
+      {busy && (!current?<AnnualLoading/>:<p role="status">正在核對表單…</p>)}
       {notice && <p role="status">{notice}</p>}
       {!current && !busy && error && <Button onPress={() => run('query')}>讀取附加題目</Button>}
       <div className="studio-meta">
