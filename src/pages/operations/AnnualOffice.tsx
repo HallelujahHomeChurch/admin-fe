@@ -1,5 +1,5 @@
 import {ItineraryDesk,type ItineraryAccess} from './ItineraryDesk'
-import {passportKey,usePassports,type PassportAccess} from './usePassports'
+import {passportKey,useAnnualRoster,type PassportAccess} from './usePassports'
 import {OverseasLinks} from './OverseasLinks'
 import {passportLabels} from './passport-status'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -72,7 +72,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
   const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
-  const documentsList=usePassports(passports,table)
+  const documentsList=useAnnualRoster(passports,table)
   const [itineraryFilter,setFilter]=useState('office')
   const [guestKey,selectGuest]=useState<string>()
   const guests=[...documentsList.groups.values()]
@@ -363,7 +363,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
           <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[person.code].phone}</dd></div></>}
       </dl>
       {itinerary&&!person.closed&&!person.restricted&&table.participantRefs?.[person.code]&&
-        <ItineraryDesk key={table.participantRefs[person.code].entryId+table.participantRefs[person.code].subjectId} {...itinerary} table={table} guests={guests} filter="all" target={table.participantRefs[person.code]}/>}
+        <ItineraryDesk key={table.participantRefs[person.code].entryId+table.participantRefs[person.code].subjectId} {...itinerary} table={table} guests={documentsList.identities} filter="all" target={table.participantRefs[person.code]}/>}
       {!person.closed&&documentsList.detail(documentsList.lookup(person.code),setPersonBusy)}
       {person.tasks.length>0&&<p>{tr("待辦 · {0}", person.tasks.map(task=>tr(task)).join('、'))}</p>}
 
@@ -429,7 +429,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
       {Object.entries({office:'辦公室代訂',all:'全部',overseas:'海外',special:'特殊狀況'}).map(([id,label])=>
         <button key={id} aria-pressed={itineraryFilter===id} onClick={()=>verify(()=>setFilter(id))}>{tr(label)}</button>)}
     </div>}
-    {journeys?<ItineraryDesk key={itineraryFilter} {...itinerary} table={table} guests={guests} loading={documentsList.loading} filter={itineraryFilter}/>:tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot:actionsTarget,officeActions:download?[...actions,{id:'export',label:tr('匯出名單'),run:()=>open('export')}]:actions,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
+    {journeys?<ItineraryDesk key={itineraryFilter} {...itinerary} table={table} guests={documentsList.identities} loading={documentsList.loading} filter={itineraryFilter}/>:tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot:actionsTarget,officeActions:download?[...actions,{id:'export',label:tr('匯出名單'),run:()=>open('export')}]:actions,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
       <PersonPanel.Provider value={activePanel}>
         {ticketDesk(()=>choose('名單'),undefined,focusCode,()=>{dirtyDesk.current=true},intent)}
       </PersonPanel.Provider>
@@ -557,7 +557,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
     </>}
     {guest&&<Sheet title={guest.Name} code={guest.Code} busy={personBusy} close={()=>selectGuest(undefined)}>
       <p>{tr('海外團體')} · {guest.GroupLabel}</p>
-      {itinerary&&<ItineraryDesk key={passportKey(guest)} {...itinerary} table={table} guests={guests} filter="all" target={{entryId:guest.Entry,subjectId:guest.Subject}}/>}
+      {itinerary&&<ItineraryDesk key={passportKey(guest)} {...itinerary} table={table} guests={documentsList.identities} filter="all" target={{entryId:guest.Entry,subjectId:guest.Subject}}/>}
       {documentsList.detail(guest,setPersonBusy)}
     </Sheet>}
     {person&&<Sheet title={person.row[1]} code={person.code} busy={personBusy||application?.busy} close={close}>

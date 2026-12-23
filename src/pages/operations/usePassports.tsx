@@ -71,7 +71,7 @@ function summaries(result: unknown): Person[] {
   })
 }
 
-export function usePassports(access: PassportAccess | undefined, table: OfficeTable) {
+export function useAnnualRoster(access: PassportAccess | undefined, table: OfficeTable) {
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
   const [loaded, show] = useState<Person[]>()
@@ -154,5 +154,9 @@ export function usePassports(access: PassportAccess | undefined, table: OfficeTa
       )
     )
   }
-  return {groups, lookup, detail, message, loading: !!access && !loaded && !notice}
+  // The same authorized response supplies roster identities. Trip edits do
+  // not depend on the presence, validity or deadline of a passport.
+  const identities = Array.from(groups.values(), ({Entry, Subject, Code, Name, GroupLabel}) =>
+    ({Entry, Subject, Code, Name, GroupLabel}))
+  return {groups, identities, lookup, detail, message, loading: !!access && !loaded && !notice}
 }

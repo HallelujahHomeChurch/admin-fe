@@ -63,6 +63,11 @@ it('rejects ambiguous identities, incomplete exports, stale access and attempts 
   expect(valid.rows.map(p=>p.name)).toEqual(['王小美','Sam','王小美'])
   expect(()=>exportTrips({...valid,partial:true})).toThrow()
   expect(()=>exportTrips(valid)).toThrow()
+  const masked={...table,rows:[[person.code,'資料待確認'],[office.code,'王小美']]} as OfficeTable
+  expect(travelers(list,masked,guests).partial).toBe(true)
+  expect(()=>travelers({...list,rows:[person]},masked,guests,person)).toThrow()
+  expect(()=>travelers(list,table,[...guests,...guests])).toThrow()
+  expect(travelers({...list,rows:[{...office,mode:'review'}]},table,guests).partial).toBe(true)
   const partial=travelers(list,table,[])
   expect(partial.partial).toBe(true)
   expect(partial.rows.map(p=>p.code)).toEqual([person.code,office.code])

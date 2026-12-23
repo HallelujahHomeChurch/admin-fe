@@ -10,14 +10,14 @@ import {registrationId} from './registration-receipts'
 import type {WindowProps} from './RegistrationWindows'
 import type {AnnualEvent} from './annual-deadlines'
 import type {OfficeTable} from './office-rows'
-import type {Person} from './usePassports'
+import type {GuestIdentity} from './itinerary'
 import {useDeskAccess} from './useOfficeAccess'
 import {useVisibleOffice} from './office-session'
 import {useSettingsRequest} from './settings-busy'
 import {useOfficeCooldown} from './useOfficeCooldown'
 
 export type ItineraryAccess={api:WindowProps['api'];event:AnnualEvent}
-type Props=ItineraryAccess&{table:OfficeTable;guests:Person[];filter:string;target?:Target;loading?:boolean}
+type Props=ItineraryAccess&{table:OfficeTable;guests:GuestIdentity[];filter:string;target?:Target;loading?:boolean}
 type Command={action:'list'|'detail'|'save'|'void'|'export';people?:Target[];direction?:'out'|'back'}
 const ref=(p:Target)=>({entryId:p.entryId,subjectId:p.subjectId})
 export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Props){

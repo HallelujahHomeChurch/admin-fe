@@ -1,7 +1,7 @@
 import { registrationId } from './registration-receipts'
 import { downloadSheet, spreadsheet } from './ticket-tools'
 import type { OfficeTable } from './office-rows'
-import type { Person } from './usePassports'
+export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;GroupLabel:string}
 import type { GroupFlight } from './ticket-flight'
 
 export type Leg={office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
@@ -11,16 +11,22 @@ export type Target=Pick<Traveler,'entryId'|'subjectId'>
 export const travelModes={office:'辦公室代訂',overseas:'海外',special:'特殊狀況',review:'待核對'}
 export const keyOf=(r:Target)=>r.entryId+r.subjectId
 export type TripData={rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
-export function identify(table:OfficeTable,guests:Person[]){
+export function identify(table:OfficeTable,guests:GuestIdentity[]){
   const names=new Map<string,Pick<Traveler,'name'|'code'|'group'>>()
   for(const [code,name] of table.rows){
     const ref=table.participantRefs?.[code]
-    if(ref)names.set(keyOf(ref),{name,code})
+    if(!ref)continue
+    if(names.has(keyOf(ref)))throw Error()
+    names.set(keyOf(ref),{name,code})
   }
-  for(const g of guests)names.set(g.Entry+g.Subject,{name:g.Name,code:g.Code,group:g.GroupLabel})
+  for(const g of guests){
+    const key=g.Entry+g.Subject
+    if(names.has(key))throw Error()
+    names.set(key,{name:g.Name,code:g.Code,group:g.GroupLabel})
+  }
   return names
 }
-export function travelers(value:unknown,table:OfficeTable,guests:Person[],detail?:Target):TripData{
+export function travelers(value:unknown,table:OfficeTable,guests:GuestIdentity[],detail?:Target):TripData{
   const result=value as TripData&{eventId:string;eventVersion:string}
   if(result.eventId!==table.eventId||result.eventVersion!==table.eventVersion||
     !(Date.parse(result.until)>Date.now())||!Array.isArray(result.rows)||detail&&result.rows.length!==1)throw Error()
@@ -35,12 +41,13 @@ export function travelers(value:unknown,table:OfficeTable,guests:Person[],detail
     seen.add(key)
     const person=names.get(key)
     // A missing overseas identity must never hide or block an unrelated member.
-    if(!person?.name){
+    if(!person?.name?.trim() || ['-', '資料待確認'].includes(person.name.trim()) || (person.group!==undefined && !person.group.trim())){
       if(detail)throw Error()
       partial=true
       return []
     }
     if(person.code!==row.code)throw Error()
+    if(row.mode==='review')partial=true
     if(row.legs!=null&&(!Array.isArray(row.legs)||row.legs.some(l=>l.direction!=='out'&&l.direction!=='back')))throw Error()
     if(detail&&(!Array.isArray(row.legs)||(['out','back'] as const).some(d=>row[d]!==row.legs!.some(l=>l.direction===d))))throw Error()
     return [{...row,...person}]
