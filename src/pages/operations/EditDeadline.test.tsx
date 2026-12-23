@@ -53,18 +53,18 @@ it.each([{globalAdmin:false},{canSetDeadlines:undefined},{paused:true},{authorit
 it('keeps stay editing available after the first two deadlines',()=>{
   setup({opensAt:'2018-01-01T00:00:00Z',closesAt:'2019-01-01T00:00:00Z', supplementUntil:'2020-01-01T00:00:00Z'})
   expect(screen.getByLabelText('新增報名')).toBeDisabled()
-  expect(screen.getByLabelText('基本資料、訂票與護照')).toBeDisabled()
+  expect(screen.getByLabelText('基本資料、訂票與代訂護照')).toBeDisabled()
   enter()
   expect(screen.getByRole('button',{name:'預覽影響'})).toBeEnabled()
 })
 it('blocks a room cutoff when locked, without freezing the basic deadline',()=>{
   setup({stayLocked:true})
   expect(screen.getByLabelText('住宿、同房與活動資料')).toBeDisabled()
-  expect(screen.getByLabelText('基本資料、訂票與護照')).toBeEnabled()
+  expect(screen.getByLabelText('基本資料、訂票與代訂護照')).toBeEnabled()
 })
 it('does not infer missing times',()=>{
   setup({supplementUntil:undefined})
-  expect(screen.getByLabelText('基本資料、訂票與護照')).toHaveValue('')
+  expect(screen.getByLabelText('基本資料、訂票與代訂護照')).toHaveValue('')
   enter()
   expect(screen.getByRole('button',{name:'預覽影響'})).toBeDisabled()
 })
@@ -126,4 +126,33 @@ it('binds both steps to the assignment and keeps the precise stay cutoff read on
   click('確認儲存')
   await waitFor(()=>expect(done).toHaveBeenCalledOnce())
   for(const [cmd] of deadlines.mock.calls)expect(cmd).toMatchObject({assignmentId:assigned.assignmentId,stayChangeUntil:assigned.stayChangeUntil})
+})
+
+it.each([true,false])('keeps both remaining deadlines independent for global=%s',async globalAdmin=>{
+  const row={...event, globalAdmin, eventAdmin:!globalAdmin,
+    assignmentId:globalAdmin?undefined:crypto.randomUUID(),passportUntil:'2090-04-02T16:00:00.000123Z'}
+  const {deadlines,query,done}=setup(row)
+  const label='海外及特殊狀況護照（含海外團體）'
+  expect(screen.getByLabelText(label)).toBeEnabled()
+  enter()
+  const review={...row,...target,previous:row,changed:['stayChangeUntil']}
+  deadlines.mockReset().mockResolvedValueOnce({...review,applied:false}).mockResolvedValueOnce({...review,applied:true})
+  query.mockResolvedValue({rows:[{...review,controlVersion:crypto.randomUUID()}]})
+  click('預覽影響')
+  fireEvent.click(await screen.findByText('確認儲存'))
+  await waitFor(()=>expect(done).toHaveBeenCalledOnce())
+  for(const [cmd] of deadlines.mock.calls){
+    expect(cmd.passportUntil).toBe(row.passportUntil)
+    expect(cmd.assignmentId).toBe(row.assignmentId)
+  }
+})
+it('allows an earlier passport deadline than locked rooms but never before basic',async()=>{
+  const {deadlines}=setup({...target,passportUntil:target.stayChangeUntil,stayLocked:true})
+  const input=screen.getByLabelText('海外及特殊狀況護照（含海外團體）')
+  fireEvent.change(input,{target:{value:'2090-01-31T23:59'}})
+  expect(screen.getByText('預覽影響')).toBeDisabled()
+  fireEvent.change(input,{target:{value:'2090-03-01T00:00'}})
+  click('預覽影響')
+  expect(deadlines.mock.calls[0][0].passportUntil).toBe('2090-02-28T16:00:00.000Z')
+  await screen.findByRole('alert')
 })

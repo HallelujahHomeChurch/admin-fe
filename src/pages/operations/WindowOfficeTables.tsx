@@ -1,4 +1,4 @@
-import { OverseasLinks } from './OverseasLinks'
+import { overseasManagement } from './usePassports'
 import { AnnualLoading } from './AnnualControls'
 import { OperationsSearch } from './OperationsSearch'
 import { passportName, ticketFields, ticketTable } from './passport-name'
@@ -453,12 +453,14 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const columnCount = columns.length + Number(hasExtras)
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
+    const management = overseasManagement(account, event)
+    const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
-      {account && 'overseas' in account && typeof account.overseas==='function' &&
-        <OverseasLinks deadline={event.stayChangeUntil} key={[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin].join('/')} api={account} event={eventId} version={eventVersion} assignment={event.globalAdmin?undefined:event.assignmentId}/>}
-      <AnnualOffice
+      <AnnualOffice key={authorityKey}
+        passports={management && event.passportUntil ? {...management,endsAt:event.endsAt}:undefined}
+        overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{

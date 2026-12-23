@@ -1,15 +1,24 @@
 import type { AnnualDeadlineCommand, AnnualDeadlineReview, AnnualDeadlines, RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 
 export type AnnualEvent = RegistrationWindowSummary & {
+  passportUntil?: string
   ticketDeskEnabled?: boolean
   canExportTickets?: boolean
 }
 
-export const cutoffs = ['closesAt','supplementUntil','stayChangeUntil'] as const
-export type Cutoff = typeof cutoffs[number]
-export type Times = AnnualDeadlines
-export type Command = AnnualDeadlineCommand
-export type Review = AnnualDeadlineReview
+const legacy = ['closesAt','supplementUntil','stayChangeUntil'] as const
+const current = ['closesAt','supplementUntil','passportUntil','stayChangeUntil'] as const
+// The existing SDK passes the entire body through. Only send a fourth
+// deadline when the service reports it, including its legacy fallback.
+export const deadlineKeys = (event: AnnualEvent): readonly Cutoff[] =>
+  event.passportUntil ? current : legacy
+export type Cutoff = typeof current[number]
+export type Times = AnnualDeadlines & {passportUntil?: string}
+export type Command = AnnualDeadlineCommand & Times
+export type Review = Omit<AnnualDeadlineReview,'changed'|'previous'> & Times & {
+  previous: Partial<Times>
+  changed: Cutoff[]
+}
 
 // Use microseconds for comparisons. Date alone discards the sub-millisecond
 // portion of a timestamp received from PostgreSQL.
@@ -34,7 +43,7 @@ export function deadlinePlan(event: AnnualEvent, edits: Partial<Times>) {
   const changed: Cutoff[] = []
   const now = BigInt(Date.now())*1000n
   let previous = instant(event.opensAt)
-  for (const key of cutoffs) {
+  for (const key of deadlineKeys(event)) {
     const before = event[key]
     const value = edits[key]
     // Keep the original ISO string byte for byte when a field is untouched.
@@ -48,27 +57,28 @@ export function deadlinePlan(event: AnnualEvent, edits: Partial<Times>) {
       changed.push(key)
     }
     times[key] = next
-    previous = end
+    // Passport and lodging are siblings, both bounded below by basic.
+    if (key !== 'passportUntil') previous = end
   }
   return {times,changed}
 }
 export function verifyReview(event: AnnualEvent, cmd: Command, changed: Cutoff[], result: Review) {
-  return result.applied === (cmd.action==='setDeadlines') && result.eventId===cmd.eventId &&
+  return !!event.passportUntil === !!result.passportUntil && result.applied === (cmd.action==='setDeadlines') && result.eventId===cmd.eventId &&
     result.eventVersion===cmd.eventVersion && result.controlVersion===cmd.controlVersion &&
     result.stayLocked===event.stayLocked && same(result.endsAt,event.endsAt) &&
     Array.isArray(result.changed) && result.changed.length===changed.length &&
     changed.every(k=>result.changed.includes(k)) &&
-    cutoffs.every(k=>same(result.previous[k],event[k]) && same(result[k],cmd[k]))
+    deadlineKeys(event).every(k=>same(result.previous[k],event[k]) && same(result[k],cmd[k]))
 }
 
 export function verifySaved(event: AnnualEvent, cmd: Command, row: AnnualEvent) {
-  return row.eventId===event.eventId && row.eventVersion===event.eventVersion &&
+  return !!event.passportUntil === !!row.passportUntil && row.eventId===event.eventId && row.eventVersion===event.eventVersion &&
     row.authorityId===event.authorityId &&
     (event.globalAdmin ? row.globalAdmin===true && row.canSetDeadlines===true :
-      row.globalAdmin===false && row.eventAdmin===true && row.canSetBasicDeadlines===true &&
+      row.globalAdmin===false && row.eventAdmin===true && (row.canSetDeadlines===true || (!event.canSetDeadlines && row.canSetBasicDeadlines===true)) &&
       !!event.assignmentId && row.assignmentId===event.assignmentId && cmd.assignmentId===event.assignmentId) &&
     !!row.controlVersion && row.controlVersion!==cmd.controlVersion &&
     row.stayLocked===event.stayLocked && row.paused===event.paused &&
     row.intakePaused===event.intakePaused && same(row.endsAt,event.endsAt) &&
-    same(row.opensAt,event.opensAt) && cutoffs.every(k=>same(row[k],cmd[k]))
+    same(row.opensAt,event.opensAt) && deadlineKeys(event).every(k=>same(row[k],cmd[k]))
 }

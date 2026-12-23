@@ -351,6 +351,8 @@
   .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
   .overseas-links article > div { flex-basis:100%; }
 }
+
+.passport-detail { padding: .75rem; background: var(--admin-workspace-bg); border-radius: var(--admin-radius-md); }
 .annual-nav .resource-workspace-nav{margin:0;border:0;flex-wrap:nowrap}
 .hhc-modal--drawer-right:has(.annual-sheet){width:min(30rem,100%);max-width:100%;scroll-padding-block:5rem}
 .hhc-modal--drawer-right:has(.annual-sheet .ticket-entry){width:min(49rem,100%)}

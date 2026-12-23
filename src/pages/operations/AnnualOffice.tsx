@@ -1,3 +1,6 @@
+import {passportKey,usePassports,type PassportAccess} from './usePassports'
+import {OverseasLinks} from './OverseasLinks'
+import {passportLabels} from './passport-status'
 import { StatusBadge } from '../../components/StatusBadge'
 import { AnnualMore } from './AnnualControls'
 import {ChevronDown,Download} from 'lucide-react'
@@ -41,6 +44,8 @@ function ticketHold(p:Person) {
 }
 
 type Props={
+  passports?:PassportAccess
+  overseas?:Omit<PassportAccess,'endsAt'>&{deadline?:string}
   ticketDesk?:(close:()=>void,code?:string,focusCode?:string,onChange?:()=>void,intent?:number)=>ReactNode
   reloadRoster?:()=>void
   table:OfficeTable
@@ -61,11 +66,17 @@ type Props={
   inspectAlignment?:(signal:AbortSignal)=>Promise<AlignmentResult>
   globalAdmin:boolean
 }
-export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice({table,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
   const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
+  const documentsList=usePassports(passports,table)
+  const [guestKey,selectGuest]=useState<string>()
+  const guests=[...documentsList.groups.values()]
+  const guest=guestKey?documentsList.groups.get(guestKey):undefined
+  useLayoutEffect(()=>{if(guestKey&&!guest)selectGuest(undefined)},[guestKey,guest])
   const people=table.rows.map(row=>({...classify(table,row),row}))
+  const download=people.length?exportRoster:undefined
   const names=new Map<string,number>()
   for(const p of people){
     const key=nameKey(p.row[1])
@@ -135,6 +146,12 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
   }
   const categories=['待聯絡','查原訂單','待同工核對','待追蹤異動','待補護照資料','待審核異動','待確認聯絡方式','已退件待補正','暫停或資格待確認']
   for (const task of categories) predicates[task]=p=>p.tasks.includes(task)
+  const passportFilters:string[]=Object.values(passportLabels)
+  const statusFor=(code:string)=>passportLabels[documentsList.lookup(code)?.Status??'unverified']
+  for(const label of passportFilters)predicates[label]=p=>!!passports&&!p.closed&&statusFor(p.code)===label
+  const includesGuest=(scope:string,status:string)=>scope==='全部'||scope===status
+  const count=(id:string)=>list.filter(predicates[id]).length+guests.filter(p=>includesGuest(id,passportLabels[p.Status])).length
+  const statusOptions=passports?passportFilters.filter(label=>label!=='無法核對'||scope===label||count(label)):[]
   const active=categories.filter(k=>scope===k||list.some(predicates[k]))
   const choices=rooms?['全部','調整待審','尚無配房紀錄','待成組','取消待審','特殊需求']:tickets?['全部','異動追蹤','待核對','待購票',...active.filter(k=>k!=='待同工核對'),'訂票中','已購票']:['全部',...active,'已取消','已退回','特殊需求']
   const limit=rooms?choices.length:tickets?4:1+active.length
@@ -151,19 +168,27 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     const fields=[p.code,p.row[1],nameKey(p.row[1]),affiliation(table.affiliations?.[p.code]),p.stay?.room,p.stay?.groupId,p.stay?.pending?.groupId,groups.get(p.stay?.groupId??''),groups.get(p.stay?.pending?.groupId??''),p.row[3],tr(p.row[3])].map(v=>normalize(v??''))
     return words.every(word=>fields.some(field=>field.includes(word)))
   }
-  const results=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&matches(p)):[]
+  const members=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&matches(p)):[]
+  // Group participants belong only to the overview, never to ticket, room or finance inputs.
+  const visitors=overview&&term===query&&!org.active&&!group?guests.filter(p=>
+    includesGuest(scope,passportLabels[p.Status])&&words.every(word=>[p.Name,nameKey(p.Name),p.Code,p.GroupLabel].some(value=>normalize(value).includes(word)))
+  ).map(visitor=>({visitor,code:passportKey(visitor),row:[visitor.Code,visitor.Name],stay:undefined})):[]
+  const results=[...members,...visitors]
+  function family(p:typeof results[number]){
+    return 'visitor' in p?p.visitor.GroupLabel:affiliation(table.affiliations?.[p.code])
+  }
   if(sort==='有效同房組別')results.sort((a,b)=>(a.stay?.groupId??'~').localeCompare(b.stay?.groupId??'~','en')||a.code.localeCompare(b.code))
-  else if(sort==='家族／家園')results.sort((a,b)=>affiliation(table.affiliations?.[a.code]).localeCompare(affiliation(table.affiliations?.[b.code]),'zh-TW')||a.code.localeCompare(b.code))
+  else if(sort==='家族／家園')results.sort((a,b)=>family(a).localeCompare(family(b),'zh-TW')||a.code.localeCompare(b.code))
   else if(sort!=='原順序')results.sort((a,b)=>a.row[sort==='姓名'?1:0].localeCompare(b.row[sort==='姓名'?1:0],'zh-TW'))
   if(overview&&direction==='desc'&&sort!=='原順序')results.reverse()
-  const pending=results.filter(p=>p.stay?.pending)
+  const pending=members.filter(p=>p.stay?.pending)
   const caseCount=pending.length&&pending.every(p=>table.stayCases?.[p.code])?
     new Set(pending.map(p=>table.stayCases![p.code])).size:0
   const pages=Math.max(1,Math.ceil(results.length/20)), visible=Math.min(page,pages)
   // The list may have been reordered or the previous task completed.
   // Only focus a uniquely matching row. A fee link must never fall back to another person.
   const [restoring,setRestoring]=useState(!!start)
-  const unique=(code?:string)=>code && people.filter(p=>p.code===code).length===1 ? results.findIndex(p=>p.code===code) : -1
+  const unique=(code?:string)=>code && people.filter(p=>p.code===code).length===1 ? results.findIndex(p=>!('visitor' in p)&&p.code===code) : -1
   const anchor=restoring?unique(start?.code):-1
   const index=restoring && anchor<0 && !start?.external ? unique(start?.neighbor) : anchor
   const target=useRef<HTMLButtonElement>(null)
@@ -183,10 +208,11 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     if(!position)return
     const i=p?results.indexOf(p):-1
     const neighbor=i<0?undefined:results[i+1]??results[i-1]
-    position.place={tab,scope,sort,direction,group,page:visible,code:p?.code,neighbor:neighbor?.code,
+    position.place={tab,scope,sort,direction,group,page:visible,code:p?.code,neighbor:neighbor&&!('visitor' in neighbor)?neighbor.code:undefined,
       expires:Math.min(Date.parse(table.until),Date.now()+300000)}
   }
-  const anchorCode=results[(visible-1)*20]?.code
+  const first=results[(visible-1)*20]
+  const anchorCode=first&&!('visitor' in first)?first.code:undefined
   useLayoutEffect(()=>{
     function save(){
       if(!position || Date.parse(table.until)<=Date.now())return
@@ -330,6 +356,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
         {table.emergencyContacts?.[person.code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[person.code].name}</dd></div>
           <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[person.code].phone}</dd></div></>}
       </dl>
+      {!person.closed&&documentsList.detail(documentsList.lookup(person.code),setPersonBusy)}
       {person.tasks.length>0&&<p>{tr("待辦 · {0}", person.tasks.map(task=>tr(task)).join('、'))}</p>}
 
       <dl><div><dt>{tr("機票安排")}</dt><dd>{tr(person.row[3])}{person.row[3]!==person.ticket&&' · '+tr(person.ticket)}</dd></div>
@@ -398,11 +425,15 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     {rooms&&<div className="annual-tools">
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
 </div>}
+    {overview&&overseas&&<OverseasLinks {...overseas}/>}
+    {overview&&!person&&!guest&&documentsList.message}
     <div className="list-toolbar annual-query"><AnnualSearch filtered={overview?!!org.active||scope!=='全部'||sort!=='原順序':undefined} label={searchLabel} placeholder={tr('搜尋姓名或編號')}
       value={query} onValueChange={v=>{setUnavailable(false);type(v);verify(()=>{search(v);go(1)},250)}}>
       {table.affiliations&&org.fields}
       {overview&&<Select hideLabel label={tr('篩選報名與待辦')} selectedKey={scope} onSelectionChange={key=>choose(tab,key)}
-        items={['全部',...active,...extra].map(id=>({id,label:tr(id)+' · '+list.filter(predicates[id]).length}))}/>}
+        items={['全部',...active,...extra,...statusOptions].map(id=>({
+          id,label:(passportFilters.includes(id)?tr('護照')+' · ':'')+tr(id)+' · '+count(id)
+        }))}/>}
       {!overview&&extra.length>0&&<Select hideLabel label={tr('其他篩選')} selectedKey={extra.includes(scope)?scope:'全部'} onSelectionChange={key=>choose(tab,key)}
         items={[{id:'全部',label:tr('其他篩選')},...extra.map(id=>({id,label:tr('{0} · {1} 人',tr(id),list.filter(predicates[id]).length)}))]}/>}
       <Select hideLabel label={tr('排序')} selectedKey={sort} onSelectionChange={v=>verify(()=>{order(v);setDirection('asc');go(1);search(query)})}
@@ -435,7 +466,8 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     <AnnualMatrix sort={sort} direction={direction} onSort={key=>verify(()=>{
       order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');go(1);search(query)
     })} footer={<>
-    {!results.length&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{org.clear();type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
+    {overview&&documentsList.loading&&<p role="status">{tr('讀取中…')}</p>}
+    {!results.length&&!(overview&&(documentsList.loading||documentsList.message))&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{org.clear();type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
     {results.length>5&&purchase?.continueBelow}
     <PaginationBar page={visible} totalPages={pages} countLabel={results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
     </>} overview={overview} className={[overview?`annual-overview${fees?'':' without-fees'}`:'',table.affiliations?'with-org':''].join(' ')} headers={overview?
@@ -444,6 +476,15 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
       tr(rooms?'逐晚配房紀錄':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
     ]}>
     {results.slice((visible-1)*20,visible*20).map(p=>{
+      if('visitor' in p){
+        const v=p.visitor
+        return <tr key={p.code}>
+          <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.Code}</small></button></td>
+          <td>{v.GroupLabel}</td><td>{tr('海外團體')}</td>
+          <td data-label={tr('護照')}>{tr(passportLabels[v.Status])}</td>
+          <td>—</td><td>—</td>{fees&&<td>—</td>}
+        </tr>
+      }
       const {row,code,stay}=p
       const primary=action(p)
       const tasks=p.tasks.filter(task=>task!==p.ticket)
@@ -461,7 +502,8 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
           <td>{affiliation(table.affiliations?.[code])||'—'}</td>
           <td>{tr(row[2]==='已核准'?'已報名':row[2])}
             {reviewLabel(p)&&<button className="annual-action" onClick={()=>handle(p)}>{tr(reviewLabel(p)!)}</button>}</td>
-          <td data-label={tr('護照')}>{tr(passport)}</td>
+          <td data-label={tr('護照')}>{passports&&!p.closed?<>{documentsList.loading?'…':tr(statusFor(code))}
+            {['待同工核對','資料有異動','已核對'].includes(passport)&&<small>{tr(passport)}</small>}</>:tr(passport)}</td>
           <td><StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
             {tasks.filter(t=>!['待審核異動','待補護照資料','待同工核對'].includes(t)).map(t=><small key={t}>{tr(t)}</small>)}</td>
           <td>{stay?.room||'—'}{stay?.pending&&<small>{tr('同房調整待審')}</small>}</td>
@@ -501,6 +543,10 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     })}
     </AnnualMatrix>
     </>}
+    {guest&&<Sheet title={guest.Name} code={guest.Code} busy={personBusy} close={()=>selectGuest(undefined)}>
+      <p>{tr('海外團體')} · {guest.GroupLabel}</p>
+      {documentsList.detail(guest,setPersonBusy)}
+    </Sheet>}
     {person&&<Sheet title={person.row[1]} code={person.code} busy={personBusy||application?.busy} close={close}>
       <div className="person-summary" ref={summary} tabIndex={-1}><h4>{tr('報名狀態')}</h4>
         <StatusBadge>{tr(person.row[2]==='已核准'?'已報名':person.row[2])}</StatusBadge>
@@ -524,7 +570,7 @@ export function AnnualOffice({table,ticketDesk,reloadRoster,verify,original,appl
     {preview&&<Sheet title={tr("舊單對齊預覽")} close={close}>
       <AlignmentPreview table={table} inspect={inspectAlignment}/>
     </Sheet>}
-    {mode==='export'&&download&&<Sheet title={tr("匯出全場")} close={close}><p>{tr("完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
+    {mode==='export'&&download&&<Sheet title={tr(passports?"匯出會員名單":"匯出全場")} close={close}><p>{tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
     {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close} busy={assigning}>{allocation?.(setAssigning)}</Sheet>}
   </div>
 }

@@ -734,10 +734,20 @@ release a voided or absent order with no outstanding balance. These actions
 do not charge, refund or contact the platform. Check any subsequent changes
 in the issued ticket's tracking panel.
 
-報名與修改期限 uses three exclusive cutoffs in Taiwan time. Preview and
+報名與修改期限 uses four exclusive cutoffs in Taiwan time when the event
+reports `passportUntil`. After registration closes, the basic and booking
+deadline precedes or equals both the overseas passport and lodging cutoffs.
+Older events keep their three existing cutoffs. Preview and
 confirm only the authorized changes in 場次設定.
 Use 登記費用 for draft receipts, withdrawals, fee amounts and corrections.
 Ticket purchases stay in 機票 when unified ticketing is active.
+
+Authorized managers filter passport receipt status in 總覽. The existing
+participant drawer reads a single passport on demand and hides it after
+one minute or when closed. Individual deadline changes refresh the roster
+summary. Only full entry and subject IDs can associate the summary with
+an Operations participant. Overseas groups appear in the overview even
+without member rows and do not feed ticket, fee or export inputs.
 
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of

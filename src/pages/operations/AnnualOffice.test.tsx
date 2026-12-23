@@ -955,6 +955,65 @@ it('keeps the same profile fields for a participant without contact data',async(
   expect(screen.queryByText('一起報名')).toBeNull()
 })
 
+it.each([true,false])('opens the scoped passport roster from the annual list and uses the later group deadline (global=%s)',async globalAdmin=>{
+  const assignmentId=globalAdmin?undefined:crypto.randomUUID()
+  const active={...event,globalAdmin,eventAdmin:!globalAdmin,assignmentId,passportUntil:'2090-04-02T16:00:00Z',stayChangeUntil:'2090-03-31T16:00:00Z'}
+  const overseas=vi.fn().mockResolvedValue([])
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:vi.fn().mockResolvedValue(roster()),query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+    binding={{authorityId:event.authorityId!,assignmentId}} event={active} eventId={event.eventId}
+    eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
+  await waitFor(()=>expect(overseas).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText('全員護照')).toBeNull()
+  expect(overseas.mock.calls[0][0]).toEqual({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId})
+  await click('海外團體連結')
+  await click('建立連結')
+  expect((screen.getByLabelText(/有效至/) as HTMLInputElement).value).toMatch(/^2090-04-03T00:00/)
+})
+
+it('renews passport summaries with the roster, cancels stale reads and excludes overseas participants from export',async()=>{
+  const visitor={Group:crypto.randomUUID(),Entry:crypto.randomUUID(),Subject:crypto.randomUUID(),
+    Code:'G-01',Name:'Guest',GroupLabel:'Team',Revision:crypto.randomUUID(),
+    PassportMode:'event',PassportUntil:'2090-01-01T00:00:00Z',Status:'provided',CanRead:true}
+  const renewed={...visitor,Revision:crypto.randomUUID(),Extended:true,CanExtend:true}
+  const overseas=vi.fn().mockResolvedValueOnce([visitor])
+    .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce([renewed])
+    .mockResolvedValueOnce({saved:true})
+    .mockResolvedValueOnce([visitor])
+    .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce([])
+  const access={api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}
+  const view=(table:OfficeTable)=><AnnualOffice table={table} documents globalAdmin verify={apply=>apply()} original={vi.fn()} resolve={vi.fn()}
+    hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} passports={access}/>
+  const {rerender}=render(view(roster([])))
+  await screen.findByText('Guest')
+  expect(screen.queryByRole('button',{name:'匯出名單'})).toBeNull()
+  await openPerson('G-01')
+  const dialog=within(await screen.findByRole('dialog'))
+  expect(dialog.queryByText('訂票資料')).toBeNull()
+  expect(dialog.queryByText('同工備註')).toBeNull()
+  await click('查看護照')
+  rerender(view(roster()))
+  expect(overseas.mock.calls[1][1].aborted).toBe(true)
+  await openPerson('G-01')
+  await click('恢復場次期限')
+  await click('確認恢復')
+  expect(overseas.mock.calls[3][0]).toMatchObject({Action:'passportRestore',Expected:renewed.Revision})
+  await click('關閉')
+  await click('匯出名單')
+  expect(await screen.findByText(/包含會員報名 1 人.*不含海外團體/)).toBeVisible()
+  await click('關閉')
+  rerender(view(roster()))
+  expect(screen.queryByText('Guest')).toBeNull()
+  rerender(view(roster()))
+  expect(overseas.mock.calls[5][1].aborted).toBe(true)
+  await waitFor(()=>expect(screen.queryByText('讀取中…')).toBeNull())
+  expect(screen.queryByText('Guest')).toBeNull()
+})
+
 it('uses the same loading state for the roster and ticket lookup without flashing a manual query',async()=>{
   const pending=desk(roster(),true,true)
   const loader=()=>screen.getByRole('status',{name:'讀取中…'})
@@ -965,4 +1024,22 @@ it('uses the same loading state for the roster and ticket lookup without flashin
   await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
   expect(loader()).toHaveClass('annual-loading')
   expect(screen.queryByRole('button',{name:'查詢機票名單'})).toBeNull()
+})
+
+it.each(['global','assigned','unassigned','noAuthority'])('allows the first overseas link only after an empty desk loads (%s)',async role=>{
+  const live={...event,annual:true,officeTables:false,stayLocked:false,liveCount:0,phase:'open',closesAt:event.endsAt,
+    authorityId:role==='noAuthority'?undefined:event.authorityId,globalAdmin:role==='global'||role==='noAuthority',
+    eventAdmin:role==='assigned',assignmentId:role==='assigned'?crypto.randomUUID():undefined} as AnnualEvent
+  const overseas=vi.fn().mockResolvedValue([])
+  vi.mocked(useAuth).mockReturnValue({api:{overseas}} as unknown as ReturnType<typeof useAuth>)
+  const api={desk:vi.fn().mockResolvedValue({rows:[],total:0}),query:vi.fn().mockResolvedValue({rows:[live]})} as unknown as WindowProps['api']
+  render(<WindowDesk event={live} api={api} grants={{...registrationGrants([]),logistics:true}} back={vi.fn()}/>)
+  expect(screen.queryByText('海外團體連結')).toBeNull()
+  await screen.findByText(/正式共 0 筆/)
+  if(role==='unassigned'||role==='noAuthority')expect(screen.queryByText('海外團體連結')).toBeNull()
+  else {
+    await click('海外團體連結')
+    expect(await screen.findByText('建立連結')).toBeVisible()
+    expect(overseas.mock.calls[0][0]).toEqual({Action:'links', Event:live.eventId, Version:live.eventVersion, Assignment:live.assignmentId})
+  }
 })
