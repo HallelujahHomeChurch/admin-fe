@@ -1,11 +1,12 @@
+import {fitAnnualTable} from '../annual-table-size'
 import { TicketDesk } from '../TicketDesk'
 import { Fragment, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {AnnualSearch} from '../AnnualSearch'
 import {Sheet} from '../AnnualGrid'
 import { nextSort, sortTableRows, type SortDirection } from '../../../lib/table-sort'
-import { Button, DataTableFrame, PaginationBar, SortableColumnHeader, Select } from '@hallelujahhomechurch/ui'
-import { Calculator, ChevronDown, ChevronUp, Plane } from 'lucide-react'
+import { Button, Menu, DataTableFrame, PaginationBar, SortableColumnHeader, Select } from '@hallelujahhomechurch/ui'
+import { Calculator, ChevronRight, ChevronDown, ChevronUp, Plane } from 'lucide-react'
 import { AdminSectionCard } from '../../../components/patterns'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { taipei } from '../registration-time'
@@ -123,11 +124,15 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
   const compact=!!summarySlot&&status!=='stale'
   const labels=toolbar?{...columns,received:'收退淨額',balance:'差額'}:columns
   const keys=(Object.keys(columns) as Column[]).filter(k=>!toolbar||k!=='due'&&k!=='refund')
+  const postings=compact&&draft?(['fee','deposit','withdraw','payer','void'] as const).filter(k=>mayWrite(k,grants)):[]
   const find=<div className="list-toolbar fee-find">
     <AnnualSearch filtered={toolbar?filter!=='全部':undefined} label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onValueChange={v=>{search(v);go(1)}}>
     <Select hideLabel label={tr('篩選費用狀態')} selectedKey={filter} onSelectionChange={key=>{select(key as typeof filter);go(1)}}
       items={available.map(id=>({id,label:tr(id)}))}/></AnnualSearch>
     {toolbar?<span className="annual-fee-state">{tr(statuses[status])}</span>:<small role="status">{list.length} / {rows.length}</small>}
+    {!!postings.length&&<Menu label={tr('登記費用')} items={postings.map(id=>({id,label:tr(actions[id])}))}
+      trigger={<Button variant="secondary" isDisabled={busy||blocked}>{tr('登記費用')}<ChevronDown size={15} aria-hidden/></Button>}
+      onAction={id=>{const action=postings.find(key=>key===id);if(action)openEditor({action})}}/>}
     {compact&&draft&&(!ready||!reviewed)&&<Button isDisabled={busy||blocked} onPress={check}>{tr('試算費用')}</Button>}
     {compact&&draft&&ready&&reviewed&&button('publish',undefined,true)}
     {compact&&canClose&&button('close',undefined,true)}
@@ -137,7 +142,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
     }}>{tr('清除全部條件')}</button>}
   </div>
   return <>
-    {summarySlot&&status!=='stale'&&createPortal(<button type="button" aria-controls={summaryId} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{tr('帳務摘要')}<span> · NT$</span></button>,summarySlot)}
+    {summarySlot&&status!=='stale'&&createPortal(<button type="button" aria-controls={summaryId} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{tr('帳務摘要')}</button>,summarySlot)}
     <div id={summaryId} hidden={compact&&!expanded} className={compact?'annual-ledger-panel':undefined}>
     <AdminSectionCard title={tr(statuses[status])} description={view.publishedAt?tr('發布時間')+' '+taipei(view.publishedAt,tr.locale):undefined}
       actions={<div className="fee-actions">
@@ -158,11 +163,13 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
         <div><dt>{tr('應補合計')}</dt><dd>{showBalance?money(totalDue):'—'}</dd></div>
         <div><dt>{tr('應退合計')}</dt><dd>{showBalance?money(totalBack):'—'}</dd></div>
       </dl>}
+      {compact&&<small>{tr('新台幣整元')} · {tr('費用保存至')} {taipei(view.expiresAt,tr.locale)}</small>}
       {draft&&<div className="fee-tools">
         {([['團費與收退',['fee','deposit','withdraw']],['代墊與票款',['payer','change','return']],['更正',['void']]] as const).map(([label,keys])=>
-          keys.some(key=>(!unified||!ticketPosting(key))&&mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
+          !compact&&keys.some(key=>(!unified||!ticketPosting(key))&&mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
             <div className="fee-actions">{keys.map(key=>unified&&ticketPosting(key)?null:button(key))}</div>
           </details>)}
+        {compact&&!unified&&(['change','return'] as const).map(key=>button(key))}
         <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p></details>
       </div>}
       {draft&&reviewed&&<p className="fee-hint">{tr('請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。')}</p>}
@@ -196,12 +203,12 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
     {status!=='stale'&&<AdminSectionCard flush={!!toolbar} headerClassName={toolbar&&names?.size?'annual-sr-count':undefined} title={tr('逐人明細')} description={names?.size?undefined:tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
       <div ref={table}>{toolbar?createPortal(find,toolbar):find}</div>
       <DataTableFrame className={toolbar?'cms-list-frame annual-matrix-frame annual-fee-matrix':undefined} footer={toolbar&&<PaginationBar page={current} totalPages={pages} countLabel={list.length+' '+tr('人')} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
-      <table aria-label={tr('逐人明細')} className={toolbar?'data-table fee-table annual-matrix':'fee-table'}><thead><tr>
+      <table ref={toolbar?fitAnnualTable:undefined} aria-label={tr('逐人明細')} className={toolbar?'data-table fee-table annual-matrix':'fee-table'}><thead><tr>
         {keys.map(k=>!showBalance&&k!=='person'&&k!=='received'&&k!=='advanced'
           ? <th key={k} scope="col" data-sort-excluded="detail">{tr(labels[k])}</th>
           : <SortableColumnHeader key={k} direction={sort?.key===k?sort.direction:undefined}
             onSort={()=>{order(nextSort(sort,k));go(1)}}>{tr(labels[k])}</SortableColumnHeader>)}
-        {toolbar&&<th scope="col" data-sort-excluded="detail">{tr('通知狀態')}</th>}
+        {toolbar&&!draft&&<th scope="col" data-sort-excluded="detail">{tr('通知狀態')}</th>}
       </tr></thead>
       <tbody>{visible.map(row=>{
         const open=row.code===focused
@@ -219,7 +226,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
         return <Fragment key={row.code}>
           <tr className={open?'is-open':''}>
             <th scope="row" data-sort-excluded="detail"><button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
-              {open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
+              {toolbar?<ChevronRight size={16} aria-hidden/>:open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
                 <small>{tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode])}
                   {row.mode==='office'?' · '+tr(bookingLabels[row.booking]):''}
                   {!toolbar&&!draft&&' · '+statusText(row)}</small>
@@ -230,7 +237,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
             {!toolbar&&<><td>{showBalance?money(Math.max(0,row.balance)):'—'}</td>
             <td>{showBalance?money(Math.max(0,-row.balance)):'—'}</td></>}
             <td><strong className={!showBalance||!row.balance?'':row.balance>0?'fee-warning':'fee-return'}>{amount(row)}</strong></td>
-            {toolbar&&<td>{draft?null:statusText(row)}</td>}
+            {toolbar&&!draft&&<td>{statusText(row)}</td>}
           </tr>
           {open&&detail(<>
             <dl>{fields.map(([k,v])=><div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl>
@@ -256,9 +263,9 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
       })}</tbody></table></DataTableFrame>
       {!list.length&&<p>{tr('沒有符合的人員。')}</p>}
     </AdminSectionCard>}
-    <AdminSectionCard>
+    {compact?<FeeHistory key={String(named)} {...history}/>:<AdminSectionCard>
       <FeeHistory key={String(named)} {...history}/>
-    </AdminSectionCard>
+    </AdminSectionCard>}
     {editor?.version===view.version&&!(unified&&ticketPosting(editor.action))&&<FeeForm key={editor.action} onUsePayer={unified?undefined:payer=>openEditor({action:'buy',payer})} memory={memory} capture={capture} tickets={tickets} named={named} restored={restored} view={view} editor={editor} busy={busy} post={post} person={who} close={()=>{clearFeeDraft(memory); reset(undefined); edit(undefined)}}/>}
   </>
 }
