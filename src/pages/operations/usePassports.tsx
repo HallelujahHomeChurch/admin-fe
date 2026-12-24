@@ -25,12 +25,14 @@ export type Person = {
   Revision: string
   Code: string
   Name: string
+  EnglishName?: string
   GroupLabel: string
   Status: PassportStatus
   PassportMode: 'booking' | 'event'
   PassportUntil: string
   Extended: boolean
   CanRead: boolean
+  CanReadPhoto?: boolean
   CanExtend: boolean
 }
 export type PassportAccess = {
@@ -65,7 +67,9 @@ function summaries(result: unknown): Person[] {
     return {
       ...row,
       Status: status,
+      EnglishName: verified && row.CanRead === true && typeof row.EnglishName === 'string' ? row.EnglishName : undefined,
       CanRead: verified && status === 'provided' && row.CanRead === true,
+      CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
     }
   })

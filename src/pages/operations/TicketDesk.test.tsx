@@ -136,6 +136,19 @@ it.each([true,false])('checks passport before embedded booking, matching=%s',asy
   expect(api.officeView).toHaveBeenCalledTimes(2)
 })
 
+it('starts the booking only after confirming the current passenger and batch',async()=>{
+  const api=await setup(false,true)
+  api.officeView.mockResolvedValueOnce(detailFor(desk.rows[0]))
+  fireEvent.click(within(screen.getByText('合成甲').closest('tr') as HTMLElement).getByText('開始訂票'))
+  const confirmed=await within(await screen.findByRole('dialog')).findByRole('button',{name:'確認開始訂票'})
+  expect(api.officeView.mock.calls.map(([body])=>body.ticketDesk.action)).toEqual(['list','detail'])
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'assigned'},...desk.rows.slice(1)]})
+  fireEvent.click(confirmed)
+  await waitFor(()=>expect(api.officeView).toHaveBeenNthCalledWith(3,expect.objectContaining({
+    ticketDesk:expect.objectContaining({action:'claim',codes:[code],batchId:desk.batchId,ticketRevision:desk.ticketRevision}),
+  }),expect.any(AbortSignal)))
+})
+
 it('opens an event manager session and never fetches the roster',async()=>{
   const api=await setup()
   expect(api.desk).not.toHaveBeenCalled()
@@ -651,6 +664,32 @@ it('does not permit one booking for two versions of the same group',async()=>{
   for(const name of [/合成甲/,/合成乙/])fireEvent.click(screen.getByRole('checkbox',{name}))
   expect(screen.getByText('請確認這些乘客是同一筆付款。')).toBeVisible()
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
+})
+
+it('keeps the assigned purchase draft and requests review when the booking basis changes during renewal', async () => {
+  const api = await setup()
+  vi.useFakeTimers()
+  try {
+    const current = {
+      ...desk, until: new Date(Date.now() + 30000).toISOString(),
+      rows: [desk.rows[0], {...desk.rows[1], purchaseBasis: 'original'}],
+      purchases: [], selectedPurchases: [], nextRef: 'T-0001', nextOrder: 'O-0001',
+    }
+    const updated = {
+      ...current, batchId: crypto.randomUUID(),
+      rows: [desk.rows[0], {...desk.rows[1], purchaseBasis: 'corrected'}],
+    }
+    api.officeView.mockResolvedValueOnce(current).mockResolvedValueOnce(updated)
+    await act(async () => { fireEvent.click(screen.getAllByText('登記購票')[1]) })
+    fireEvent.change(screen.getByLabelText('金額'), {target: {value: '321'}})
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+    expect(within(screen.getByRole('dialog')).getByText('資料已變更，請重新查詢後核對。')).toBeVisible()
+    expect(screen.getByLabelText('金額')).toHaveValue(321)
+    expect(api.officeView.mock.calls.map(([q]) => q.ticketDesk.action)).toEqual(['list', 'charges', 'charges'])
+  } finally {
+    api.unmount()
+    vi.useRealTimers()
+  }
 })
 
 it.each(['recover','expired','revision','revoked'])('captures an unsent foreground purchase on a throttled charges renewal: %s',async scenario=>{

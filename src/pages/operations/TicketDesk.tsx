@@ -39,7 +39,7 @@ type Result={
   purchases?:Purchase[];selectedPurchases?:Purchase[];details?:string[][]
 }
 export type ViewPosition={expires?:number;flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;family:string;home:string;anchor?:string;index?:number}
-type Action='recheck'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
+type Action='recheck'|'claim'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
 type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string}
 type Props={intent?:number;recheckRow?:(code:string)=>string[]|undefined;onChange?:()=>void;api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;focusCode?:string;person?:string}
 function remainingLeg(code:string,purchases:Purchase[]){
@@ -174,7 +174,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     if(active.current&&renewing){tell('正在更新授權，請稍後再試。');return}
     if(!visible()||waiting('ticketDesk')||waiting('summary')||active.current||!authorityId||event.paused||!api.officeView)return
     if(restore&&drafts?.read(draftKey)!==restore){offer(undefined);tell('草稿已失效，請重新查詢。');return}
-    const needsRevision=['previewFlight','applyFlight','charge'].includes(command.action)
+    const needsRevision=['previewFlight','applyFlight','claim','charge'].includes(command.action)
     const ticketRevision=(needsRevision||command.action==='flight')?desk?.ticketRevision:undefined
     if(needsRevision&&(!registrationId(ticketRevision)||!registrationId(desk?.flightRevision))){
       load(undefined);tell('票務版本已失效，請重新查詢。');return
@@ -201,7 +201,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(!registrationId(proofId)||!visible())throw Error()
       if(command.confirmUpdated&&(!desk||Date.parse(desk.until)<=Date.now()||!registrationId(desk.recheckToken)||
           command.recheckToken!==desk.recheckToken||!recheckRow?.(command.codes![0])))throw Error()
-      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['charge','issue'].includes(action)?desk?.batchId:undefined}}
+      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['claim','charge','issue'].includes(action)?desk?.batchId:undefined}}
       if(write&&operationId){
         const prior=savedOperation(scope)
         if(prior){track(prior);load(undefined);tell('請先查詢原操作。');return}
@@ -579,7 +579,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(r=>canRecord(r)&&(!r.paid&&!missingSnapshot(r)||byCode.has(r.code)))
   const notes=(desk.notes??[]).filter(n=>n.code===note)
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
-    if(panel&&!person&&!['note','charges','charge','amend'].includes(command.action)&&!panel.leave())return
+    if(panel&&!person&&!['note','charges','claim','charge','amend'].includes(command.action)&&!panel.leave())return
     const anchor=command.codes?.[0]??codes[0]??position?.anchor
     remember({term,sort,direction,scope,flight,page:current,family:org.family,home:org.home,anchor,index:results.findIndex(r=>r.code===anchor)})
     request(command,shortcut,rejected)
@@ -817,7 +817,11 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         run({action:'charges',codes:[...new Set(group.flatMap(item=>item.lines.map(l=>l.code)))]},p)
       }
       const payer=(p:Purchase)=>p.payer==='office'?tr('辦公室'):desk.rows.find(row=>row.code===p.payer)?.name??roster?.payers?.get(p.payer)??p.payer
-      const booking=!codes.length&&canRecord(r)&&!missingSnapshot(r)&&!r.paid&&!lines.length&&<footer><Button onPress={()=>{expand(undefined);run({action:'charges',codes:[r.code]},null)}}>{tr('登記購票')}</Button></footer>
+      const booking=!codes.length&&canRecord(r)&&!missingSnapshot(r)&&!r.paid&&!lines.length&&<footer>
+        {showDocument&&r.state==='ready'&&r.flightGroup&&<Button variant="secondary"
+          onPress={()=>run({action:'claim',codes:[r.code]})}>{tr('確認開始訂票')}</Button>}
+        <Button onPress={()=>{expand(undefined);run({action:'charges',codes:[r.code]},null)}}>{tr('登記購票')}</Button>
+      </footer>
       function next(){
         const action=(text:string,fn:()=>void)=><button className="annual-action" onClick={fn}>{tr(text)}</button>
         if(!codes.length){

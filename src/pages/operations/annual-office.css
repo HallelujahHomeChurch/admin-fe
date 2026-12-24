@@ -433,3 +433,5 @@
  .annual-window .admin-page-header .annual-summary-slot button{padding-inline:0}
  .annual-window .admin-page-header .annual-summary-slot{margin:0}
 }
+
+.annual-tabs button:enabled { cursor: pointer; }

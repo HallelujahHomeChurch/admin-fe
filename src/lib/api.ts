@@ -156,7 +156,8 @@ export class AdminApi {
   private readonly refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
   overseas(body: unknown,signal: AbortSignal) {
-    return this.request<unknown>('/admin/registrations/overseas', {
+    const photo = ['passportPhotoStatus','passportPhotoRead'].includes((body as {Action?: string})?.Action ?? '')
+    return this.request<unknown>('/admin/registrations/overseas' + (photo ? '/passport-photo' : ''), {
       body, signal, method:'POST', cache:'no-store', redirect:'error', retry:false, csrfRetry:false,
     })
   }

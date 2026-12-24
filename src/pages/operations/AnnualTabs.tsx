@@ -12,7 +12,7 @@ export function AnnualTabs({tab,choose,fees,edit,disabled,studio}:{
 }) {
   const tr=useStaffCopy()
   const {tabs}=useContext(AnnualWorkspace)
-  const nav=<nav className="resource-workspace-nav" aria-label={tr('報名作業')}>
+  const nav=<nav className="resource-workspace-nav annual-tabs" aria-label={tr('報名作業')}>
     {(['名單','訂票','住宿','費用','報名表單'] as const).map(key=>{
       const open=key==='費用'?fees:key==='報名表單'?edit:()=>choose?.(key)
       return (open||key===tab||studio&&key==='報名表單') && <button key={key} disabled={!choose||disabled||key==='住宿'&&!annualRoomManagement}
