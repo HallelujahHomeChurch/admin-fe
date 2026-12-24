@@ -136,6 +136,19 @@ it.each([true,false])('checks passport before embedded booking, matching=%s',asy
   expect(api.officeView).toHaveBeenCalledTimes(2)
 })
 
+it('starts the booking only after confirming the current passenger and batch',async()=>{
+  const api=await setup(false,true)
+  api.officeView.mockResolvedValueOnce(detailFor(desk.rows[0]))
+  fireEvent.click(within(screen.getByText('合成甲').closest('tr') as HTMLElement).getByText('開始訂票'))
+  const confirmed=await within(await screen.findByRole('dialog')).findByRole('button',{name:'確認開始訂票'})
+  expect(api.officeView.mock.calls.map(([body])=>body.ticketDesk.action)).toEqual(['list','detail'])
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'assigned'},...desk.rows.slice(1)]})
+  fireEvent.click(confirmed)
+  await waitFor(()=>expect(api.officeView).toHaveBeenNthCalledWith(3,expect.objectContaining({
+    ticketDesk:expect.objectContaining({action:'claim',codes:[code],batchId:desk.batchId,ticketRevision:desk.ticketRevision}),
+  }),expect.any(AbortSignal)))
+})
+
 it('opens an event manager session and never fetches the roster',async()=>{
   const api=await setup()
   expect(api.desk).not.toHaveBeenCalled()
