@@ -156,3 +156,25 @@ it('allows an earlier passport deadline than locked rooms but never before basic
   expect(deadlines.mock.calls[0][0].passportUntil).toBe('2090-02-28T16:00:00.000Z')
   await screen.findByRole('alert')
 })
+
+it('previews and saves separate February cutoffs without moving registration or basic deadlines', async () => {
+  const previous = { ...target, passportUntil: target.stayChangeUntil }
+  const times = { ...previous, passportUntil: '2090-02-15T16:00:00.000Z', stayChangeUntil: '2090-02-28T16:00:00.000Z' }
+  const preview = { ...event, ...times, previous, changed: ['passportUntil', 'stayChangeUntil'], applied: false }
+  const { deadlines, query, done } = setup(previous)
+  deadlines.mockReset().mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, applied: true })
+  query.mockResolvedValue({ rows: [{ ...event, ...times, controlVersion: crypto.randomUUID() }] })
+
+  fireEvent.change(screen.getByLabelText('海外及特殊狀況護照（含海外團體）'), { target: { value: '2090-02-16T00:00' } })
+  enter('2090-03-01T00:00')
+  click('預覽影響')
+  await screen.findByText('變更 2 / 4')
+  expect(deadlines).toHaveBeenCalledOnce()
+  click('確認儲存')
+  await waitFor(() => expect(done).toHaveBeenCalledOnce())
+  expect(query).toHaveBeenCalledOnce()
+  expect(deadlines.mock.calls.map(([body]) => body)).toEqual(['previewDeadlines', 'setDeadlines'].map(action => ({
+    eventId: event.eventId, eventVersion: event.eventVersion, authorityId: event.authorityId,
+    controlVersion: event.controlVersion, action, ...times,
+  })))
+})
