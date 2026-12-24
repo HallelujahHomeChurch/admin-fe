@@ -789,7 +789,8 @@ it('keeps the worksheet passenger-scoped, including unpaid children and matching
   const doc=new DOMParser().parseFromString(xml,'application/xml')
   expect(doc.querySelector('parsererror')).toBeNull()
   const rows=Array.from(doc.querySelectorAll('Row'),row=>Array.from(row.querySelectorAll('Data'),n=>n.textContent))
-  expect(rows.map(row=>row.length)).toEqual([12,12,12])
+  expect(rows.map(row=>row.length)).toEqual([14,14,14])
+  expect(rows[0].slice(12)).toEqual(['護照英文姓','護照英文名'])
   expect(rows[1][0]).toContain(code)
   expect(rows[1].slice(4,6)).toEqual(['已購票','700'])
   expect(rows[1][9]).toContain('0001')
@@ -914,6 +915,61 @@ it.each(['list','response','blank','conflict','legacy-short'])('discards uncorro
   expect(api.officeView.mock.calls.map(([q])=>q.ticketDesk.action)).toEqual(['list','list','detail'])
 })
 
+it.each([false,true])('checks split names against the list even without englishName (conflict=%s)',async conflict=>{
+  const api=await setup()
+  const person={...desk.rows[1],englishName:undefined,passportSurname:'DE LA',passportGivenNames:'CRUZ JUAN'}
+  const current={...desk,rows:[person],flightGroups:[]}
+  api.officeView.mockResolvedValueOnce(current)
+  fireEvent.click(screen.getByText('重新查詢'))
+  await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
+  const changed=conflict?{...person,passportSurname:'DE LA CRUZ',passportGivenNames:'JUAN'}:person
+  api.officeView.mockResolvedValueOnce({...current,rows:[changed],
+    details:[[other,person.name,'','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','','已交辦']]})
+  fireEvent.click(screen.getByText('合成乙'))
+  if(conflict){
+    await screen.findByText(/查詢失敗/)
+    expect(screen.queryByText('TESTDOC')).toBeNull()
+    return
+  }
+  expect(await screen.findByText('TESTDOC')).toBeVisible()
+  const user=userEvent.setup()
+  await user.click(screen.getByRole('button',{name:'複製護照英文姓'}))
+  expect(await navigator.clipboard.readText()).toBe('DE LA')
+  await user.click(screen.getByRole('button',{name:'複製護照英文名'}))
+  expect(await navigator.clipboard.readText()).toBe('CRUZ JUAN')
+})
+
+it('confirms booking fields for the exact checked passport and reservation',async()=>{
+  const api=await setup()
+  const document=crypto.randomUUID()
+  const person={...desk.rows[0],state:'blocked',englishName:'SAMPLE',passportSurname:'SAMPLE',passportGivenNames:'',
+    passportNameBlank:'given',bookingNamePending:true,canConfirmBookingName:true}
+  const listing={...desk,rows:[person]}
+  api.officeView.mockResolvedValueOnce(listing)
+  fireEvent.click(screen.getByText('重新查詢'))
+  await waitFor(()=>expect(screen.queryByText('合成乙')).toBeNull())
+  api.officeView.mockResolvedValueOnce({...listing,rows:[{...person,passportDocument:document}],
+    details:[[code,person.name,'SAMPLE','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','','待出票方確認填法']]})
+    .mockResolvedValueOnce({...listing,rows:[{...person,state:'ready',bookingNamePending:false}]})
+  fireEvent.click(screen.getByText('合成甲'))
+  await screen.findByText('TESTDOC')
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+  for(const [label,value] of Object.entries({
+    '購票平台':'Example Tickets','平台訂單編號':'ORDER-1','訂位代號':'PNR-1','訂位姓氏':'SAMPLE',
+    '訂位名字':'FNU','確認來源':'Synthetic support','適用的實際承運航段（含轉機）':'DEMO81, DEMO82',
+  })){
+    fireEvent.change(screen.getByLabelText(label),{target:{value}})
+  }
+  fireEvent.change(screen.getByLabelText('航段'),{target:{value:'out'}})
+  fireEvent.click(screen.getByRole('checkbox',{name:/我已向出票方/}))
+  fireEvent.click(screen.getByRole('button',{name:'儲存訂位填法'}))
+  await waitFor(()=>expect(api.officeView.mock.lastCall?.[0].ticketDesk).toMatchObject({
+    action:'confirmName',codes:[code],ticketRevision:desk.ticketRevision,flightRevision:desk.flightRevision,
+    nameConfirmation:{document,platform:'Example Tickets',order:'ORDER-1',bookingCode:'PNR-1',leg:'out',surname:'SAMPLE',
+      givenNames:'FNU',source:'Synthetic support',segments:'DEMO81, DEMO82',allSegmentsConfirmed:true},
+  }))
+})
+
 it('prevents copying a stale passport name when the document disagrees with the list',async()=>{
   const api=await setup()
   const person={...desk.rows[1],englishName:'OLDER NAME'}
@@ -1021,12 +1077,12 @@ it('keeps the return ticket on its leg after splitting and merging',async()=>{
   expect(screen.getByLabelText('電子機票編號')).toHaveValue('BACK2')
   expect(screen.getByLabelText('個別訂位代號（PNR）')).toHaveValue('AB12')
 })
-it('retains single-leg status in all twelve worksheet columns',()=>{
+it('keeps single-leg status in its existing column after adding the two name columns',()=>{
   const xml=workSheet([{ref:'T-0001',order:'O-0001',date:'2026-12-21',payer:code,amount:700,
     lines:[{code,leg:'back',amount:700,ticketNumber:'123-0000000001'}]}],
     [{code,name:'測試',state:'issued',mine:false}],[])
   const data=new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('Row')[1].querySelectorAll('Data')
-  expect(data).toHaveLength(12)
+  expect(data).toHaveLength(14)
   expect(data[4].textContent).toBe('已購回程')
   expect(data[9].textContent).toContain('回程')
 })

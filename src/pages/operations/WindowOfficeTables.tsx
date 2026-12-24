@@ -1,7 +1,8 @@
 import { overseasManagement } from './usePassports'
 import { AnnualLoading } from './AnnualControls'
 import { OperationsSearch } from './OperationsSearch'
-import { passportName, ticketFields, ticketTable } from './passport-name'
+import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
+import { PassportNameRows } from './PassportNameRows'
 import {OfficeClock,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { TicketTracking } from './TicketTracking'
@@ -39,7 +40,8 @@ type Table = OfficeTable
 type Target = components['schemas']['RegistrationOfficeTarget']
 type ReviewLink = {code:string;entryId:string;subjectId:string}
 type DeskTarget = ReviewLink | {code:string;expectedState:'已交辦'|'可訂票'}
-type CheckResult = components['schemas']['RegistrationWindowOfficeResult']
+type OfficeResult = components['schemas']['RegistrationWindowOfficeResult']
+type CheckResult = OfficeResult & {Document: (NonNullable<OfficeResult['Document']> & {NameNeedsCorrection?:boolean}) | null}
 type Check = components['schemas']['RegistrationWindowOfficeCheck']
 // Capability check for the staged operations-client rollout.
 export type OfficeApi = {
@@ -349,6 +351,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         !api.officeCheck || document.hidden) return
     access.cancelInteraction()
     const {target, result: previous} = person
+    if (previous?.Document?.NameNeedsCorrection) return
     const until = previous?.Until ?? table?.until
     if (!until || !(Date.parse(until) > Date.now())) return clear()
     const {entryId, subjectId, snapshotId} = target
@@ -390,7 +393,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       } else {
         const doc = result.Document
         if (!doc || doc.Revision !== snapshotId || !doc.Passport ||
-            ![doc.Name,doc.Birthday,doc.Gender,passportName(doc.Passport),doc.Passport.Number,
+            ![doc.Name,doc.Birthday,doc.Gender,passportName(doc.Passport) || (doc as {NameNeedsCorrection?:boolean}).NameNeedsCorrection &&
+              (doc.Passport.Family || doc.Passport.Given),doc.Passport.Number,
               doc.Passport.Expiry,doc.Passport.IssuingCountry,doc.Passport.Nationality].every(v=>typeof v==='string' && v.trim())) throw Error()
         select({...person,result})
       }
@@ -515,15 +519,16 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         <h3>{tr("核對本場護照 · {0}", selected.label)}</h3>
         {doc ? <>
           <p>{doc.Name} · {doc.Birthday} · {doc.Gender}</p>
-          <p>{tr("護照英文姓名 {0}", passportName(doc.Passport))}</p>
+          <dl><PassportNameRows name={passportName(doc.Passport) || (doc.NameNeedsCorrection ? doc.Passport.Family || doc.Passport.Given : '')}
+            parts={passportDocumentParts(doc.Passport)} copy={!doc.NameNeedsCorrection} /></dl>
           <p>{tr("國籍 {0} 核發國 {1}", passportCountryName(tr.locale, doc.Passport.Nationality), passportCountryName(tr.locale, doc.Passport.IssuingCountry))}</p>
           <p>{tr("護照號碼 {0} 效期 {1}", doc.Passport.Number, doc.Passport.Expiry)}</p>
-          <p>{tr("請逐項核對，確認資料與護照相符。")}</p>
+          <p>{tr(doc.NameNeedsCorrection?'這份舊資料的護照姓名仍需更正。':"請逐項核對，確認資料與護照相符。")}</p>
         </> : null}
       </div>}
       <div className="toolbar-actions">
         {selected ? <>
-          {doc && <Button isDisabled={disabled || !!waiting('confirm')} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
+          {doc && !doc.NameNeedsCorrection && <Button isDisabled={disabled || !!waiting('confirm')} onPress={()=>inspect(selected)}>{tr("確認核對無誤")}</Button>}
           {canViewOriginal&&<Button variant="secondary" isDisabled={disabled||!!waiting('roster')} onPress={viewOriginal}>{tr(modern?'核對報名資料':'查看整筆報名')}</Button>}
           <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>{tr("返回名冊")}</Button>
         </> : <>
@@ -543,7 +548,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
             {booking.recheck&&<p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次訂票只使用剛查詢的新版。')}</p>}
             {ticket&&<div className="office-details annual-ticket">
               {expanded?.code===booking.code?<><Button variant="secondary" onPress={()=>{confirmNew(false);expand(undefined)}}>{tr('隱藏訂票資料')}</Button>
-                <dl>{ticketFields.map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{cell(ticket, i+2)}</dd></div>)}</dl>
+                <dl><PassportNameRows name={cell(ticket,2)} parts={table.passportNames?.[booking.code]} />
+                  {ticketFields.slice(1).map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{cell(ticket, i+3)}</dd></div>)}</dl>
                 {booking.recheck&&<label><input type="checkbox" checked={checkedNew} onChange={e=>confirmNew(e.target.checked)}/>
                   {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料無誤。')}</label>}</>
                 :<Button variant="secondary" onPress={()=>reveal(()=>expand({code:booking.code,panel:'details'}))}>{tr('查看此人訂票資料')}</Button>}
@@ -622,7 +628,9 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                 <tr>
                   {!roster && actions}
                   {columns.map(({key, label}) => <td key={key} data-label={label}>
-                    {roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '11' || table.view === 'missing' && key === '6') ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : cell(row, Number(key))}
+                    {table.view === 'tickets' && key === '2'
+                      ? <dl><PassportNameRows name={row[2]} parts={table.passportNames?.[code]} copy={false} /></dl>
+                      : roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '11' || table.view === 'missing' && key === '6') ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : cell(row, Number(key))}
                   </td>)}
                   {roster && actions}
                 </tr>
