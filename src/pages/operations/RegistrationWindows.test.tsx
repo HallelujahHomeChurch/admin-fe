@@ -104,8 +104,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   }
   await click('預覽排程')
   expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*30.*23:59:59/)
-  const flight = screen.getByText(/機票預設「請辦公室協助訂票」/)
-  expect(flight).toHaveTextContent('「從海外飛行（請洽辦公室）」或「特殊狀況者（請洽辦公室）」')
+  expect(screen.getByText(/機票預設/)).toHaveTextContent('機票預設「教會協助」，也可選「海外」或「特殊狀況」。')
   expect(screen.queryByText(/免[填交]護照資料/)).toBeNull()
   expect(screen.queryByText(/選項為 .*有特殊情況，希望另行聯絡/)).toBeNull()
   expect(screen.getByText(/活動結束後保留 30 天/)).toHaveTextContent(/2027.*5.*9/)
@@ -499,20 +498,24 @@ it('downloads the single server workbook once for a double click, regardless of 
   }
 })
 
-it('shows the three current flight choices on the basic desk', async () => {
-  const api = await setup()
-  const label = '這次的機票如何安排？'
+it.each([true, false])('only shortens current annual flight answers on the basic desk (annual=%s)', async annual => {
+  const api = await setup([], false, {...event, annual})
+  const question = '這次的機票如何安排？'
   const answers = [
-    {label, value:'請辦公室協助訂票'},
-    {label, value:'從海外飛行（請洽辦公室）'},
-    {label, value:'特殊狀況者（請洽辦公室）'},
+    {label:`1 · ${question}`, value:'請辦公室協助訂票'},
+    {label:`2 · ${question}`, value:'從海外飛行（請洽辦公室）'},
+    {label:`3 · ${question}`, value:'特殊狀況者（請洽辦公室）'},
+    {label:`4 · ${question}`, value:'自行購票或有特殊情況'},
+    {label:'其他問題', value:'特殊狀況者（請洽辦公室）'},
   ]
   api.desk.mockResolvedValueOnce({rows:[{...row, mode:'live', answers}], total:1})
   await click(/管理名單/)
   fireEvent.click(await screen.findByText(/查看回答/))
-  expect(await screen.findByText('請辦公室協助訂票')).toBeVisible()
-  expect(screen.getByText('從海外飛行（請洽辦公室）')).toBeVisible()
-  expect(screen.getByText('特殊狀況者（請洽辦公室）')).toBeVisible()
+  await screen.findByText(answers[0].label)
+  const labels = ['教會協助', '海外', '特殊狀況']
+  answers.forEach(({label, value}, i) => {
+    expect(screen.getByText(label).closest('p')).toHaveTextContent(label + '　' + (annual && i < labels.length ? labels[i] : value), {normalizeWhitespace:false})
+  })
 })
 
 it('keeps flight answers per person on the roster and original without enabling document returns for non-bookings', async () => {
@@ -527,7 +530,8 @@ it('keeps flight answers per person on the roster and original without enabling 
     needs: { [codes[2]]: '請留嬰兒床' },
   })
   const buttons = await screen.findAllByRole('button', { name: '查看整筆報名' })
-  flights.forEach((flight, i) => expect(screen.getByText(i === 0 ? '辦公室代訂' : flight).closest('tr')).toHaveTextContent(codes[i]))
+  const labels = ['教會協助', '海外', '特殊狀況']
+  labels.forEach((label, i) => expect(screen.getByText(label).closest('tr')).toHaveTextContent(codes[i]))
   expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
   const participants = flights.map((_, i) => ({
     position: i + 1, state: 'active', subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
@@ -536,9 +540,10 @@ it('keeps flight answers per person on the roster and original without enabling 
   api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
   fireEvent.click(buttons[2])
   expect(await screen.findAllByRole('button', { name: '退回補正' })).toHaveLength(1)
-  flights.forEach((flight, i) => {
+  labels.forEach((label, i) => {
     const person = screen.getByText('家人' + i).parentElement!
-    expect(person).toHaveTextContent(flight)
+    expect(person).toHaveTextContent(label)
+    expect(person).not.toHaveTextContent(flights[i])
     if (i === 0) expect(person).toHaveTextContent('退回補正')
     else expect(person).not.toHaveTextContent('退回補正')
   })
@@ -1049,7 +1054,7 @@ it.each(['姓名', '中文姓名'])('shows a neutral name header for %s and keep
     '姓名','報名編號','報名狀態','購票方式','護照狀態','住宿','處理',
   ])
   expect(screen.getByText('資料已齊，待同工核對')).toBeVisible()
-  expect(screen.getByText('辦公室代訂')).toBeVisible()
+  expect(screen.getByText('教會協助')).toBeVisible()
   expect(screen.queryByText('test@example.org')).toBeNull()
   expect(document.body.textContent).not.toMatch(/合成聯絡人|0912345678/)
   await click('詳細資料')
@@ -1078,7 +1083,8 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
     flightRequests: { [code]: target },
   })
   fireEvent.click(await screen.findByRole('button', { name: '待審 1' }))
-  expect(screen.getByText(/已出票，需追蹤/)).toHaveTextContent(target)
+  expect(screen.getByText(/已出票，需追蹤/)).toHaveTextContent('申請改為 海外')
+  expect(screen.queryByText(/請洽辦公室/)).toBeNull()
   const participants = [{
     position: 1, state: 'active', choice: 'office', ticketChange: 'pending',
     subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
@@ -1087,8 +1093,8 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
   const original = { ...row, mode: 'live', state: 'confirmed', participants }
   api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
   fireEvent.click(screen.getByRole('button', { name: '查看整筆報名' }))
-  fireEvent.click(await screen.findByRole('button', { name: '核准更改機票安排為' + target }))
-  expect(screen.getByText(/確定核准/)).toHaveTextContent(target)
+  fireEvent.click(await screen.findByRole('button', { name: '核准更改機票安排為海外' }))
+  expect(screen.getByText(/確定核准/)).toHaveTextContent('更改機票安排為海外')
 })
 
 const policyEvent = { ...templateSource, officeTables: false, phase: 'open' }

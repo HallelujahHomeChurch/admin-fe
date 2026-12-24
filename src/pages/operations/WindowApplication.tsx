@@ -7,6 +7,7 @@ import type { RegistrationWindowDeskRow as Row } from '@hallelujahhomechurch/ope
 import type { WindowProps } from './RegistrationWindows'
 import { registrationId } from './registration-receipts'
 import { groupLabels, roomDecision } from './annual-stay'
+import { annualFlightLabel } from './annual-flight-copy'
 import { failure, currentRoomLabel, requestLabel, validRoom, type OfficeTable } from './office-rows'
 
 const flightLabels:Record<string,string>={
@@ -129,7 +130,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       const target=person && 'pendingFlightOptionId' in person ? flightLabel(person.pendingFlightOptionId) : undefined
       const current=person && 'flightOptionId' in person ? flightLabel(person.flightOptionId) : undefined
       const operation=person?.state==='append_pending'?'追加家屬':person?.state==='cancel_pending' && state==='取消待審'?'取消報名':
-        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?tr('更改機票安排為{0}', tr(target)):'改為自行購票':
+        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?tr('更改機票安排為{0}', tr(annualFlightLabel(target))):'改為自行購票':
         person?.pendingStay?'同房調整':undefined
       const affected=people.filter(([other])=>other!==code &&
         person?.pendingStay?.affectedPositions?.includes(Number(other.split('-')[1])))
@@ -138,10 +139,10 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
         className={currentPerson&&!single?'annual-current-person':undefined}>
       {!single&&<><strong>{name}</strong>　{code} · {tr(onBusy&&state==='已核准'?'已報名':state)}</>}
       {selectedMember?<>
-      <p>{tr('機票安排')}：{tr(current ?? flight)} · {tr(status)}</p>
+      <p>{tr('機票安排')}：{tr(annualFlightLabel(current ?? flight))} · {tr(status)}</p>
       {(annualRoomManagement||person?.pendingStay||table.stays![code].room)&&<><p>{tr('同房意願')}：{currentRoomLabel({...table.stays![code],room:undefined},tr,groups)}</p>
       <p>{tr('逐晚配房紀錄')}：{table.stays![code].room||tr('尚無配房紀錄')}</p></>}
-      </>:<p>{tr(current ?? flight)} · {tr(status)} · {currentRoomLabel(table.stays![code],tr,groups)}</p>}
+      </>:<p>{tr(annualFlightLabel(current ?? flight))} · {tr(status)} · {currentRoomLabel(table.stays![code],tr,groups)}</p>}
       {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tr("特殊需求　{0}", table.needs[code])}</p>}
       {person?.pendingStay && <p>{tr("申請改為 {0}",requestLabel(person.pendingStay,tr,groups))}
         {affected.map(r=>' · '+r[1]+'（'+r[0]+'）')}</p>}

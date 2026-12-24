@@ -27,6 +27,7 @@ import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
 import { phaseLabel, windowTimes, taipei } from './registration-time'
 import { registrationId } from './registration-receipts'
+import { annualFlightLabel } from './annual-flight-copy'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'intake' | 'all' | 'stay'
 const state = { pending: '待審查', confirmed: '已核准', rejected: '已拒絕', cancel_pending: '取消待審', canceled: '已取消' }
@@ -177,7 +178,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
               if (expanded === row) { access.cancelInteraction(); expand(undefined) }
               else access.verify(() => expand(row))
             }}>{expanded === row ? tr("收起回答") : tr("查看回答")}（{row.answers.length}）</Button>
-            {expanded === row && row.answers.map(({ label, value }, i) => <p key={i}><strong>{label}</strong>　{value}</p>)}
+            {expanded === row && row.answers.map(({ label, value }, i) => {
+              const flight = annual && label.replace(/^\d+ · /, '') === '這次的機票如何安排？' ? annualFlightLabel(value) : value
+              return <p key={i}><strong>{label}</strong>　{flight === value ? value : tr(flight)}</p>
+            })}
           </>}
           {(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
             <Button onPress={() => confirm({ row, decision: 'approve' })}>{tr("核准{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>

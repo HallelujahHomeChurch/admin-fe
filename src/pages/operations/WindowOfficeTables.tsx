@@ -11,6 +11,7 @@ import { AnnualRooms } from './AnnualRooms'
 import { annualRoomManagement } from './annual-room-feature'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { AnnualOffice } from './AnnualOffice'
+import { annualFlightLabel } from './annual-flight-copy'
 import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
 import './office-sort.css'
@@ -69,13 +70,13 @@ function checkTicket(roster:Table|undefined,result:Table,row:string[]) {
   return recheck||!!result.deliveryChanged?.includes(row[0])
 }
 function rosterValue(table: Table, row: string[], key: string, tr: (source: string) => string = text => text) {
-  if (key === '4' && table.flightRequests?.[row[0]]) return tr(row[4].replace(/^已交辦/,'訂票中')) + ' · ' + tr('申請改為') + ' ' + tr(table.flightRequests[row[0]])
+  if (key === '4' && table.flightRequests?.[row[0]]) return tr(row[4].replace(/^已交辦/,'訂票中')) + ' · ' + tr('申請改為') + ' ' + tr(annualFlightLabel(table.flightRequests[row[0]]))
   if (key === 'stay') {
     const stay = table.stays?.[row[0]]
     return stay ? roomLabel(stay,tr) : '—'
   }
-  if (key === '3' && row[3] === '請辦公室協助訂票') return tr('辦公室代訂')
-  return ['2','3','4'].includes(key) ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : row[Number(key)]
+  if (key === '3') return tr(annualFlightLabel(row[3]))
+  return ['2','4'].includes(key) ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : row[Number(key)]
 }
 
 export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, onDecided, onRevoked, fallback }: Scope & {
@@ -436,7 +437,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const filtered = query !== search || !table ? [] : table.rows.filter(row => {
     if (!matchesFilter(table, row, task)) return false
     if (!term) return true
-    const fields = roster ? [...row.slice(0, 12), rosterValue(table, row, '3'), rosterValue(table, row, 'stay')] : row
+    const fields = roster ? [...row.slice(0, 12), rosterValue(table, row, '3'), rosterValue(table, row, '3', tr),
+      row[3] === '請辦公室協助訂票' ? '辦公室代訂' : '', rosterValue(table, row, 'stay')] : row
     return fields.some((value, index) => value.toLowerCase().includes(term) ||
       (table.view === 'tickets' && cell(row, index).toLowerCase().includes(term)))
   })
