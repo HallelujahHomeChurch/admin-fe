@@ -11,6 +11,7 @@ import {analyticsReturnHref, recordingAnalyticsPath} from './recording-analytics
 import {useAuth} from '../../auth/auth-context'
 import {hasPermission} from '../../lib/access-control'
 import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
+import {useReleaseHold} from '../../lib/use-release-hold'
 import {useLocale} from '../../preferences/locale-context'
 import {broadcastLabels,broadcastPhases} from './broadcast-labels'
 import {BroadcastSourceConnection} from './BroadcastSourceConnection'
@@ -100,6 +101,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const dirty=metadataDirty||coverDirty||keyDirty
  useEffect(()=>{onDirtyChange?.(dirty||Boolean(busy));return()=>onDirtyChange?.(false)},[dirty,busy,onDirtyChange])
  const unsaved=useUnsavedChanges(dirty||nextTitle!==null,Boolean(busy)||navigationBusy),request=useRef<AbortController|null>(null),mutationPending=useRef(false),intents=useRef(new Map<string,MutationIntent>())
+ useReleaseHold(Boolean(broadcast&&['live','start_pending','end_pending'].includes(broadcast.phase)))
  const acceptBroadcast=useCallback((value:BroadcastView,reset=false)=>{
   if(current.current&&value.revision<current.current.revision)return
   if(value.phase==='live'&&!observedLive.current){

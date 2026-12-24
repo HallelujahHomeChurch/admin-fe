@@ -1,3 +1,4 @@
+import { useReleaseHold } from '../lib/use-release-hold'
 import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
 import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Save, Send } from 'lucide-react'
@@ -182,6 +183,7 @@ function CampaignDraftEditorPage() {
     return () => { active = false; if (timer) window.clearTimeout(timer) }
   }, [campaignId, deliveryPage, isCreating, itemStatus, cmsApi, deliverySort, deliveryDirection, saving, readProblem])
 
+  useReleaseHold(isDirty || saving)
   useEffect(() => { if (!isDirty) return; const guard = (event: BeforeUnloadEvent) => event.preventDefault(); window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard) }, [isDirty])
 
   async function save(event: React.FormEvent) {
@@ -307,6 +309,7 @@ function CustomNotificationComposer() {
   const sent = useRef(false)
   const dirty = Boolean(name || Object.values(translations).some(value => value.subject || value.body)
     || target.audienceType !== 'newsletter' || target.channel !== 'both')
+  useReleaseHold(dirty || saving)
   const blocker = useBlocker(() => dirty && !sent.current)
   useEffect(() => {
     if (!dirty) return
