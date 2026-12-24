@@ -416,7 +416,7 @@ it('focuses ticket assignment on entry and restores the trigger on cancellation'
   expect(screen.queryByText('ORIGINAL NAME')).toBeNull()
   expect(screen.queryByText('VAN TEST')).toBeNull()
   await click('查看護照姓名')
-  expect(screen.getByText('ORIGINAL NAME')).toBeVisible()
+  expect(await screen.findByText('ORIGINAL NAME')).toBeVisible()
   await click('查看護照姓名')
   expect(screen.queryByText('ORIGINAL NAME')).toBeNull()
   const assign=within(legacy).getByRole('button',{name:'開始訂票'})

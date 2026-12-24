@@ -44,7 +44,7 @@ function readablePart(value:string,limit:number) {
 export function passportNameParts(parts?: PassportNameParts) {
   const {surname, givenNames, blank} = parts ?? {}
   if (blank) {
-    if (blank==='family' && surname==='' && givenNames && readablePart(givenNames,128)) return {surname,givenNames,blank}
+    if (blank==='family' && surname==='' && givenNames && readablePart(givenNames,257)) return {surname,givenNames,blank}
     if (blank==='given' && givenNames==='' && surname && readablePart(surname,128)) return {surname,givenNames,blank}
     return
   }

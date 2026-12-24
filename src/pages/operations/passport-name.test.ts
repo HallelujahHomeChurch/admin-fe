@@ -25,6 +25,11 @@ it('keeps joiners, punctuation, mononyms and 257 Unicode code points intact',()=
   for(const name of ['QA\u200cNAME','QA\u200dNAME','LEE A/L TEST','SUKARNO',"O'BRIEN-WU,  X",'界'.repeat(257),'𠮷'.repeat(257)]){
     expect(verifiedTicketRow(detail(name),name).row[2]).toBe(name)
   }
+  const name='𠮷'.repeat(257)
+  const parts={surname:'',givenNames:name,blank:'family'}
+  expect(verifiedTicketRow(detail(name),name,parts)).toEqual({row:detail(name),parts})
+  const tooLong=name+'X'
+  expect(()=>verifiedTicketRow(detail(tooLong),tooLong,{...parts,givenNames:tooLong})).toThrow()
 })
 it('rejects unrepresentable or overlong names even when both sources agree',()=>{
   for(const name of ['', '—',' A','A\u3000','QA\nNAME','QA\u202eNAME','A\u200b','A\ufffe','A\uffff','A\ud800','_x0041_','A_XabCd_','界'.repeat(258),'𠮷'.repeat(258)]){
