@@ -403,14 +403,28 @@ it('focuses ticket assignment on entry and restores the trigger on cancellation'
   await click(/管理名單/)
   await screen.findByText('正式報名表格')
   api.officeView.mockResolvedValueOnce({...event, view:'tickets', batchId:crypto.randomUUID(), until:new Date(Date.now()+60000).toISOString(),
-    headers:ticketColumns, rows:[['A','合成甲',...Array(9).fill('-'),'可訂票']]})
+    headers:ticketColumns, rows:[['A','合成甲','ORIGINAL NAME',...Array(8).fill('-'),'可訂票'],
+      ['B','合成乙','VAN TEST',...Array(8).fill('-'),'可訂票']],
+    passportNames:{B:{surname:'VAN',givenNames:'TEST'}}})
   await click('代訂機票')
   api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
-  await click('開始訂票')
+  expect(await screen.findByRole('columnheader',{name:'護照英文姓'})).toBeVisible()
+  expect(screen.getByRole('columnheader',{name:'護照英文名'})).toBeVisible()
+  const legacy=screen.getByText('合成甲').closest('tr')!
+  const split=screen.getByText('合成乙').closest('tr')!
+  expect(Array.from(split.cells).slice(3,5).map(cell=>cell.textContent)).toEqual(['VAN','TEST'])
+  expect(screen.queryByText('ORIGINAL NAME')).toBeNull()
+  expect(screen.queryByText('VAN TEST')).toBeNull()
+  await click('查看護照姓名')
+  expect(await screen.findByText('ORIGINAL NAME')).toBeVisible()
+  await click('查看護照姓名')
+  expect(screen.queryByText('ORIGINAL NAME')).toBeNull()
+  const assign=within(legacy).getByRole('button',{name:'開始訂票'})
+  fireEvent.click(assign)
   const recipient = await screen.findByLabelText('承辦人')
   expect(recipient.closest('fieldset')).toHaveFocus()
   await click('取消')
-  expect(screen.getByRole('button',{name:'開始訂票'})).toHaveFocus()
+  expect(assign).toHaveFocus()
   expect(api.officeView).toHaveBeenCalledTimes(1)
 })
 

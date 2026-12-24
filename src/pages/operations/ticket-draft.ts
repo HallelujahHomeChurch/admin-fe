@@ -32,6 +32,7 @@ export function useTicketDraft(){return useContext(DraftContext)}
 export function draftBasis(codes:string[],desk:{
   ticketRevision?:string;flightRevision?:string;rows:{purchaseBasis?:string;code:string;state:string;bookingState?:string;flightGroup?:{id:string;version:string}}[]
   selectedPurchases?:Purchase[];purchases?:Purchase[]
+  bookingNameInstructions?:Record<string,{id:string}>
 }){
   if(!desk.ticketRevision||!desk.selectedPurchases||!desk.purchases)return
   const rows=codes.map(code=>desk.rows.find(row=>row.code===code))
@@ -39,7 +40,7 @@ export function draftBasis(codes:string[],desk:{
   const revisions=(items:Purchase[])=>items.map(p=>[p.ref,p.revision,p.lines.map(l=>[l.code,l.leg,l.amount]).sort()]).sort()
   const related=desk.purchases.filter(p=>p.lines.some(l=>codes.includes(l.code)))
   if([...related,...desk.selectedPurchases].some(p=>!p.revision))return
-  return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.purchaseBasis,r?.flightGroup?.id,r?.flightGroup?.version]),revisions(desk.selectedPurchases),revisions(related)])
+  return JSON.stringify([desk.ticketRevision,desk.flightRevision,rows.map(r=>[r?.code,r?.state,r?.purchaseBasis,r?.flightGroup?.id,r?.flightGroup?.version,r&&desk.bookingNameInstructions?.[r.code]?.id]),revisions(desk.selectedPurchases),revisions(related)])
 }
 
 export const identifier=/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/

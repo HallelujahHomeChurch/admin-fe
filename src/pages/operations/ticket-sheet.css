@@ -7,8 +7,8 @@
 .ticket-tools[data-embedded=true]>:first-child{margin:0}
 .ticket-work .ticket-bar .annual-shortcuts{flex-wrap:wrap;max-width:100%}
 .ticket-work .ticket-bar .annual-shortcuts button{flex:none}
-.ticket-work .annual-grid.booking-list .annual-line{grid-template-columns:1.12fr 1.6fr 1fr .74fr 1.1fr 6.2rem}
-.ticket-work .annual-grid.booking-list.multiple .annual-line{grid-template-columns:1.12fr 1.5fr .78fr 1fr .74fr 1.1fr 6.2rem}
+.ticket-work .annual-grid.booking-list .annual-line{grid-template-columns:1.12fr .8fr .8fr 1fr .74fr 1.1fr 6.2rem}
+.ticket-work .annual-grid.booking-list.multiple .annual-line{grid-template-columns:1.12fr .75fr .75fr .78fr 1fr .74fr 1.1fr 6.2rem}
 .booking-list .annual-name{display:flex;align-items:center;gap:.5rem}
 .booking-list .annual-name button{text-align:start;min-height:44px}
 .ticket-work .booking-list .annual-name input{flex:none;width:1rem;height:1rem;margin:0}

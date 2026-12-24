@@ -1,6 +1,7 @@
 import {roomDecision,type RoomIntent} from './annual-stay'
 import type { components } from '@hallelujahhomechurch/operations-client'
 import { registrationId } from './registration-receipts'
+import type { PassportNameParts } from './passport-name'
 
 export type Stay = RoomIntent & { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:RoomIntent & {choice:Stay['choice'];groupId?:string} }
 export type FollowUp={bookingId:string;trackingVersion:string;revision:string;recipient:string;outcome?:'office'|'member'|'resolved';followAt?:string}
@@ -33,6 +34,7 @@ function validCase(value:OfficeCase) {
     !!value.followAt && Number.isFinite(Date.parse(value.followAt))
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  passportNames?:Record<string,PassportNameParts>
   participantRefs?:Record<string,{entryId:string;subjectId:string}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>

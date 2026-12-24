@@ -2,7 +2,8 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Image as ImageIcon} from 'lucide-react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {registrationId} from './registration-receipts'
-import {passportName} from './passport-name'
+import {passportDocumentParts, passportName} from './passport-name'
+import {PassportNameRows} from './PassportNameRows'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {localTime} from './annual-deadlines'
 import {passportLabels} from './passport-status'
@@ -11,6 +12,9 @@ import type {Person, PassportAccess} from './usePassports'
 
 type DocumentFields = {
   PassportName?: string
+  NameBlank?: string
+  UnsplitName?: string
+  NameNeedsCorrection?: boolean
   Family: string
   Given: string
   Number: string
@@ -124,7 +128,7 @@ export function PassportDetail({
         const data = value as DocumentFields
         if (
           !data ||
-          !passportName(data).trim() ||
+          !(passportName(data) || data.NameNeedsCorrection === true && (data.Family || data.Given || data.PassportName)) ||
           !['Number', 'Expiry', 'Nationality', 'IssuingCountry'].every(
             (k) => typeof data?.[k as keyof DocumentFields] === 'string',
           ) ||
@@ -228,8 +232,7 @@ export function PassportDetail({
             doc && (
               <>
                 <dl>
-                  <dt>{tr('護照英文姓名')}</dt>
-                  <dd>{passportName(doc)}</dd>
+                  <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
                   <dt>{tr('護照號碼')}</dt>
                   <dd>{doc.Number}</dd>
                   <dt>{tr('護照效期')}</dt>
@@ -239,6 +242,7 @@ export function PassportDetail({
                   <dt>{tr('核發國')}</dt>
                   <dd>{doc.IssuingCountry}</dd>
                 </dl>
+                {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
                 <Button variant="ghost" onPress={reset}>
                   {tr('隱藏護照')}
                 </Button>

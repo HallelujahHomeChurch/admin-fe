@@ -1,7 +1,8 @@
 import { AnnualLoading,AnnualMore,AnnualRefresh } from './AnnualControls'
-import { Check, Copy, MessageSquare, Plane } from 'lucide-react'
+import { MessageSquare, Plane } from 'lucide-react'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ticketColumns as columns, verifiedTicketRow } from './passport-name'
+import { ticketColumns as columns, verifiedTicketRow, type PassportNameParts } from './passport-name'
+import { CopyField, PassportNameRows } from './PassportNameRows'
 import {Sheet} from './AnnualGrid'
 import {AnnualMatrix,TicketPassenger,useTicketColumns} from './AnnualMatrix'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
@@ -16,7 +17,7 @@ import {createPortal} from 'react-dom'
 import { draftBasis, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
 import { TicketReport } from './TicketReport'
 import { legs } from './fees/ledger'
-import { downloadTickets, legStatus, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
+import { downloadTickets, legStatus, passengerPassportParts, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, PaginationBar, Checkbox, Select } from '@hallelujahhomechurch/ui'
@@ -27,6 +28,7 @@ import { useSettingsRequest } from './settings-busy'
 import { registrationFailureStatus, registrationId } from './registration-receipts'
 import { affiliation, minor, useAffiliation } from './Affiliation'
 import { TicketPurchase, type Purchase } from './TicketPurchase'
+import { BookingNameForm, type BookingNameConfirmation, type BookingNameInstruction } from './BookingNameForm'
 import type { AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 import './annual-office.css'
@@ -37,10 +39,11 @@ type Result={
   ticketRevision?:string;eventId:string;eventVersion:string;until:string;batchId:string;rows:Passenger[]
   nextRef?:string;nextOrder?:string;notes?:Note[];flightChangesEnabled?:boolean;legacyFlightEnabled?:boolean;flightGroups?:GroupFlight[];flightRevision?:string;flightPreview?:{token:string;affected:number;unassigned:number;locked:number};flight?:Record<string,string>;completed?:boolean
   purchases?:Purchase[];selectedPurchases?:Purchase[];details?:string[][]
+  bookingNameInstructions?:Record<string,BookingNameInstruction>
 }
 export type ViewPosition={expires?:number;flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;family:string;home:string;anchor?:string;index?:number}
-type Action='recheck'|'claim'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'status'
-type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string}
+type Action='recheck'|'claim'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'confirmName'|'status'
+type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string;nameConfirmation?:BookingNameConfirmation;nameConfirmations?:Record<string,string>}
 type Props={intent?:number;recheckRow?:(code:string)=>string[]|undefined;onChange?:()=>void;api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;focusCode?:string;person?:string}
 function remainingLeg(code:string,purchases:Purchase[]){
   const legs=new Set(purchases.flatMap(p=>p.lines.filter(l=>l.code===code).map(l=>l.leg)))
@@ -54,7 +57,8 @@ function issued(row:Passenger){
   return row.state==='issued'||row.state==='blocked'&&row.bookingState==='issued'
 }
 const allowsChoice=(d:Result,manager:boolean)=>manager&&!!d.flightChangesEnabled&&!!d.flightRevision&&!!d.flightGroups?.length
-const recordable=(r:Passenger,d:Result,manager:boolean)=>(r.state==='ready'&&(!!r.flightGroup||(!r.flightLocked&&allowsChoice(d,manager))))||r.state==='assigned'||issued(r)
+const recordable=(r:Passenger,d:Result,manager:boolean)=>!r.bookingNamePending&&
+  ((r.state==='ready'&&(!!r.flightGroup||(!r.flightLocked&&allowsChoice(d,manager))))||r.state==='assigned'||issued(r))
 const reads=new Set<Action>(['recheck','previewFlight','list','detail','charges','reconcile','status'])
 // Persist only an opaque operation ID. A hidden tab discards all desk data.
 function savedOperation(key:string){
@@ -174,7 +178,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     if(active.current&&renewing){tell('正在更新授權，請稍後再試。');return}
     if(!visible()||waiting('ticketDesk')||waiting('summary')||active.current||!authorityId||event.paused||!api.officeView)return
     if(restore&&drafts?.read(draftKey)!==restore){offer(undefined);tell('草稿已失效，請重新查詢。');return}
-    const needsRevision=['previewFlight','applyFlight','claim','charge'].includes(command.action)
+    const needsRevision=['previewFlight','applyFlight','claim','charge','confirmName'].includes(command.action)
     const ticketRevision=(needsRevision||command.action==='flight')?desk?.ticketRevision:undefined
     if(needsRevision&&(!registrationId(ticketRevision)||!registrationId(desk?.flightRevision))){
       load(undefined);tell('票務版本已失效，請重新查詢。');return
@@ -221,24 +225,35 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         if(!Array.isArray(next.details)||next.details.length!==1)throw Error()
         const passenger=next.rows.find(r=>r.code===code)
         if(!code||!passenger)throw Error()
-        const row=verifiedTicketRow(next.details[0],passenger.englishName)
+        const supplied=passenger.passportSurname!==undefined||passenger.passportGivenNames!==undefined
+          ? {surname:passenger.passportSurname,givenNames:passenger.passportGivenNames,blank:passenger.passportNameBlank}
+          : undefined
+        const {row,parts}=verifiedTicketRow(next.details[0],passenger.englishName,supplied)
         // Roster rechecks may open directly without an earlier ticket list.
         const listed=desk?.rows.find(r=>r.code===code)
         if(row[0]!==code||row[1]!==passenger.name||
-          (listed&&(listed.englishName!==row[2]||listed.name!==row[1])))throw Error()
+          (listed&&(listed.name!==row[1]||!matchesPassengerName(listed,row[2],parts))))throw Error()
         next.details=[row]
         if(action==='detail'){
           const expected=detail?.person
+          const pendingName=passenger.bookingNamePending===true&&expected?.bookingNamePending===true
+          const booking=next.bookingNameInstructions?.[code]
+          const progress=pendingName&&passenger.bookingState==='assigned'?'已交辦':
+            ({ready:'可訂票',assigned:'已交辦',issued:'已出票',blocked:'待出票方確認填法'})[passenger.state]
           if(!detail||!expected||!desk||expected.code!==code||expected.name!==passenger.name||
-            !listed||expected.englishName!==row[2]||
-            expected.state!==passenger.state||passenger.state==='blocked'||passenger.changed||next.recheckToken||
+            !listed||!matchesPassengerName(expected,row[2],parts)||
+            expected.state!==passenger.state||passenger.state==='blocked'&&!pendingName||passenger.changed&&!pendingName||next.recheckToken||
             !registrationId(next.ticketRevision)||next.ticketRevision!==desk.ticketRevision||
             !registrationId(next.flightRevision)||next.flightRevision!==desk.flightRevision||
-            row[11]!==({ready:'可訂票',assigned:'已交辦',issued:'已出票'})[passenger.state]||
+            row[11]!==progress||
+            booking&&(!registrationId(booking.id)||booking.document!==passenger.passportDocument)||
             !row.slice(2,9).every(v=>v.trim()))throw Error()
-          detail.show(row,Date.parse(next.until))
+          detail.show(row,Date.parse(next.until),parts,registrationId(passenger.passportDocument)?passenger.passportDocument:undefined,booking)
           return
         }else{
+          passenger.passportSurname=parts?.surname
+          passenger.passportGivenNames=parts?.givenNames
+          passenger.passportNameBlank=parts?.blank
           const person=recheckRow?.(code)
           if(!person||!passenger.canRecheck||!passenger.changed||passenger.state!=='blocked'||(!passenger.flightGroup&&!allowsChoice(next,manager))||
             !registrationId(next.recheckToken)||!registrationId(next.batchId)||!registrationId(next.ticketRevision)||!registrationId(next.flightRevision)||
@@ -384,45 +399,28 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
   return person?<Sheet title={tr('同工備註')} busy={busy} close={back}>{content}</Sheet>:content
 }
 
-type DetailRead={person:Passenger;signal:AbortSignal;show:(row:string[],until:number)=>void}
+type DetailRead={person:Passenger;signal:AbortSignal;show:(row:string[],until:number,parts?:PassportNameParts,document?:string,booking?:BookingNameInstruction)=>void}
 type ReadDetail=(detail:DetailRead)=>Promise<void>
 
-function CopyField({value,label}:{value:string;label:string}){
-  const tr=useStaffCopy()
-  const [state,setState]=useState<'idle'|'copied'|'failed'>('idle')
-  useEffect(()=>{
-    if(state!=='copied')return
-    const timer=setTimeout(()=>setState('idle'),2500)
-    return ()=>clearTimeout(timer)
-  },[state])
-  const copied=state==='copied'
-  return <>
-    <Button type="button" size="sm" variant="ghost" className="ticket-copy"
-      aria-label={tr(label)} data-copied={copied} onPress={async()=>{
-        setState('idle')
-        try{await navigator.clipboard.writeText(value);setState('copied')}
-        catch{setState('failed')}
-      }}>
-      {copied?<Check aria-hidden size={19} strokeWidth={2.5}/>:<Copy aria-hidden size={17}/>}
-    </Button>
-    <span role="status" className={state==='failed'?'copy-error':'hhc-sr-only'}>{state==='failed'?tr('請選取文字複製'):copied?tr('已複製'):''}</span>
-  </>
+function matchesPassengerName(person:Passenger,name:string,parts?:PassportNameParts){
+  if(person.passportSurname===undefined&&person.passportGivenNames===undefined)return person.englishName===name
+  return !!parts&&person.passportSurname===parts.surname&&person.passportGivenNames===parts.givenNames&&person.passportNameBlank===parts.blank
 }
 
 // The sheet owns the only document copy. Never store it in queue/draft state.
-function PassengerDocument({person,read,children}:{person:Passenger;read:ReadDetail;children?:React.ReactNode}){
+function PassengerDocument({person,read,confirmName,children}:{person:Passenger;read:ReadDetail;confirmName:(input:BookingNameConfirmation)=>void;children?:React.ReactNode}){
   const tr=useStaffCopy()
-  const [data,setData]=useState<{person:Passenger;row:string[]|null}>()
+  const [data,setData]=useState<{person:Passenger;row:string[]|null;parts?:PassportNameParts;document?:string;booking?:BookingNameInstruction}>()
   const row=data?.person===person?data.row:undefined
   const request=useEffectEvent(read)
   useLayoutEffect(()=>{
     const controller=new AbortController()
     let timer:ReturnType<typeof setTimeout>|undefined
     let shown=false
-    void request({person,signal:controller.signal,show:(values,until)=>{
+    void request({person,signal:controller.signal,show:(values,until,parts,document,booking)=>{
       if(controller.signal.aborted)return
       shown=true
-      setData({person,row:values})
+      setData({person,row:values,parts,document,booking})
       timer=setTimeout(()=>setData({person,row:null}),Math.max(0,until-Date.now()))
     }}).finally(()=>{if(!shown&&!controller.signal.aborted)setData({person,row:null})})
     return ()=>{controller.abort();clearTimeout(timer)}
@@ -430,10 +428,12 @@ function PassengerDocument({person,read,children}:{person:Passenger;read:ReadDet
   if(!row)return <p role="status">{tr(row===null?'目前無法顯示護照資料，請重新開啟詳情。':'正在讀取護照資料')}</p>
   return <section className="ticket-detail">
     <h4>{tr('護照資料')}</h4>
-    <dl>{[2,6,8,3,4,5,7,9,10].map(i=><div key={i}>
+    <dl><PassportNameRows name={row[2]} parts={data?.parts} />
+    {[6,8,3,4,5,7,9,10].map(i=><div key={i}>
       <dt>{tr(columns[i])}</dt><dd>{row[i]||'—'}
-      {(i===2||i===6)&&row[i]&&row[i]!=='-'&&row[i]!=='—'&&<CopyField value={row[i]} label={i===2?'複製護照英文姓名':'複製護照號碼'}/>}</dd>
+      {i===6&&row[i]&&row[i]!=='-'&&row[i]!=='—'&&<CopyField value={row[i]} label="複製護照號碼"/>}</dd>
     </div>)}</dl>
+    {person.canConfirmBookingName&&data?.document&&<BookingNameForm key={data.document} document={data.document} value={data.booking} save={confirmName} />}
     {children}
   </section>
 }
@@ -468,9 +468,9 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const [expanded,expand]=useState<string|undefined>(start)
   const grid=useRef<HTMLDivElement>(null)
   const [scope,filter]=useState(position?.scope??'全部')
-  const [sort,order]=useState(position?.sort??'編號')
+  const [sort,order]=useState(position?.sort==='英文名字'?'護照英文姓':position?.sort??'編號')
   const [direction,setDirection]=useState<SortDirection>(position?.direction??'asc')
-  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
+  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','護照英文姓','護照英文名','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
   function changeSort(key:string){
     verify(()=>{order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');search(input);go(1)})
   }
@@ -508,7 +508,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       case '兒童年齡':return r.age
       case '訂單進度':return ticketProgress(r,tr)
       case '金額':return lines?.reduce((total,item)=>total+item.line.amount,0)
-      case '英文名字':return r.englishName
+      case '護照英文姓':return passengerPassportParts(r)?.surname
+      case '護照英文名':return passengerPassportParts(r)?.givenNames
       case '購票日期':return lines?.map(l=>l.purchase.purchaseDate||l.purchase.date).sort()[0]
       case '訂單編號':return lines?.map(l=>l.purchase.platformOrder).join()
       case '電子機票編號':return lines?.map(l=>l.line.ticketNumber).join()
@@ -530,7 +531,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     byCode.set(line.code,list)
   }
   const matching=input!==term?[]:sortTableRows(rows.filter(r=>(!flight||(r.flightGroup?.id??'pending')===flight)&&org.matches(r.groups)&&
-    [r.name,r.code,affiliation(r.groups),r.englishName,r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,
+    [r.name,r.code,affiliation(r.groups),r.englishName,r.passportSurname,r.passportGivenNames,r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platform,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))),values,direction,tr.locale)
   const results=matching.filter(filters[scope]??filters['全部'])
@@ -579,7 +580,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const canRecordSelection=selected.length===codes.length&&selected.length>0&&selected.every(r=>canRecord(r)&&(!r.paid&&!missingSnapshot(r)||byCode.has(r.code)))
   const notes=(desk.notes??[]).filter(n=>n.code===note)
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
-    if(panel&&!person&&!['note','charges','claim','charge','amend'].includes(command.action)&&!panel.leave())return
+    if(panel&&!person&&!['note','charges','claim','charge','amend','confirmName'].includes(command.action)&&!panel.leave())return
     const anchor=command.codes?.[0]??codes[0]??position?.anchor
     remember({term,sort,direction,scope,flight,page:current,family:org.family,home:org.home,anchor,index:results.findIndex(r=>r.code===anchor)})
     request(command,shortcut,rejected)
@@ -662,6 +663,18 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   }
   let form
   if(editing!==undefined){
+    const instructions=editing?[]:selected.flatMap(r=>{
+      const booking=desk.bookingNameInstructions?.[r.code]
+      return booking&&registrationId(booking.id)?[{r,booking}]:[]
+    })
+    const nameConfirmations=instructions.length
+      ? Object.fromEntries(instructions.map(({r,booking})=>[r.code,booking.id]))
+      : undefined
+    const defaultLegs=editing?undefined:Object.fromEntries(codes.map(code=>{
+      const remaining=remainingLeg(code,purchases??[])
+      const confirmed=desk.bookingNameInstructions?.[code]?.leg
+      return [code,remaining??(confirmed==='out'||confirmed==='back'?confirmed:undefined)]
+    }))
     form=<>
     {(busy||renewing||notice)&&<p role="status">{busy?tr('核對權限與資料中…'):renewing?tr('正在更新授權，請稍後再試。'):tr(notice)}</p>}
     {editable.length>0&&multi&&<div className="purchase-flight">
@@ -672,12 +685,20 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         placeholder={tr('選擇航班')} selectedKey={individualChoice(r)} items={flightOptions}
         onSelectionChange={id=>{dirty.current=true;setIndividual({...individual,[r.code]:id})}}/>)}
     </div>}
-    <PurchaseRoute passengers={editing?selected.filter(r=>editing.lines.some(l=>l.code===r.code)):routed} choosing={routeRequired}/>
-    <TicketPurchase receiptKey={receiptKey} dirty={dirty} defaultLegs={editing?undefined:Object.fromEntries(codes.map(c=>[c,remainingLeg(c,purchases??[])]))} pending={busy||renewing||routeRequired||selected.some(r=>!!blocked(r))} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&keepMixed} restore={restored} stash={fields=>{
+     <PurchaseRoute passengers={editing?selected.filter(r=>editing.lines.some(l=>l.code===r.code)):routed} choosing={routeRequired}/>
+    {instructions.map(({r,booking})=><section key={r.code} className="ticket-detail">
+      <h4>{r.name} · {tr('出票方確認的姓名填法')}</h4>
+      <p>{booking.platform} · {booking.order} · {booking.bookingCode} · {tr(legs[booking.leg])} · {booking.segments}</p>
+      <dl>
+        <div><dt>{tr('訂位姓氏')}</dt><dd>{booking.surname||'—'}</dd></div>
+        <div><dt>{tr('訂位名字')}</dt><dd>{booking.givenNames||'—'}</dd></div>
+      </dl>
+    </section>)}
+    <TicketPurchase receiptKey={receiptKey} dirty={dirty} defaultLegs={defaultLegs} pending={busy||renewing||routeRequired||instructions.some(({r})=>!!changes[r.code])||selected.some(r=>!!blocked(r))} capture={capture} payerPanel={roster?.payerPanel} mixed={!editing&&keepMixed} restore={restored} stash={fields=>{
       const draft=snapshot(fields)
       if(draft)drafts?.save(draft)
     }} headingRef={formStart} cancel={closePurchase} manager={manager} history={purchases??authorized} nextOrder={desk.nextOrder} nextRef={desk.nextRef} names={new Map([...(roster?.payers??[]),...desk.rows.map(r=>[r.code,r.name] as const)])} existing={editing??undefined} codes={codes} save={(purchase,fields)=>run({
-      action:editing?'amend':'charge',...(desk.recheckToken?{confirmUpdated:true as const,recheckToken:desk.recheckToken}:{}),flightGroupIds,mixedReceipt:!editing&&keepMixed||undefined,completeBooking:editing?undefined:true,purchase,codes:editing?
+      action:editing?'amend':'charge',...(desk.recheckToken?{confirmUpdated:true as const,recheckToken:desk.recheckToken}:{}),flightGroupIds,nameConfirmations,mixedReceipt:!editing&&keepMixed||undefined,completeBooking:editing?undefined:true,purchase,codes:editing?
         [...new Set(authorized?.filter(p=>p.order===editing.order).flatMap(p=>p.lines.map(l=>l.code)))]:codes
     },undefined,snapshot(fields))}/>
     </>
@@ -689,7 +710,13 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     <h3 tabIndex={-1} ref={formStart}>{tr('乘客資料')}</h3>
     {updatedCode&&<><p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次訂票只使用剛查詢的新版。')}</p>
       {updatedFlight?<p>{flightLabel(updatedFlight)} · {itinerary(updatedFlight.flight)}</p>:<p>{tr('請在登記購票時選擇航班。')}</p>}</>}
-    {desk.details?.map(row=><dl key={row[0]}>{row.map((v,i)=><div key={i}><dt>{tr(columns[i])}</dt><dd>{i===11&&v==='已交辦'?tr('待購票'):v}</dd></div>)}</dl>)}
+    {desk.details?.map(row=>{
+      const passenger=desk.rows.find(r=>r.code===row[0])
+      return <dl key={row[0]}>
+        <PassportNameRows name={row[2]} parts={passenger&&passengerPassportParts(passenger)} />
+        {row.map((v,i)=>i!==2&&<div key={i}><dt>{tr(columns[i])}</dt><dd>{i===11&&v==='已交辦'?tr('待購票'):v}</dd></div>)}
+      </dl>
+    })}
     {updatedCode&&<><label><Checkbox checked={updated} onChange={e=>confirmUpdate(e.target.checked)}/>
       {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料。')}</label>
       <Button isDisabled={!updated||!checked} onPress={()=>edit(null)}>{tr('登記購票')}</Button></>}
@@ -794,16 +821,17 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         disabled={!pageCodes.length||combined.length>100} checked={pageSelected}
         ref={el=>{if(el)el.indeterminate=!pageSelected&&pageCodes.some(c=>codes.includes(c))}}
         onChange={e=>select(e.target.checked?combined:codes.filter(c=>!pageCodes.includes(c)))}/>}
-      headers={['姓名','英文姓名',...(multi?['航班']:[]),'購票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
+      headers={['姓名','護照英文姓','護照英文名',...(multi?['航班']:[]),'購票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
     {visible.map(r=>renderRow(r))}
     </AnnualMatrix>
   </>
 
   function renderRow(r:Passenger,details=false){
       const lines=byCode.get(r.code)??[]
+      const parts=passengerPassportParts(r)
       const extra=extras.get(r.code)
       const available=authorizedCodes.has(r.code)&&!blocked(r)
-      const showDocument=!recordOnly&&available&&manager&&(!person||panel?.tab==='ticket')&&r.state!=='blocked'&&!r.changed
+      const showDocument=!recordOnly&&available&&manager&&(!person||panel?.tab==='ticket')&&(r.bookingNamePending||r.state!=='blocked'&&!r.changed)
       const last=desk.notes?.find(n=>n.code===r.code)
       const amount=lines.reduce((sum,l)=>sum+l.line.amount,0).toLocaleString('zh-TW')
       const open=(records=true)=>extra?extra.open('ticket',records):verify(()=>{setRecordOnly(records);expand(r.code)})
@@ -824,7 +852,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       </footer>
       function next(){
         const action=(text:string,fn:()=>void)=><button className="annual-action" onClick={fn}>{tr(text)}</button>
-        if(!codes.length){
+         if(!codes.length){
+           if(r.bookingNamePending&&manager&&available)return action('確認訂位填法',()=>open(false))
           if(blocked(r)&&!lines.length&&extra)return action('處理',()=>extra.open('profile'))
           if(blocked(r)&&!lines.length)return <small>{tr('請至總覽處理')}</small>
           if(unassigned&&!groups.length)return <small>{tr('請先設定航班')}</small>
@@ -836,7 +865,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       }
       const checkbox=<Checkbox aria-label={r.name+' '+r.code} checked={codes.includes(r.code)} disabled={!available||(codes.length>=100&&!codes.includes(r.code))}
             onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/>
-      const name=<button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{(roster||duplicates.has(r.name))&&<small>{r.code}</small>}{roster&&<small>{r.englishName||'—'}</small>}</button>
+      const name=<button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{(roster||duplicates.has(r.name))&&<small>{r.code}</small>}</button>
       const flight=r.flightGroup?.name||tr(r.flightLocked?'歷史航班未知':'—')
       const progress=<div data-label={tr('購票進度')}><StatusBadge tone={blocked(r)||r.state==='blocked'?'danger':issued(r)?'success':filters['待購票'](r)?'warning':'neutral'}>{label}</StatusBadge>
           {!multi&&missingSnapshot(r)&&<small>{tr('歷史航班未知')}</small>}
@@ -850,14 +879,13 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           </div>
           <dl>
             {affiliation(r.groups)&&<div><dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)}</dd></div>}
-            {!showDocument&&<div><dt>{tr('護照英文姓名')}</dt><dd>{r.englishName||'—'}
-              {!recordOnly&&r.englishName&&<CopyField value={r.englishName} label="複製護照英文姓名"/>}</dd>
-            </div>}
+            {!showDocument&&<PassportNameRows name={r.englishName} parts={parts} copy={!recordOnly} />}
             {r.flightGroup?(['out','back'] as const).map(leg=><div key={leg}>
               <dt>{tr(leg==='out'?'去程':'回程')}</dt><dd>{flightLeg(r.flightGroup!.flight,leg)||'—'}</dd>
             </div>):<div><dt>{tr('航班')}</dt><dd>{tr(r.flightLocked?'歷史航班未知':'—')}</dd></div>}
           </dl>
-          {showDocument?<PassengerDocument person={r} read={readDetail}>{booking}</PassengerDocument>:booking}
+           {showDocument?<PassengerDocument person={r} read={readDetail}
+             confirmName={nameConfirmation=>submit({action:'confirmName',codes:[r.code],nameConfirmation})}>{booking}</PassengerDocument>:booking}
           {!codes.length&&!blocked(r)&&<div className="person-actions">
             {r.state==='blocked'&&r.changed&&r.canRecheck&&(r.flightGroup||allowsChoice(desk,manager))&&recheckRow?.(r.code)&&
               <Button onPress={()=>submit({action:'recheck',codes:[r.code]})}>{tr('核對異動資料')}</Button>}
@@ -892,6 +920,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           </footer>
         </Sheet>
       if(roster)return <TicketPassenger key={r.code} columns={visibleColumns} code={r.code} selected={codes.includes(r.code)}
+        surname={parts?.surname} givenNames={parts?.givenNames}
         checkbox={checkbox} name={<>{name}{last&&<button className="matrix-note" aria-label={tr('有備註')} onClick={()=>extra?extra.open('notes'):open()}><MessageSquare size={15} aria-hidden/></button>}</>} flight={flight} progress={progress} action={next()} open={()=>open()}
         expanded={receiptCode===r.code} toggle={lines.length>0&&<button className="matrix-toggle" aria-expanded={receiptCode===r.code} onClick={()=>showReceipt(receiptCode===r.code?undefined:r.code)}>{tr(receiptCode===r.code?'收合購票資料':'展開購票資料')} · NT$ {amount}</button>}
         receipts={lines.map(({purchase:p,line:l})=>[
@@ -902,7 +931,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         ])}>{sheet}</TicketPassenger>
       return <div className="annual-line" tabIndex={-1} data-passenger={r.code} key={r.code}>
         <div className="annual-name">{checkbox}{name}</div>
-        <span data-label={tr('英文姓名')}>{r.englishName||'—'}</span>
+        <span data-label={tr('護照英文姓')}>{parts?.surname||'—'}</span>
+        <span data-label={tr('護照英文名')}>{parts?.givenNames||'—'}</span>
         {multi&&<span data-label={tr('航班')}>{flight}</span>}{progress}
         <span data-label={tr('票款')} className="booking-money" data-empty={!lines.length}>{lines.length?amount:''}</span>
         <div data-label={tr('購票資訊')} data-empty={!lines.length&&!last}>
@@ -927,7 +957,7 @@ function PurchaseRoute({passengers,choosing}:{passengers:Passenger[];choosing?:b
       const flight=people[0].flightGroup?.flight
       return <div key={key} className="purchase-itinerary">
         <div className="purchase-identity">
-          {people.length===1?<><strong>{people[0].name}</strong><span>{people[0].englishName}</span><small>{people[0].code}</small></>:
+          {people.length===1?<><strong>{people[0].name}</strong><small>{people[0].code}</small></>:
           <><strong>{tr('已選 {0} 人',people.length)}</strong><span>{people.map(p=>p.name).join('、')}</span></>}
         </div>
         {flight?<div className="purchase-legs">{(['out','back'] as const).map(leg=>

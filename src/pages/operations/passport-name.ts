@@ -1,6 +1,18 @@
-// Only combine both parts from a legacy, authorized document. A partial
-// legacy value does not prove a mononym. Never derive parts from free text.
-export function passportName(doc:{PassportName?:string;Family:string;Given:string}) {
+export type PassportDocumentName={PassportName?:string;Family:string;Given:string;NameBlank?:string;UnsplitName?:string}
+
+export function passportDocumentParts(doc:PassportDocumentName) {
+  return {surname:doc.Family,givenNames:doc.Given,blank:doc.NameBlank}
+}
+
+// A partial legacy value does not prove that a name field is blank.
+export function passportName(doc:PassportDocumentName) {
+  if (doc.UnsplitName) {
+    return !doc.Family && !doc.Given && !doc.NameBlank && readablePart(doc.UnsplitName,257) ? doc.UnsplitName : ''
+  }
+  if (doc.NameBlank) {
+    const parts=passportNameParts(passportDocumentParts(doc))
+    return parts ? parts.surname || parts.givenNames : ''
+  }
   if (doc.PassportName !== undefined && doc.PassportName !== '') {
     return typeof doc.PassportName === 'string' ? doc.PassportName : ''
   }
@@ -10,6 +22,7 @@ export function passportName(doc:{PassportName?:string;Family:string;Given:strin
 
 export const ticketFields=['護照英文姓名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email']
 export const ticketColumns=['報名編號','姓名',...ticketFields,'訂票狀態']
+export type PassportNameParts = {surname?: string; givenNames?: string; blank?: string}
 
 export function ticketRow(row:string[]) {
   if (!Array.isArray(row)||!row.every(v=>typeof v==='string')) throw Error()
@@ -28,26 +41,51 @@ function readablePart(value:string,limit:number) {
     !/[\p{Cc}\p{Cs}\ufffe\uffff]|(?![\u200c\u200d])\p{Cf}/u.test(value)
 }
 
-// Headerless details cannot prove their layout by length alone: a damaged
-// legacy row can also have 12 fields. Require the authorized passenger name.
-export function verifiedTicketRow(raw:string[],englishName:unknown) {
+export function passportNameParts(parts?: PassportNameParts) {
+  const {surname, givenNames, blank} = parts ?? {}
+  if (blank) {
+    if (blank==='family' && surname==='' && givenNames && readablePart(givenNames,257)) return {surname,givenNames,blank}
+    if (blank==='given' && givenNames==='' && surname && readablePart(surname,128)) return {surname,givenNames,blank}
+    return
+  }
+  if (surname && givenNames && readablePart(surname,128) && readablePart(givenNames,128))
+    return {surname, givenNames}
+}
+
+// Check a typed pair independently of the legacy complete-name field.
+// If there's no typed pair, retain the legacy check for headerless details.
+export function verifiedTicketRow(raw:string[],englishName:unknown,expected?:PassportNameParts) {
   const row=ticketRow(raw)
-  if(raw.length===13&&(!readablePart(raw[2],128)||!readablePart(raw[3],128)))throw Error()
+  const legacy=raw.length===13?passportNameParts({surname:raw[2],givenNames:raw[3]}):undefined
+  if(raw.length===13&&!legacy)throw Error()
+  const parts=passportNameParts(expected)
+  if(expected&&!parts)throw Error()
+  if(parts){
+    const name=[parts.surname,parts.givenNames].filter(Boolean).join(' ')
+    if(legacy&&(legacy.surname!==parts.surname||legacy.givenNames!==parts.givenNames))throw Error()
+    if(row[2]&&row[2]!==name)throw Error()
+    return {row:[row[0],row[1],name,...row.slice(3)],parts}
+  }
   if(!readablePart(row[2],257)||englishName!==row[2])throw Error()
-  return row
+  return {row,parts:legacy}
 }
 
 // The former 13-column layout is accepted during rollout. Never shift
 // a document number or a booking status across an unknown layout.
-export function ticketTable<T extends {headers:string[];rows:string[][]}>(result:T) {
+export function ticketTable<T extends {headers:string[];rows:string[][];passportNames?:Record<string,PassportNameParts>}>(result:T) {
   const {headers,rows}=result
   if (!Array.isArray(headers)||!Array.isArray(rows)) throw Error()
   const legacy=headers.length===13
   if (legacy && (headers[2]!=='護照英文姓'||headers[3]!=='護照英文名')) throw Error()
   const labels=legacy?[...headers.slice(0,2),'護照英文姓名',...headers.slice(4)]:headers
   if (labels.length!==ticketColumns.length||!ticketColumns.every((field,i)=>field===labels[i])) throw Error()
-  return {...result,headers:labels,rows:rows.map(row=>{
+  const passportNames:Record<string,PassportNameParts> = Object.create(null)
+  const normalized=rows.map(row=>{
     if (row.length!==headers.length) throw Error()
-    return ticketRow(row)
-  })}
+    const line=ticketRow(row)
+    const parts=passportNameParts(legacy?{surname:row[2],givenNames:row[3]}:result.passportNames?.[line[0]])
+    if(parts)passportNames[line[0]]=parts
+    return line
+  })
+  return {...result,headers:labels,rows:normalized,passportNames}
 }

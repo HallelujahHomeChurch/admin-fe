@@ -493,7 +493,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
       if('visitor' in p){
         const v=p.visitor
         return <tr key={p.code}>
-          <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.EnglishName || '—'}</small><small>{v.Code}</small></button></td>
+          <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.Code}</small></button></td>
           <td>{v.GroupLabel}</td><td>{tr('海外團體')}</td>
           <td data-label={tr('護照')}>{tr(passportLabels[v.Status])}</td>
           <td>—</td><td>—</td>{fees&&<td>—</td>}
@@ -504,7 +504,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
       const tasks=p.tasks.filter(task=>task!==p.ticket)
       const requested=stay?.pending
       const name=<button className="annual-name" ref={results[index]===p?target:undefined} aria-haspopup="dialog" onClick={()=>verify(()=>details(p))}>
-          {row[1]}{overview&&passports&&<small>{documentsList.lookup(code)?.EnglishName || '—'}</small>}<small>{code} {minor(table.ages?.[code])}</small>
+          {row[1]}<small>{code} {minor(table.ages?.[code])}</small>
           {sameName(p)&&<small data-attention="true">{tr('同名 · 請核對編號')}</small>}
           {!overview&&row[2]!=='已核准'&&<small data-attention="true">{tr(row[2])}</small>}
         </button>
