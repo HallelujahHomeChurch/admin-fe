@@ -1,3 +1,4 @@
+import { useReleaseHold } from '../../lib/use-release-hold'
 import { IconButton, AlertDialog, Button, Dialog, Field, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, RotateCcw, Save, Send } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
@@ -107,6 +108,7 @@ export function PageEditorPage() {
     return () => controller.abort()
   }, [cmsApi, groupModule, groupRefreshKey, messages.history, messages.kingdomJoy, messages.loadContentItemError, reloadKey])
 
+  useReleaseHold(isDirty || pending || uploadingBanner)
   useEffect(() => {
     if (!isDirty) return
     const guard = (event: BeforeUnloadEvent) => event.preventDefault()

@@ -1,3 +1,4 @@
+import {useReleaseHold} from '../../lib/use-release-hold'
 import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import { AlertDialog, Button, FieldError, Input, Label, StatusBadge, TextField } from '@hallelujahhomechurch/ui'
 import { HhcWebApiError } from '@hallelujahhomechurch/hhc-web-client'
@@ -112,6 +113,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
+  useReleaseHold(!deleted && Boolean(uploadActive || coverBusy || dirty || busy))
   useEffect(() => {
     if (deleted || (!uploadActive && !coverBusy && !dirty && !busy)) return
     const guard = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = ''}

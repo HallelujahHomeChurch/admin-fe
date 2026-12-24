@@ -139,6 +139,13 @@ uploaded before `index.html`; a failed verification restores the previous
 index. `api-gateway` remains the public origin for SPA fallback, security
 headers, and `/api/*` routing.
 
+The frontend checks `GET /version` every three minutes while visible, and on
+return or reconnect when due. Release publishes the JSON after verifying the
+live entry; a changed version is confirmed against `/index.html`. A confirmed
+change reloads the current URL once per tab and artifact pair. Dirty editors, payment
+operations and an active broadcast control room can defer the reload; no check
+requires login credentials or sends the current route.
+
 ### Static release recovery
 
 Production checks the live main ref before staging and again before the

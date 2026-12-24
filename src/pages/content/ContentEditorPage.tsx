@@ -1,3 +1,4 @@
+import { useReleaseHold } from '../../lib/use-release-hold'
 import { translationErrorMessage } from '../../lib/translation-previews'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, ProgressBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, ExternalLink, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
@@ -155,6 +156,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     return () => window.clearTimeout(timer)
   }, [cooldownSeconds])
 
+  useReleaseHold(isDirty || isSaving || Boolean(uploadingCover || imageUploadProgress || restoringRevision))
   useEffect(() => {
     if (!isDirty) return
     const preventDataLoss = (event: BeforeUnloadEvent) => event.preventDefault()

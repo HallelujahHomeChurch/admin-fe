@@ -1,3 +1,4 @@
+import {useReleaseHold} from '../../lib/use-release-hold'
 import {simplifiedDraftRetryKind} from './simplified-draft-retry'
 import {usePublicationJourneyCopy} from './publication-journey-copy'
 import {OnlinePublicationStatus} from './OnlinePublicationStatus'
@@ -199,6 +200,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     const observer=new ResizeObserver(entries=>{for(const entry of entries)if(entry.target===element)setCompact(entry.contentRect.width<=880);else element.style.setProperty('--online-header-height',`${entry.target.getBoundingClientRect().height}px`)})
     observer.observe(element);if(header)observer.observe(header);return()=>observer.disconnect()
   },[])
+  useReleaseHold(dirty || Boolean(busy) || comparisonDirty)
   useEffect(()=>{
     if(!dirty&&!busy&&!comparisonDirty)return
     const guard=(event:BeforeUnloadEvent)=>event.preventDefault()

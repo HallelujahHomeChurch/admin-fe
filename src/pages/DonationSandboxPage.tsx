@@ -1,5 +1,7 @@
 import {createSandboxDonationClient, DonationApiError, safeHostedCheckoutUrl, type DonationOrder, type DonationRequeryStatus} from '@hallelujahhomechurch/donation-client'
 import {DonationForm, type DonationFormLabels} from '@hallelujahhomechurch/donation-ui'
+import {holdReleaseRefresh} from '../lib/release-refresh'
+import {useReleaseHold} from '../lib/use-release-hold'
 import {Button, Input, Label, TextField} from '@hallelujahhomechurch/ui'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {Navigate, useLocation, useSearchParams} from 'react-router-dom'
@@ -115,13 +117,18 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
   }, [acceptOrder, client, isReturn, labels, orderId, queryRevision, recoverOriginal, reference])
 
   const checkout = order?.creation_state === 'checkout_ready' ? safeHostedCheckoutUrl(order.checkout_url, bankOrigin) : null
+  useReleaseHold(pending && !stopped || Boolean(checkout && !order?.outcomes.length))
+  const createTransport = useMemo(() => ({...client, async createCheckout(...args: Parameters<typeof client.createCheckout>) {
+    const release = holdReleaseRefresh()
+    try { return await client.createCheckout(...args) } finally { release() }
+  }}), [client])
   return <section className="page-stack">
     <header className="page-header"><h1>{labels.title}</h1></header>
     <div className="notice" role="note">{labels.banner}</div>
     {error ? <p role="alert">{error}</p> : null}
     {pending ? <p role="status">{labels.pending}</p> : null}
     {stopped ? <p role="status">{labels.stopped}</p> : null}
-    {!isReturn && !orderId ? <DonationForm transport={client} onOrder={(value) => acceptOrder(value, true)} labels={formLabels} intentStorageKey={intentStorageKey} /> : null}
+    {!isReturn && !orderId ? <DonationForm transport={createTransport} onOrder={(value) => acceptOrder(value, true)} labels={formLabels} intentStorageKey={intentStorageKey} /> : null}
     {order ? <div className="panel page-stack">
       <p>{order.id}</p><p>{labels.amount}: {new Intl.NumberFormat(undefined, {style: 'currency', currency: 'TWD', minimumFractionDigits: 2}).format(order.amount_minor / 100)}</p>
       <p>{labels.state}: {order.creation_state}</p>
