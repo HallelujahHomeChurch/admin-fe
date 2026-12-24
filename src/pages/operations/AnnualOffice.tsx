@@ -23,6 +23,7 @@ import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useLayoutEffect,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar, Select } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
+import { annualFlightLabel } from './annual-flight-copy'
 import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
 import './annual-office.css'
@@ -169,7 +170,8 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
   const words=normalize(term).split(/\s+/)
   function matches(p:Person){
     if(!words[0])return true
-    const fields=[p.code,p.row[1],nameKey(p.row[1]),affiliation(table.affiliations?.[p.code]),p.stay?.room,p.stay?.groupId,p.stay?.pending?.groupId,groups.get(p.stay?.groupId??''),groups.get(p.stay?.pending?.groupId??''),p.row[3],tr(p.row[3])].map(v=>normalize(v??''))
+    const flight=p.row[3]
+    const fields=[p.code,p.row[1],nameKey(p.row[1]),affiliation(table.affiliations?.[p.code]),p.stay?.room,p.stay?.groupId,p.stay?.pending?.groupId,groups.get(p.stay?.groupId??''),groups.get(p.stay?.pending?.groupId??''),flight,tr(flight),tr(annualFlightLabel(flight))].map(v=>normalize(v??''))
     return words.every(word=>fields.some(field=>field.includes(word)))
   }
   const members=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&matches(p)):[]
@@ -367,9 +369,9 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
       {!person.closed&&documentsList.detail(documentsList.lookup(person.code),setPersonBusy)}
       {person.tasks.length>0&&<p>{tr("待辦 · {0}", person.tasks.map(task=>tr(task)).join('、'))}</p>}
 
-      <dl><div><dt>{tr("機票安排")}</dt><dd>{tr(person.row[3])}{person.row[3]!==person.ticket&&' · '+tr(person.ticket)}</dd></div>
+      <dl><div><dt>{tr("機票安排")}</dt><dd>{tr(annualFlightLabel(person.row[3]))}{person.row[3]!==person.ticket&&' · '+tr(annualFlightLabel(person.ticket))}</dd></div>
         {person.row[4]&&person.row[4]!=='不適用'&&person.row[4]!==person.ticket&&person.row[4]!=='已出票'&&<div><dt>{tr('目前狀態')}</dt><dd>{tr(person.row[4])}</dd></div>}
-        {table.flightRequests?.[person.code]&&<div><dt>{tr("申請變更")}</dt><dd>{tr(table.flightRequests[person.code])}</dd></div>}
+        {table.flightRequests?.[person.code]&&<div><dt>{tr("申請變更")}</dt><dd>{tr(annualFlightLabel(table.flightRequests[person.code]))}</dd></div>}
       </dl>
       {annualRoomManagement&&person.stay&&<><h4 className="annual-block-title">{tr('住宿')}</h4>
         <dl><div><dt>{tr('同房意願')}</dt><dd>{tr(stayChoices[person.stay.choice])}</dd></div>
@@ -516,7 +518,7 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
             {reviewLabel(p)&&<button className="annual-action" onClick={()=>handle(p)}>{tr(reviewLabel(p)!)}</button>}</td>
           <td data-label={tr('護照')}>{passports&&!p.closed?<>{documentsList.loading?'…':tr(statusFor(code))}
             {['待同工核對','資料有異動','已核對'].includes(passport)&&<small>{tr(passport)}</small>}</>:tr(passport)}</td>
-          <td><StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
+          <td><StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(annualFlightLabel(p.ticket))}</StatusBadge>
             {tasks.filter(t=>!['待審核異動','待補護照資料','待同工核對'].includes(t)).map(t=><small key={t}>{tr(t)}</small>)}</td>
           <td>{stay?.room||'—'}{stay?.pending&&<small>{tr('同房調整待審')}</small>}</td>
           {fees&&<td>{tr(balances?.get(code)??'—')}</td>}
@@ -534,15 +536,15 @@ export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,relo
           {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])}{roomIntentLabel(requested,tr)} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
           </>}
         </span>:<span data-label={tr('購票方式')}>
-          {tr(row[3]==='請辦公室協助訂票'?'辦公室代訂':row[3]||'—')}
+          {tr(annualFlightLabel(row[3]||'—'))}
         </span>}
         {rooms?<span data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
           {stay?tr(roomProgress(row[2],stay)):'—'}{stay?.room&&<small className="annual-room">{stay.room}</small>}
         </span>:<span data-label={tr('目前進度')}>
-          <StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(p.ticket)}</StatusBadge>
+          <StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(annualFlightLabel(p.ticket))}</StatusBadge>
           {tasks.map(task=><StatusBadge key={task} tone="warning">{tr(task)}</StatusBadge>)}
           {(p.record?.outcome==='paid'||p.record?.outcome==='issued')&&<small>{tr(caseLabels[p.record.outcome])}</small>}
-          {table.flightRequests?.[code]&&<small>{tr("申請改為{0}", tr(table.flightRequests[code]))}</small>}
+          {table.flightRequests?.[code]&&<small>{tr("申請改為{0}", tr(annualFlightLabel(table.flightRequests[code])))}</small>}
         </span>}
         <span className={rooms&&!table.needs?.[code]?'empty-need':undefined} data-label={tr(rooms?'特殊需求':purchase?'票款':'住宿安排')}>
           {rooms?(table.needs?.[code]?tr("有需求"):'—'):purchase?null:stay?stay.room||tr(roomProgress(row[2],stay)):'—' }

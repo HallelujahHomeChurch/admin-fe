@@ -36,7 +36,7 @@ export function ProgramDetails({ draft, annualFlightId }: { draft: Draft; annual
         {q.Label} · {tr(kinds[q.Kind])} {q.Required ? tr("必填") : tr("選填")} {q.Individual ? tr("逐人") : tr("整筆")}
         {q.Field && fields[q.Field as keyof typeof fields]}
         {annualFlightId && annualFlightId === q.ID
-          ? <p>{tr("機票預設「請辦公室協助訂票」，也可選「從海外飛行（請洽辦公室）」或「特殊狀況者（請洽辦公室）」。")}</p>
+          ? <p>{tr("機票預設「教會協助」，也可選「海外」或「特殊狀況」。")}</p>
           : !!q.Options?.length && <p>{tr("選項為 {0}", q.Options.map(o => o.Label).join('、'))}</p>}
         {q.When?.map(c => {
           const parent = questions.find(item => item.ID === c.Parent)

@@ -314,8 +314,11 @@ it.each([false,true])('binds contact to one version and reconciles the returned 
   const version=crypto.randomUUID()
   data.officeCases={[code]:{kind:'contact',version}}
   const {officeView,challenge}=await desk(data)
+  expect(await screen.findByText('海外')).toBeVisible()
   await openPerson()
-  await screen.findByRole('dialog')
+  const detail=await screen.findByRole('dialog')
+  expect(within(detail).getByText('海外')).toBeVisible()
+  expect(within(detail).queryByText(/請洽辦公室/)).toBeNull()
   expect(screen.queryByLabelText('本次結果')).toBeNull()
   officeView.mockResolvedValueOnce({...data,officeCases:{[code]:{kind:'contact',version:stale?version:crypto.randomUUID(),outcome:'independent',recordedAt:new Date().toISOString()}}})
   await click('確認自行安排')
