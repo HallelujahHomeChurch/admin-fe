@@ -1,0 +1,102 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {expect,it,vi} from 'vitest'
+import {ItineraryDesk} from './ItineraryDesk'
+import {exportTrips,travelers} from './itinerary'
+import type {OfficeTable} from './office-rows'
+import type {Person} from './usePassports'
+
+const id=()=>crypto.randomUUID()
+const challenge=vi.hoisted(()=>vi.fn(async()=>crypto.randomUUID()))
+vi.mock('../../auth/auth-context',()=>({useAuth:()=>({api:{registrationOffice:{challenge}}})}))
+const event={eventId:id(),eventVersion:id(),authorityId:id(),eventAdmin:true,assignmentId:id(),paused:false,itineraryEnabled:true}
+const person={entryId:id(),subjectId:id(),revision:id(),mode:'special',code:'AAA-01',editable:true,out:true,back:false}
+const visitor={...person,entryId:id(),subjectId:id(),code:'BBB-01',mode:'overseas',out:false}
+const office={...person,entryId:id(),subjectId:id(),code:'CCC-01',mode:'office',editable:false}
+const table={...event,rows:[[person.code,'王小美'],[office.code,'王小美']],participantRefs:{[person.code]:person,[office.code]:office}} as unknown as OfficeTable
+const guests=[{Entry:visitor.entryId,Subject:visitor.subjectId,Code:visitor.code,Name:'Sam',GroupLabel:'團一'}] as Person[]
+const rows=[person,visitor,office]
+const list={...event,until:new Date(Date.now()+60000).toISOString(),rows}
+const leg={direction:'out',flight:'CI123',route:'TPE-KUL',date:'2027-04-01',time:'11:30',zone:'Asia/Taipei',ticketNumber:'000123'}
+function setup(filter:string,target?:typeof person){
+  const officeView=vi.fn().mockImplementation(({itinerary:q})=>{
+    if(q.action!=='detail')return list
+    const p=rows.find(r=>r.subjectId===q.people[0].subjectId)
+    return {...list,rows:[{...p,legs:p?.out?[leg]:[]}]}
+  })
+  const api={officeView,query:async()=>({rows:[event]})}
+  render(<ItineraryDesk event={event as never} api={api as never} guests={guests} table={table} filter={filter} target={target}/>)
+  return officeView
+}
+
+it('only shows overseas passengers, opens a full-key detail and never sends a ticket purchase',async()=>{
+  const api=setup('overseas')
+  expect(await screen.findByText('Sam')).toBeVisible()
+  expect(screen.queryByText('王小美')).toBeNull()
+  fireEvent.click(screen.getByText('登記機票'))
+  await screen.findByRole('dialog')
+  expect(challenge).toHaveBeenCalledWith(expect.objectContaining({action:'roster'}),expect.anything())
+  expect(api.mock.calls[1][0].view).toBe('tickets')
+  expect(api.mock.calls[1][0].itinerary.people).toEqual([{entryId:visitor.entryId,subjectId:visitor.subjectId}])
+  expect(api.mock.calls[1][0]).not.toHaveProperty('ticketDesk')
+})
+it('only reads an individual on request and voids one leg against its revision',async()=>{
+  const api=setup('all',person)
+  expect(api).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('查看機票行程'))
+  expect(await screen.findByText('000123')).toBeVisible()
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+  try{
+    fireEvent.click(screen.getByText('撤銷去程'))
+    await waitFor(()=>expect(api).toHaveBeenCalledTimes(2))
+    expect(api.mock.calls[1][0].itinerary).toMatchObject({action:'void',direction:'out',people:[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]})
+  }finally{confirm.mockRestore()}
+})
+it('keeps office receipts read-only in the itinerary viewer',async()=>{
+  setup('all',office)
+  fireEvent.click(screen.getByText('查看機票行程'))
+  expect(await screen.findByText('000123')).toBeVisible()
+  expect(screen.queryByText('撤銷去程')).toBeNull()
+  expect(screen.queryByText('編輯機票')).toBeNull()
+})
+it('rejects ambiguous identities, incomplete exports, stale access and attempts to make bookings writable',()=>{
+  const valid=travelers(list,table,guests)
+  expect(valid.rows.map(p=>p.name)).toEqual(['王小美','Sam','王小美'])
+  expect(()=>exportTrips({...valid,partial:true})).toThrow()
+  expect(()=>exportTrips(valid)).toThrow()
+  const masked={...table,rows:[[person.code,'資料待確認'],[office.code,'王小美']]} as OfficeTable
+  expect(travelers(list,masked,guests).partial).toBe(true)
+  expect(()=>travelers({...list,rows:[person]},masked,guests,person)).toThrow()
+  expect(()=>travelers(list,table,[...guests,...guests])).toThrow()
+  expect(travelers({...list,rows:[{...office,mode:'review'}]},table,guests).partial).toBe(true)
+  const partial=travelers(list,table,[])
+  expect(partial.partial).toBe(true)
+  expect(partial.rows.map(p=>p.code)).toEqual([person.code,office.code])
+  expect(()=>travelers({...list,rows:[person,person]},table,guests)).toThrow()
+  expect(()=>travelers({...list,rows:[{...office,editable:true}]},table,guests)).toThrow()
+  expect(()=>travelers({...list,eventVersion:id()},table,guests)).toThrow()
+  expect(()=>travelers({...list,rows:[office]},table,guests,person)).toThrow()
+})
+
+it('sends the reviewed identity and itinerary only through the existing office client',async()=>{
+  const {createRegistrationWindowsClient}=await import('@hallelujahhomechurch/operations-client')
+  const requests:Record<string,unknown>[]=[]
+  const api=createRegistrationWindowsClient({
+    baseUrl:location.origin,getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>null,
+    async fetcher(input){
+      const request=input as Request
+      expect(new URL(request.url).pathname).toBe('/api/admin/operations/registrations/windows/office-view')
+      requests.push(await request.json())
+      return Response.json(requests.length===1?{...list,rows:[{...person,legs:[leg]}]}:list)
+    }
+  }).admin
+  render(<ItineraryDesk event={event as never} api={api as never} guests={guests} table={table} filter="all" target={person}/>)
+  fireEvent.click(screen.getByText('查看機票行程'))
+  fireEvent.click(await screen.findByText('編輯機票'))
+  fireEvent.change(screen.getByDisplayValue('000123'),{target:{value:'000124'}})
+  fireEvent.click(screen.getByRole('button',{name:'儲存'}))
+  await screen.findByText('已儲存')
+  expect(requests[1]).not.toHaveProperty('ticketDesk')
+  expect(requests[1].itinerary).toEqual({action:'save',operationId:expect.any(String),people:[
+    {entryId:person.entryId,subjectId:person.subjectId,revision:person.revision,legs:[{...leg,ticketNumber:'000124'}]},
+  ]})
+})

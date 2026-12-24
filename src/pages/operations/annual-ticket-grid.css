@@ -10,12 +10,13 @@
 .flight-plan .toolbar-actions{margin-top:8px;flex-wrap:wrap}
 .annual-flight-manager form.flight-editor,.ticket-setup form.flight-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:0;margin:0}
 .flight-editor fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;border:0;border-top:1px solid var(--admin-border);padding:10px 0 0}
+.flight-editor input[type=checkbox]{flex:none;min-height:0;padding:0}
 .flight-editor legend{font-weight:650;color:var(--admin-primary-text);padding-right:12px}
 .flight-editor .flight-Zone{grid-column:1/-1}
 .flight-editor label{display:grid;gap:4px;font-size:14px;min-width:0}
-.flight-editor .flight-name label,.flight-editor input{width:100%;min-width:0;max-width:100%}
+.flight-editor .flight-name label,.flight-editor input:not([type=checkbox]){width:100%;min-width:0;max-width:100%}
 .flight-editor footer{display:flex;justify-content:flex-end;gap:8px}
 .hhc-dialog__body:has(>.annual-sheet .flight-editor){padding-block:0}
 .annual-flight-manager .flight-editor footer{margin:0;padding-block:12px calc(12px + env(safe-area-inset-bottom))}
-@media(max-width:380px){.flight-editor fieldset{gap:8px}.flight-editor input{padding-inline:5px}}
+@media(max-width:380px){.flight-editor fieldset{gap:8px}.flight-editor input:not([type=checkbox]){padding-inline:5px}}
 .annual-window .ticket-work>.booking-query:has(.annual-find){border-start-end-radius:0}

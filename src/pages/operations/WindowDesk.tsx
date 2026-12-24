@@ -1,3 +1,7 @@
+import { useAuth } from '../../auth/auth-context'
+import { OverseasLinks } from './OverseasLinks'
+import { overseasManagement } from './usePassports'
+import type { AnnualEvent } from './annual-deadlines'
 import {useAnnualSession} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { ArrowLeft, Settings } from 'lucide-react'
@@ -26,14 +30,13 @@ import { registrationId } from './registration-receipts'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'intake' | 'all' | 'stay'
 const state = { pending: '待審查', confirmed: '已核准', rejected: '已拒絕', cancel_pending: '取消待審', canceled: '已取消' }
-// Older desk responses use the original form option. Keep explicit requests for contact distinct.
-function answer(label: string, value: string) {
-  return label.endsWith('這次的機票如何安排？') && value === '自行購票（含海外出發），免填護照資料'
-    ? '自行購票或有特殊情況' : value
-}
-
 const size = 10
 const mode = 'live'
+
+function EmptyAnnualLinks({event}: {event: AnnualEvent}) {
+  const management = overseasManagement(useAuth().api, event)
+  return management && <OverseasLinks {...management}/>
+}
 
 export function WindowDesk({ api, event, back, grants, assigned, openRoster, annualFees,legacyFees }: {
   legacyFees?:boolean
@@ -174,7 +177,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
               if (expanded === row) { access.cancelInteraction(); expand(undefined) }
               else access.verify(() => expand(row))
             }}>{expanded === row ? tr("收起回答") : tr("查看回答")}（{row.answers.length}）</Button>
-            {expanded === row && row.answers.map(({ label, value }, i) => <p key={i}><strong>{label}</strong>　{answer(label, value)}</p>)}
+            {expanded === row && row.answers.map(({ label, value }, i) => <p key={i}><strong>{label}</strong>　{value}</p>)}
           </>}
           {(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
             <Button onPress={() => confirm({ row, decision: 'approve' })}>{tr("核准{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
@@ -261,6 +264,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
             fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
+        {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&
+          <EmptyAnnualLinks key={navigationKey} event={event}/>}
         {!office && basic}
       </>}
       </>}

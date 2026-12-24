@@ -106,7 +106,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*30.*23:59:59/)
   const flight = screen.getByText(/機票預設「請辦公室協助訂票」/)
   expect(flight).toHaveTextContent('「從海外飛行（請洽辦公室）」或「特殊狀況者（請洽辦公室）」')
-  expect(flight).not.toHaveTextContent('自行購票或有特殊情況')
+  expect(screen.queryByText(/免[填交]護照資料/)).toBeNull()
   expect(screen.queryByText(/選項為 .*有特殊情況，希望另行聯絡/)).toBeNull()
   expect(screen.getByText(/活動結束後保留 30 天/)).toHaveTextContent(/2027.*5.*9/)
   expect(screen.getByText('提前報名名單（1）')).toBeVisible()
@@ -499,29 +499,25 @@ it('downloads the single server workbook once for a double click, regardless of 
   }
 })
 
-it('distinguishes both new flight choices from the two earlier answers on the basic desk', async () => {
+it('shows the three current flight choices on the basic desk', async () => {
   const api = await setup()
   const label = '這次的機票如何安排？'
   const answers = [
     {label, value:'請辦公室協助訂票'},
-    {label, value:'自行購票（含海外出發），免填護照資料'},
-    {label, value:'有特殊情況，希望另行聯絡'},
     {label, value:'從海外飛行（請洽辦公室）'},
     {label, value:'特殊狀況者（請洽辦公室）'},
   ]
   api.desk.mockResolvedValueOnce({rows:[{...row, mode:'live', answers}], total:1})
   await click(/管理名單/)
   fireEvent.click(await screen.findByText(/查看回答/))
-  expect(await screen.findByText('自行購票或有特殊情況')).toBeVisible()
-  expect(screen.getByText('有特殊情況，希望另行聯絡')).toBeVisible()
-  expect(screen.getByText('請辦公室協助訂票')).toBeVisible()
+  expect(await screen.findByText('請辦公室協助訂票')).toBeVisible()
   expect(screen.getByText('從海外飛行（請洽辦公室）')).toBeVisible()
   expect(screen.getByText('特殊狀況者（請洽辦公室）')).toBeVisible()
 })
 
 it('keeps flight answers per person on the roster and original without enabling document returns for non-bookings', async () => {
   const api = await setup(['logistics'], true)
-  const flights = ['請辦公室協助訂票', '從海外飛行（請洽辦公室）', '特殊狀況者（請洽辦公室）', '自行購票或有特殊情況']
+  const flights = ['請辦公室協助訂票', '從海外飛行（請洽辦公室）', '特殊狀況者（請洽辦公室）']
   const codes = flights.map((_, i) => row.entryId.slice(0, 8).toUpperCase() + '-0' + (i + 1))
   api.officeView.mockResolvedValueOnce({
     ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),

@@ -33,6 +33,7 @@ function validCase(value:OfficeCase) {
     !!value.followAt && Number.isFinite(Date.parse(value.followAt))
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  participantRefs?:Record<string,{entryId:string;subjectId:string}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
@@ -90,6 +91,18 @@ export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
   if (table.view==='roster' && (codes.size!==table.rows.length ||
       table.rows.some(([code])=>!code || code.trim()!==code))) return false
+  const refs=table.participantRefs
+  if(refs!==undefined){
+    if(table.view!=='roster'||!refs||typeof refs!=='object'||Array.isArray(refs))return false
+    const seen=new Set<string>()
+    for(const [code,ref] of Object.entries(refs)){
+      if(!codes.has(code)||!registrationId(ref?.entryId)||!registrationId(ref.subjectId)||
+        (table.stays?.[code]&&table.stays[code].entryId!==ref.entryId))return false
+      const key=ref.entryId+ref.subjectId
+      if(seen.has(key))return false
+      seen.add(key)
+    }
+  }
   const cases = table.officeCases
   if (cases !== undefined && (table.view !== 'roster' || !cases || typeof cases !== 'object' || Array.isArray(cases) ||
     !Object.entries(cases).every(([code, value]) => codes.has(code) && validCase(value)))) return false
