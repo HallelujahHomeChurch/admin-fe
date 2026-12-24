@@ -666,6 +666,32 @@ it('does not permit one booking for two versions of the same group',async()=>{
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })
 
+it('keeps the assigned purchase draft and requests review when the booking basis changes during renewal', async () => {
+  const api = await setup()
+  vi.useFakeTimers()
+  try {
+    const current = {
+      ...desk, until: new Date(Date.now() + 30000).toISOString(),
+      rows: [desk.rows[0], {...desk.rows[1], purchaseBasis: 'original'}],
+      purchases: [], selectedPurchases: [], nextRef: 'T-0001', nextOrder: 'O-0001',
+    }
+    const updated = {
+      ...current, batchId: crypto.randomUUID(),
+      rows: [desk.rows[0], {...desk.rows[1], purchaseBasis: 'corrected'}],
+    }
+    api.officeView.mockResolvedValueOnce(current).mockResolvedValueOnce(updated)
+    await act(async () => { fireEvent.click(screen.getAllByText('登記購票')[1]) })
+    fireEvent.change(screen.getByLabelText('金額'), {target: {value: '321'}})
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+    expect(within(screen.getByRole('dialog')).getByText('資料已變更，請重新查詢後核對。')).toBeVisible()
+    expect(screen.getByLabelText('金額')).toHaveValue(321)
+    expect(api.officeView.mock.calls.map(([q]) => q.ticketDesk.action)).toEqual(['list', 'charges', 'charges'])
+  } finally {
+    api.unmount()
+    vi.useRealTimers()
+  }
+})
+
 it.each(['recover','expired','revision','revoked'])('captures an unsent foreground purchase on a throttled charges renewal: %s',async scenario=>{
   const api=await setup()
   vi.useFakeTimers()
