@@ -119,6 +119,11 @@ test('capture fails closed and rollback only mutates the candidate ETag', t => {
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   mkdirSync(join(dir,'scripts'));
   writeFileSync(join(dir,'scripts/verify-static-site.sh'),'#!/bin/sh\necho verified\n',{mode:0o755});
+  writeFileSync(join(dir,'scripts/static-version.sh'),`#!/bin/sh
+set -eu
+[ "$1" = restore ] && [ "$2" = "$RUNNER_TEMP/previous-index.html" ] && [ "$3" = https://admin.alive.org.tw ] || exit 8
+echo restored-version
+`,{mode:0o755});
   writeFileSync(join(dir,'az'),`#!/bin/bash
 set -eu
 case "$3" in
@@ -131,12 +136,12 @@ case "$3" in
   *) exit 8 ;;
 esac
 `,{mode:0o755});
-  const fixture=(step,scenario,previous='true')=>spawnSync('bash',['-eo','pipefail','-c',run(step)],{
+  const fixture=(step,scenario,previous='true',versionOutcome='failure')=>spawnSync('bash',['-eo','pipefail','-c',run(step)],{
     cwd:dir,encoding:'utf8',env:{PATH:dir+':/usr/bin:/bin',RUNNER_TEMP:dir,STORAGE_ACCOUNT:'fixture',
       STORAGE_CONTAINER:'site',GITHUB_ENV:join(dir,'env'),SCENARIO:scenario,
-      PREVIOUS_INDEX_EXISTS:previous,PUBLISHED_ETAG:'"0xBBB"'}
+      PREVIOUS_INDEX_EXISTS:previous,PUBLISHED_ETAG:'"0xBBB"',PUBLISH_VERSION_OUTCOME:versionOutcome}
   });
-  const capture='Capture current index', restore='Restore previous index';
+  const capture='Capture current index', restore='Restore previous index and version';
   assert.equal(fixture(capture,'unavailable').status,7);
   assert.equal(fixture(capture,'ok').status,0);
   assert.match(readFileSync(join(dir,'env'),'utf8'),/PREVIOUS_ETAG="0xAAA"/);
@@ -145,7 +150,9 @@ esac
     assert.equal(result.status,9);
     assert.equal(result.stdout,'');
   }
-  assert.equal(fixture(restore,'ok').stdout,'upload\nverified\n');
-  assert.equal(fixture(restore,'ok','false').stdout,'delete\n');
+  assert.equal(fixture(restore,'ok').stdout,'upload\nrestored-version\nverified\n');
+  assert.equal(fixture(restore,'ok','false').stdout,'delete\nrestored-version\n');
+  assert.equal(fixture(restore,'ok','true','skipped').stdout,'upload\nverified\n');
   assert.match(workflow,/failure\(\) && steps\.publish\.outputs\.published_etag != ''/);
+  assert.match(workflow,/PUBLISH_VERSION_OUTCOME: \$\{\{ steps\.publish_version\.outcome \}\}/);
 });

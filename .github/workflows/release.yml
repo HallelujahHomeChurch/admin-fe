@@ -176,6 +176,7 @@ jobs:
         if: ${{ failure() && steps.publish.outputs.published_etag != '' }}
         env:
           PUBLISHED_ETAG: ${{ steps.publish.outputs.published_etag }}
+          PUBLISH_VERSION_OUTCOME: ${{ steps.publish_version.outcome }}
         run: |
           index=(--account-name "$STORAGE_ACCOUNT" --container-name "$STORAGE_CONTAINER" --name index.html --auth-mode login --only-show-errors --if-match "$PUBLISHED_ETAG")
           if [[ "$PREVIOUS_INDEX_EXISTS" == "true" ]]; then
@@ -186,7 +187,7 @@ jobs:
           else
             exit 1
           fi
-          if [[ '${{ steps.publish_version.outcome }}' != skipped ]]; then
+          if [[ "$PUBLISH_VERSION_OUTCOME" != skipped ]]; then
             bash scripts/static-version.sh restore "$RUNNER_TEMP/previous-index.html" https://admin.alive.org.tw
           fi
           if [[ "$PREVIOUS_INDEX_EXISTS" == "true" ]]; then
