@@ -17,7 +17,7 @@ import {createPortal} from 'react-dom'
 import { draftBasis, useTicketDraft, type DraftFields, type TicketDraft } from './ticket-draft'
 import { TicketReport } from './TicketReport'
 import { legs } from './fees/ledger'
-import { downloadTickets, legStatus, passengerPassportName, passengerPassportParts, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
+import { downloadTickets, legStatus, passengerPassportParts, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, PaginationBar, Checkbox, Select } from '@hallelujahhomechurch/ui'
@@ -468,9 +468,9 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const [expanded,expand]=useState<string|undefined>(start)
   const grid=useRef<HTMLDivElement>(null)
   const [scope,filter]=useState(position?.scope??'全部')
-  const [sort,order]=useState(position?.sort??'編號')
+  const [sort,order]=useState(position?.sort==='英文名字'?'護照英文姓':position?.sort??'編號')
   const [direction,setDirection]=useState<SortDirection>(position?.direction??'asc')
-  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','英文名字','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
+  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','護照英文姓','護照英文名','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
   function changeSort(key:string){
     verify(()=>{order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');search(input);go(1)})
   }
@@ -508,7 +508,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       case '兒童年齡':return r.age
       case '訂單進度':return ticketProgress(r,tr)
       case '金額':return lines?.reduce((total,item)=>total+item.line.amount,0)
-      case '英文名字':return passengerPassportName(r)
+      case '護照英文姓':return passengerPassportParts(r)?.surname
+      case '護照英文名':return passengerPassportParts(r)?.givenNames
       case '購票日期':return lines?.map(l=>l.purchase.purchaseDate||l.purchase.date).sort()[0]
       case '訂單編號':return lines?.map(l=>l.purchase.platformOrder).join()
       case '電子機票編號':return lines?.map(l=>l.line.ticketNumber).join()
@@ -530,7 +531,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     byCode.set(line.code,list)
   }
   const matching=input!==term?[]:sortTableRows(rows.filter(r=>(!flight||(r.flightGroup?.id??'pending')===flight)&&org.matches(r.groups)&&
-    [r.name,r.code,affiliation(r.groups),passengerPassportName(r),r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,
+    [r.name,r.code,affiliation(r.groups),r.englishName,r.passportSurname,r.passportGivenNames,r.flightGroup?.name,r.flightGroup?.flight.outFlight,r.flightGroup?.flight.backFlight,
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platform,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))),values,direction,tr.locale)
   const results=matching.filter(filters[scope]??filters['全部'])
@@ -820,13 +821,14 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         disabled={!pageCodes.length||combined.length>100} checked={pageSelected}
         ref={el=>{if(el)el.indeterminate=!pageSelected&&pageCodes.some(c=>codes.includes(c))}}
         onChange={e=>select(e.target.checked?combined:codes.filter(c=>!pageCodes.includes(c)))}/>}
-      headers={['姓名','英文姓名',...(multi?['航班']:[]),'購票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
+      headers={['姓名','護照英文姓','護照英文名',...(multi?['航班']:[]),'購票進度','票款','購票資訊','下一步'].map(k=>tr(k))}>
     {visible.map(r=>renderRow(r))}
     </AnnualMatrix>
   </>
 
   function renderRow(r:Passenger,details=false){
       const lines=byCode.get(r.code)??[]
+      const parts=passengerPassportParts(r)
       const extra=extras.get(r.code)
       const available=authorizedCodes.has(r.code)&&!blocked(r)
       const showDocument=!recordOnly&&available&&manager&&(!person||panel?.tab==='ticket')&&(r.bookingNamePending||r.state!=='blocked'&&!r.changed)
@@ -863,7 +865,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       }
       const checkbox=<Checkbox aria-label={r.name+' '+r.code} checked={codes.includes(r.code)} disabled={!available||(codes.length>=100&&!codes.includes(r.code))}
             onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/>
-      const name=<button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{(roster||duplicates.has(r.name))&&<small>{r.code}</small>}{roster&&<small>{passengerPassportName(r)||'—'}</small>}</button>
+      const name=<button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{(roster||duplicates.has(r.name))&&<small>{r.code}</small>}</button>
       const flight=r.flightGroup?.name||tr(r.flightLocked?'歷史航班未知':'—')
       const progress=<div data-label={tr('購票進度')}><StatusBadge tone={blocked(r)||r.state==='blocked'?'danger':issued(r)?'success':filters['待購票'](r)?'warning':'neutral'}>{label}</StatusBadge>
           {!multi&&missingSnapshot(r)&&<small>{tr('歷史航班未知')}</small>}
@@ -877,7 +879,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           </div>
           <dl>
             {affiliation(r.groups)&&<div><dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)}</dd></div>}
-            {!showDocument&&<PassportNameRows name={r.englishName} parts={passengerPassportParts(r)} copy={!recordOnly} />}
+            {!showDocument&&<PassportNameRows name={r.englishName} parts={parts} copy={!recordOnly} />}
             {r.flightGroup?(['out','back'] as const).map(leg=><div key={leg}>
               <dt>{tr(leg==='out'?'去程':'回程')}</dt><dd>{flightLeg(r.flightGroup!.flight,leg)||'—'}</dd>
             </div>):<div><dt>{tr('航班')}</dt><dd>{tr(r.flightLocked?'歷史航班未知':'—')}</dd></div>}
@@ -918,6 +920,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           </footer>
         </Sheet>
       if(roster)return <TicketPassenger key={r.code} columns={visibleColumns} code={r.code} selected={codes.includes(r.code)}
+        surname={parts?.surname} givenNames={parts?.givenNames}
         checkbox={checkbox} name={<>{name}{last&&<button className="matrix-note" aria-label={tr('有備註')} onClick={()=>extra?extra.open('notes'):open()}><MessageSquare size={15} aria-hidden/></button>}</>} flight={flight} progress={progress} action={next()} open={()=>open()}
         expanded={receiptCode===r.code} toggle={lines.length>0&&<button className="matrix-toggle" aria-expanded={receiptCode===r.code} onClick={()=>showReceipt(receiptCode===r.code?undefined:r.code)}>{tr(receiptCode===r.code?'收合購票資料':'展開購票資料')} · NT$ {amount}</button>}
         receipts={lines.map(({purchase:p,line:l})=>[
@@ -928,7 +931,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         ])}>{sheet}</TicketPassenger>
       return <div className="annual-line" tabIndex={-1} data-passenger={r.code} key={r.code}>
         <div className="annual-name">{checkbox}{name}</div>
-        <span data-label={tr('英文姓名')}>{passengerPassportName(r)||'—'}</span>
+        <span data-label={tr('護照英文姓')}>{parts?.surname||'—'}</span>
+        <span data-label={tr('護照英文名')}>{parts?.givenNames||'—'}</span>
         {multi&&<span data-label={tr('航班')}>{flight}</span>}{progress}
         <span data-label={tr('票款')} className="booking-money" data-empty={!lines.length}>{lines.length?amount:''}</span>
         <div data-label={tr('購票資訊')} data-empty={!lines.length&&!last}>
@@ -953,7 +957,7 @@ function PurchaseRoute({passengers,choosing}:{passengers:Passenger[];choosing?:b
       const flight=people[0].flightGroup?.flight
       return <div key={key} className="purchase-itinerary">
         <div className="purchase-identity">
-          {people.length===1?<><strong>{people[0].name}</strong><span>{passengerPassportName(people[0])}</span><small>{people[0].code}</small></>:
+          {people.length===1?<><strong>{people[0].name}</strong><small>{people[0].code}</small></>:
           <><strong>{tr('已選 {0} 人',people.length)}</strong><span>{people.map(p=>p.name).join('、')}</span></>}
         </div>
         {flight?<div className="purchase-legs">{(['out','back'] as const).map(leg=>

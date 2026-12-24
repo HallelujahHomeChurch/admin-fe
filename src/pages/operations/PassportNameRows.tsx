@@ -34,9 +34,9 @@ export function PassportNameRows({name, parts, copy = true}:{
   if(!split)return <div><dt>{tr('護照英文姓名')}</dt><dd>{name||'—'}
     {copy&&name&&name!=='—'&&name!=='-'&&<CopyField value={name} label="複製護照英文姓名"/>}</dd></div>
   return <>
-    <div><dt>{tr('護照英文姓')}</dt><dd>{split.surname||tr('護照原本留白')}
+    <div><dt>{tr('護照英文姓')}</dt><dd>{split.surname||tr('已確認留空')}
       {copy&&split.surname&&<CopyField value={split.surname} label="複製護照英文姓"/>}</dd></div>
-    <div><dt>{tr('護照英文名')}</dt><dd>{split.givenNames||tr('護照原本留白')}
+    <div><dt>{tr('護照英文名')}</dt><dd>{split.givenNames||tr('已確認留空')}
       {copy&&split.givenNames&&<CopyField value={split.givenNames} label="複製護照英文名"/>}</dd></div>
   </>
 }

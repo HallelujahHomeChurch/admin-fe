@@ -222,6 +222,7 @@ it('reveals only a verified, explicitly chosen ticket and discards it when hidde
   expect(screen.queryByText(/合成護照/)).toBeNull()
   await click('查看此人訂票資料')
   expect(await screen.findByText('合成護照甲')).toBeVisible()
+  for(const text of ['護照英文姓','護照英文名','合成姓','合成名'])expect(screen.getByText(text)).toBeVisible()
   expect(screen.getByText('中華民國')).toBeVisible()
   expect(screen.getByText('日本')).toBeVisible()
   expect(batch.rows[0][6]).toBe('TWN')
@@ -993,7 +994,7 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
     hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} passports={access}/>
   const {rerender}=render(view(roster([])))
   await screen.findByText('Guest')
-  expect(screen.getByText('SAMPLE GUEST')).toBeVisible()
+  expect(screen.queryByText('SAMPLE GUEST')).toBeNull()
   expect(screen.queryByRole('button',{name:'匯出名單'})).toBeNull()
   await openPerson('G-01')
   const dialog=within(await screen.findByRole('dialog'))

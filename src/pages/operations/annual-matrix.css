@@ -48,6 +48,8 @@
  .annual-ticket-grid .matrix-action{grid-column:3;grid-row:1}
  .annual-ticket-grid .matrix-flight{grid-column:2;grid-row:2}
  .annual-ticket-grid .matrix-progress{grid-column:3;grid-row:2}
+ .annual-ticket-grid .matrix-passport{grid-column:2/-1;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px}
+ .annual-ticket-grid .matrix-passport::before{content:attr(data-label);color:var(--hhc-text-muted)}
  .annual-ticket-grid .matrix-toggle{display:block;font-size:12px;color:var(--admin-primary-text)}
  .annual-ticket-grid tbody[data-expanded=false] :is(.matrix-receipt,tr:not(:first-child)){display:none}
  .annual-ticket-grid .matrix-receipt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}

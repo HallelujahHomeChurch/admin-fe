@@ -437,6 +437,9 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return table?.view === 'tickets' && (header === '國籍' || header === '核發國')
       ? passportCountryName(tr.locale, row[index]) : row[index]
   }
+  function ticketNameCell(row: string[], key: 'surname' | 'givenNames') {
+    return table?.passportNames?.[row[0]]?.[key] ?? ''
+  }
   const term = query.trim().toLowerCase()
   const filtered = query !== search || !table ? [] : table.rows.filter(row => {
     if (!matchesFilter(table, row, task)) return false
@@ -446,15 +449,22 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return fields.some((value, index) => value.toLowerCase().includes(term) ||
       (table.view === 'tickets' && cell(row, index).toLowerCase().includes(term)))
   })
-  const matches = sort && table ? sortTableRows(filtered, row => roster ? rosterValue(table, row, sort.key) : cell(row, Number(sort.key)), sort.direction, table.view === 'tickets' ? tr.locale : 'zh-TW') : filtered
+  function sortValue(row: string[], key: string) {
+    if (roster && table) return rosterValue(table, row, key)
+    if (key === 'surname' || key === 'givenNames') return ticketNameCell(row, key)
+    return cell(row, Number(key))
+  }
+  const matches = sort && table ? sortTableRows(filtered, row => sortValue(row, sort.key), sort.direction, table.view === 'tickets' ? tr.locale : 'zh-TW') : filtered
   const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
   const changed=new Set(table?.deliveryChanged)
-  const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).map(i => ({
-    key: String(i), label: roster && i === 4 ? tr("護照狀態") : tr(officeHeader(table.headers[i])),
-  })) : []
+  const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).flatMap(i =>
+    table.view === 'tickets' && i === 2
+      ? [{key: 'surname', label: tr("護照英文姓")}, {key: 'givenNames', label: tr("護照英文名")}]
+      : [{key: String(i), label: roster && i === 4 ? tr("護照狀態") : tr(officeHeader(table.headers[i]))}],
+  ) : []
   if (roster && table.stays) columns.push({ key: 'stay', label: tr("住宿") })
   const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.slice(0,1).concat(filters.slice(2,4)):[]
-  const hasExtras = roster || !!(table?.batchId || allowReview || changed.size)
+  const hasExtras = roster || table?.view === 'tickets' || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return <AnnualLoading/>
@@ -608,6 +618,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
               const [code,name]=row
               const stay=table.stays?.[code]
               const target=table.targets?.[code]
+              const originalName=table.view==='tickets'&&!table.passportNames?.[code]&&row[2]!=='—'&&row[2]!=='-'?row[2]:''
               const panel = expanded?.code === code ? expanded.panel : undefined
               const toggle = (next: 'needs' | 'details') => panel === next ? expand(undefined) : reveal(() => expand({code, panel: next}))
               const actions = hasExtras && <td className="office-action">
@@ -618,6 +629,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                   {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>{tr("查看整筆報名")}</Button>}
                   {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
                     onPress={()=>toggle('details')}>{tr("詳細資料")}</Button>}
+                  {originalName && <Button variant="ghost" isDisabled={disabled || !!booking} aria-expanded={panel==='details'}
+                    onPress={()=>toggle('details')}>{tr("查看護照姓名")}</Button>}
                   {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled || !!waiting('inspect') || !!waiting('confirm')} onPress={()=>inspect({target,code,label:code+' · '+name})}>{tr("核對護照")}</Button>
                     : row[6]==='待同工核對' && <span>{tr("請其他有權同工核對")}</span>)}
                   {changed.has(code) && <p>{tr("交付後異動")}</p>}
@@ -628,14 +641,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                 <tr>
                   {!roster && actions}
                   {columns.map(({key, label}) => <td key={key} data-label={label}>
-                    {table.view === 'tickets' && key === '2'
-                      ? <dl><PassportNameRows name={row[2]} parts={table.passportNames?.[code]} copy={false} /></dl>
+                    {key === 'surname' || key === 'givenNames'
+                      ? ticketNameCell(row, key) || '—'
                       : roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '11' || table.view === 'missing' && key === '6') ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : cell(row, Number(key))}
                   </td>)}
                   {roster && actions}
                 </tr>
                 {panel && <tr><td className="office-details" colSpan={columnCount}>
-                  {panel === 'needs' ? <p>{table.needs?.[code]}</p> : <dl>
+                  {panel === 'needs' ? <p>{table.needs?.[code]}</p> : originalName ?
+                    <dl><PassportNameRows name={originalName} copy={false} /></dl> : <dl>
                     {table.emergencyContacts?.[code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[code].name}</dd></div>
                       <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[code].phone}</dd></div></>}
                     {detailColumns.map(i => <div key={i}><dt>{tr(officeHeader(table.headers[i]))}</dt><dd>{row[i] || '—'}</dd></div>)}

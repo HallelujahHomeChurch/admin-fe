@@ -89,23 +89,29 @@ it('persists only known ticket column labels and restores the default table',asy
     expect(heads()).not.toContain('購票平台／訂單')
     expect(localStorage.getItem(key)).toBe(JSON.stringify(['付款資訊','平台／訂單']))
     fireEvent.click(screen.getByText('恢復預設'))
-    expect(heads()).toHaveLength(10)
+    expect(heads()).toHaveLength(12)
     expect(localStorage.getItem(key)).toBe('[]')
   }finally{localStorage.removeItem(key)}
 })
 it('keeps one annual ticket grid before and after a mixed split purchase',async()=>{
   const api=await setup(false,true)
   const headers=()=>Array.from(document.querySelectorAll('.annual-ticket-grid thead th'),e=>e.querySelector('button span')?.textContent??e.textContent)
-  const expected=['','乘客','航班','購票狀態','購票日期','付款人','票款 (NT$)','訂位代號／票號','購票平台／訂單','操作']
+  const expected=['','乘客','護照英文姓','護照英文名','航班','購票狀態','購票日期','付款人','票款 (NT$)','訂位代號／票號','購票平台／訂單','操作']
   expect(headers()).toEqual(expected)
+  expect(screen.queryByText('TEST NAME')).toBeNull()
   const purchase={order:'O-0001',payer:'office',amount:300,date:'2025-01-01',ref:'T-0001',revision:crypto.randomUUID(),platform:'Trip.com',platformOrder:'SAMPLE-001',bookingCode:'GROUP1',lines:[{code,leg:'out',amount:100,ticketNumber:'000123'},{code,leg:'back',amount:200,bookingCode:'LOCAL2',ticketNumber:'000456'}]}
-  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'issued',paid:true},...desk.rows.slice(1)],purchases:[purchase]})
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'issued',paid:true,englishName:'SINGLE NAME',
+    passportSurname:'',passportGivenNames:'SINGLE NAME',passportNameBlank:'family'},...desk.rows.slice(1)],purchases:[purchase]})
   fireEvent.click(screen.getByRole('button',{name:'重新查詢'}))
   expect((await screen.findByText('LOCAL2')).closest('button')).toHaveTextContent('000456')
   expect(screen.getByText('GROUP1').closest('button')).toHaveTextContent('000123')
   expect(headers()).toEqual(expected)
   expect(screen.getAllByText('合成甲')).toHaveLength(1)
   expect(screen.getByText('合成甲').closest('td')).toHaveAttribute('rowspan','2')
+  const row=screen.getByText('合成甲').closest('tr')!
+  expect(row.cells[1]).not.toHaveTextContent('SINGLE NAME')
+  expect(row.cells[2]).toHaveTextContent('—')
+  expect(row.cells[3]).toHaveTextContent('SINGLE NAME')
   const passenger=screen.getByRole('button',{name:'乘客'})
   fireEvent.click(passenger)
   await waitFor(()=>expect(passenger.closest('th')).toHaveAttribute('aria-sort','ascending'))
@@ -247,7 +253,8 @@ it('lists all ticket segments, protects administrative notes, and sends changed 
     purchases:[purchase,{...purchase,ref:'T-0002',lines:[{code,leg:'back',amount:500,ticketNumber:'0004322'}]},
       {...purchase,ref:'T-0003',lines:[{code:other,leg:'out',amount:123,ticketNumber:'0004323'}]}]})
   fireEvent.click(screen.getByText('重新查詢'))
-  expect(await screen.findByText('CHEN TEST')).toBeVisible()
+  await screen.findByText('需處理',{selector:'.status-badge'})
+  expect(screen.queryByText('CHEN TEST')).toBeNull()
   const assigned=detailFor({...desk.rows[0],state:'assigned',englishName:'CHEN TEST'})
   assigned.details[0].splice(2,2,'CHEN','TEST')
   api.officeView.mockResolvedValueOnce(assigned)
@@ -820,7 +827,7 @@ it.each([true,false])('previews a first flight after collapsing with custom name
   api.officeView.mockResolvedValue({...desk,flightGroups:[],rows:[{...desk.rows[0],flightGroup:undefined}]})
   fireEvent.click(screen.getByText('重新查詢'))
   await screen.findAllByText('尚未設定航班')
-  expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(6)
+  expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(7)
   fireEvent.click(screen.getByText('新增航班',{selector:'summary'}))
   expect(screen.queryByLabelText('組別名稱')).toBeNull()
   if(custom){
