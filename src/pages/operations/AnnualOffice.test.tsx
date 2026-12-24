@@ -978,7 +978,7 @@ it.each([true,false])('opens the scoped passport roster from the annual list and
 
 it('renews passport summaries with the roster, cancels stale reads and excludes overseas participants from export',async()=>{
   const visitor={Group:crypto.randomUUID(),Entry:crypto.randomUUID(),Subject:crypto.randomUUID(),
-    Code:'G-01',Name:'Guest',GroupLabel:'Team',Revision:crypto.randomUUID(),
+    Code:'G-01',Name:'Guest',EnglishName:'SAMPLE GUEST',GroupLabel:'Team',Revision:crypto.randomUUID(),
     PassportMode:'event',PassportUntil:'2090-01-01T00:00:00Z',Status:'provided',CanRead:true}
   const renewed={...visitor,Revision:crypto.randomUUID(),Extended:true,CanExtend:true}
   const overseas=vi.fn().mockResolvedValueOnce([visitor])
@@ -993,6 +993,7 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
     hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} passports={access}/>
   const {rerender}=render(view(roster([])))
   await screen.findByText('Guest')
+  expect(screen.getByText('SAMPLE GUEST')).toBeVisible()
   expect(screen.queryByRole('button',{name:'匯出名單'})).toBeNull()
   await openPerson('G-01')
   const dialog=within(await screen.findByRole('dialog'))
@@ -1011,6 +1012,7 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
   await click('關閉')
   rerender(view(roster()))
   expect(screen.queryByText('Guest')).toBeNull()
+  expect(screen.queryByText('SAMPLE GUEST')).toBeNull()
   rerender(view(roster()))
   expect(overseas.mock.calls[5][1].aborted).toBe(true)
   await waitFor(()=>expect(screen.queryByText('讀取中…')).toBeNull())
