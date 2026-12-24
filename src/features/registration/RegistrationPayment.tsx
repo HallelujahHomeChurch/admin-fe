@@ -1,4 +1,5 @@
 import { useStaffCopy } from '../../preferences/staff-copy'
+import { useReleaseHold } from '../../lib/use-release-hold'
 import {
   Button,
   FieldError,
@@ -119,6 +120,7 @@ function Payment(props: Props) {
   const active = useRef(false)
   const [interrupted, setInterrupted] = useState(false)
   const pending = useRef<AbortController | null>(null)
+  useReleaseHold(open || state === 'unknown')
   const heading = useRef<HTMLHeadingElement>(null)
   const focus = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {

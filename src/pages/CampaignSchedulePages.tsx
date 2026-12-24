@@ -1,3 +1,4 @@
+import { useReleaseHold } from '../lib/use-release-hold'
 import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
 import { AlertDialog, Button, DataTableFrame, DatePicker, Field, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
@@ -221,6 +222,7 @@ export function CampaignScheduleEditorPage() {
       active = false
     }
   }, [cmsApi, isCreating, scheduleId])
+  useReleaseHold(isDirty || saving)
   useEffect(() => {
     if (!isDirty) return
     const guard = (event: BeforeUnloadEvent) => event.preventDefault()

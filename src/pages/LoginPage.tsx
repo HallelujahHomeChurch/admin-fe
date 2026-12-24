@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { useReleaseHold } from '../lib/use-release-hold'
 import { useLocale } from '../preferences/locale-context'
 
 export function LoginPage() {
@@ -13,6 +14,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const started = useRef(false)
   const [failed, setFailed] = useState(false)
+  useReleaseHold(!failed)
   const from = location.state?.from
   const returnTo = from?.pathname ? safeReturnTo(`${from.pathname}${from.search ?? ''}${from.hash ?? ''}`) : '/'
 

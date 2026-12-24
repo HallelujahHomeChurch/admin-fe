@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 
 import { useLocale } from '../preferences/locale-context'
+import { useReleaseHold } from './use-release-hold'
 
 /** Use once per route; include nested editor drafts in dirty. */
 export function useUnsavedChanges(dirty: boolean, busy = false) {
+  useReleaseHold(dirty || busy)
   const { messages } = useLocale()
   const allowNextNavigation = useRef(false)
   const [pending, setPending] = useState<{ action: () => void } | null>(null)

@@ -1,3 +1,4 @@
+import {useReleaseHold} from '../lib/use-release-hold'
 import type {BulletinPublicationOutcome} from '@hallelujahhomechurch/hhc-web-client'
 import {bulletinChecksum} from './bulletins/bulletin-file'
 import {bulletinDeletionMessage,bulletinDeleteError} from './bulletins/bulletin-deletion'
@@ -198,6 +199,7 @@ export function BulletinDetailPage() {
     return () => controller.abort()
   }, [cmsApi, issueId, messages.loadBulletinsError, reloadKey,replaceIssue,profile?.id])
 
+  useReleaseHold(isDirty || unconfirmedRequest)
   useEffect(() => {
     if (!isDirty&&!unconfirmedRequest) return
     const preventDataLoss = (event: BeforeUnloadEvent) => event.preventDefault()

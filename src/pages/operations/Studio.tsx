@@ -1,4 +1,5 @@
 import './Studio.css'
+import {useReleaseHold} from '../../lib/use-release-hold'
 import { AnnualLoading } from './AnnualControls'
 import { useEffectEvent, useImperativeHandle, type Ref, useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
@@ -43,6 +44,7 @@ function Editor({ api, event, guard }: { guard?:Ref<StudioGuard>; api: StudioApi
     if(dirty)leave(()=>next)
     else next()
   }}),[dirty,busy,destination])
+  useReleaseHold(dirty || busy)
   useEffect(()=>{
     if(!dirty&&!busy)return
     function protect(e:BeforeUnloadEvent){e.preventDefault();e.returnValue=true}

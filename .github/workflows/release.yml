@@ -127,8 +127,10 @@ jobs:
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           VITE_SENTRY_ENVIRONMENT: production
           VITE_SENTRY_RELEASE: ${{ github.sha }}
+          VITE_APP_RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           corepack pnpm build
+          grep -Fq "name=\"hhc-app-release\" content=\"${VITE_APP_RELEASE_ID}\"" dist/index.html
           if [[ "$SENTRY_BUILD_SOURCEMAPS" == true ]]; then
             corepack pnpm exec sentry-cli sourcemaps inject dist
             [[ "$(az acr show -n alive --query anonymousPullEnabled -o tsv --only-show-errors)" == false ]] || exit 1
@@ -167,7 +169,10 @@ jobs:
         run: ./scripts/publish-static-site.sh
       - name: Verify static origin and public route
         run: ./scripts/verify-static-site.sh "$RUNNER_TEMP/index.html"
-      - name: Restore previous index
+      - name: Publish and verify version after the entry is live
+        id: publish_version
+        run: bash scripts/static-version.sh publish "$RUNNER_TEMP/index.html" https://admin.alive.org.tw
+      - name: Restore previous index and version
         if: ${{ failure() && steps.publish.outputs.published_etag != '' }}
         env:
           PUBLISHED_ETAG: ${{ steps.publish.outputs.published_etag }}
@@ -176,11 +181,16 @@ jobs:
           if [[ "$PREVIOUS_INDEX_EXISTS" == "true" ]]; then
             az storage blob upload "${index[@]}" --file "$RUNNER_TEMP/previous-index.html" --overwrite true \
               --content-cache-control "no-cache, no-store, must-revalidate" -o none
-            ./scripts/verify-static-site.sh "$RUNNER_TEMP/previous-index.html"
           elif [[ "$PREVIOUS_INDEX_EXISTS" == "false" ]]; then
             az storage blob delete "${index[@]}" -o none
           else
             exit 1
+          fi
+          if [[ '${{ steps.publish_version.outcome }}' != skipped ]]; then
+            bash scripts/static-version.sh restore "$RUNNER_TEMP/previous-index.html" https://admin.alive.org.tw
+          fi
+          if [[ "$PREVIOUS_INDEX_EXISTS" == "true" ]]; then
+            ./scripts/verify-static-site.sh "$RUNNER_TEMP/previous-index.html"
           fi
 
   upload_sourcemaps:
