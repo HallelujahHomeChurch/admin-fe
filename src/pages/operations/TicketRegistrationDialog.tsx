@@ -1,4 +1,5 @@
-import {Button,Input,Modal} from '@hallelujahhomechurch/ui'
+import {AlertDialog,Button,Checkbox,Field,Input,Modal,Select} from '@hallelujahhomechurch/ui'
+import {TicketPicker,TicketPlatform} from './TicketSelectors'
 import {X} from 'lucide-react'
 import {useEffect,useRef,useState} from 'react'
 import {useStaffCopy} from '../../preferences/staff-copy'
@@ -11,6 +12,7 @@ import {registrationFailureStatus} from './registration-receipts'
 
 const directions=['out','back'] as const
 const labels={out:'去程',back:'回程'}
+const zones=Intl.supportedValuesOf('timeZone')
 function blank(direction:Leg['direction']):Leg{
   return {direction,flight:'',date:'',time:'',route:'',zone:'Asia/Taipei'}
 }
@@ -32,7 +34,9 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
   const tr=useStaffCopy()
   const [form,display]=useState(()=>initialForm(person))
   const [busy,lock]=useState(false)
+  const [confirm,ask]=useState<{message:string;run:()=>void}>()
   const [status,setStatus]=useState<'saved'|'dirty'|'error'|'failed'|'conflict'>('saved')
+  const disabled=busy||status==='conflict'
   const current=useRef(person)
   const pending=useRef<TicketForm|undefined>(undefined)
   const flight=useRef<Promise<void>|undefined>(undefined)
@@ -87,10 +91,7 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
   async function leave(action:'close'|'finish'|'abandon'){
     if(busy)return
     if(status==='conflict'){
-      if(window.confirm(tr('捨棄本機尚未儲存的內容並重新載入名單？'))){
-        close()
-        await reload()
-      }
+      ask({message:'捨棄本機尚未儲存的內容並重新載入名單？',run:()=>{close();void reload()}})
       return
     }
     lock(true)
@@ -106,6 +107,8 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
   }
   const first=form.legs[0]
   const paid=editing&&!!form.payer
+  const payerOptions=[{id:'self',label:tr('自行付款（不入帳）')},{id:'office',label:tr('辦公室')},
+    ...Array.from(payers??[]).filter(([code])=>code!=='office').map(([id,name])=>({id,label:`${name} · ${id}`}))]
   return <Modal isOpen onOpenChange={open=>{if(!open)void leave('close')}}>
     <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
       <Modal.Dialog><Modal.Header><Modal.Heading>{tr(editing?'編輯機票':'登記機票')}</Modal.Heading>
@@ -116,43 +119,44 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
           <fieldset disabled={busy||status==='conflict'}>
             <strong>{title} · {person.code}</strong>
             <p>{tr(methods[person.mode])} · {english||'—'}</p>
-            {editing&&!person.sharedPurchase&&person.legs.length===2&&<label>{tr('編輯航段')}
-              <select value={first.direction} onChange={e=>{
-                if(window.confirm(tr('切換航段會捨棄目前的編輯，確定切換？')))change(initialForm(person,e.target.value as Leg['direction']))
-              }}>{directions.map(d=><option key={d} value={d}>{tr(labels[d])}</option>)}</select>
-            </label>}
+            {editing&&!person.sharedPurchase&&person.legs.length===2&&<Select label={tr('編輯航段')} selectedKey={first.direction} isDisabled={disabled}
+              items={directions.map(id=>({id,label:tr(labels[id])}))} onSelectionChange={id=>{
+                if(id!==first.direction)ask({message:'切換航段會捨棄目前的編輯，確定切換？',run:()=>change(initialForm(person,id as Leg['direction']))})
+              }}/>}
             <div className="journey-fields">
               {directions.map(d=>{
                 const l=form.legs.find(v=>v.direction===d)
                 if(!editing&&person[d])return <p key={d}>{tr(labels[d])} · {person.legs.find(v=>v.direction===d)?.flight}</p>
                 if(editing&&!l)return null
                 return <section key={d}>
-                  <h3><label><input type="checkbox" checked={!!l} disabled={editing||!!l&&single}
+                  <h3><label><Checkbox checked={!!l} disabled={editing||!!l&&single}
                     onChange={()=>change({...form,oneWay:false,legs:l?form.legs.filter(v=>v!==l):[...form.legs,{...blank(d),purchaseDate:first.purchaseDate,platform:first.platform}]})}/> {tr(labels[d])}</label></h3>
                   {l&&<>
-                    {!!groups.length&&<select aria-label={tr(labels[d]+'航班')} value="" onChange={e=>{
-                      const f=groups.find(g=>g.id===e.target.value)?.flight
+                    {!!groups.length&&<TicketPicker label={tr(labels[d])+' · '+tr('套用既有航班')} disabled={disabled}
+                      items={groups.map(g=>({id:g.id,label:flightLabel(g)}))} choose={id=>{
+                      const f=groups.find(g=>g.id===id)?.flight
                       if(f)leg(d,{date:f[d+'Date'],time:f[d+'Time'],zone:f[d+'Zone'],route:f[d+'Route'],flight:f[d+'Flight']})
-                    }}><option value="">{tr('套用既有航班')}</option>{groups.map(g=><option key={g.id} value={g.id}>{flightLabel(g)}</option>)}</select>}
+                    }}/>}
                     {([['flight','航班號碼'],['route','航線'],['date','當地日期'],['time','起飛時間'],['zone','時區'],['bookingCode','訂位代號（PNR）'],['ticketNumber','電子機票號碼']] as const).map(([k,label])=>
-                      <label key={k}>{tr(label)}<Input readOnly={paid&&(k==='bookingCode'||k==='ticketNumber')} type={k==='date'||k==='time'?k:'text'} maxLength={k==='route'||k==='flight'?80:64}
-                        required={k!=='bookingCode'&&k!=='ticketNumber'} value={l[k]??''} onChange={e=>leg(d,{[k]:e.target.value})}/></label>)}
+                      k==='zone'?<TicketPicker key={k} label={tr(label)} disabled={disabled} value={l.zone}
+                        items={[...new Set([l.zone,'Asia/Taipei','Asia/Kuala_Lumpur',...zones])].filter(Boolean).map(id=>({id,label:id}))} choose={zone=>leg(d,{zone})}/>:
+                      k==='date'||k==='time'?<label key={k}>{tr(label)}<Input type={k} required value={l[k]} onChange={e=>leg(d,{[k]:e.target.value})}/></label>:
+                      <Field key={k} label={tr(label)} isReadOnly={paid&&(k==='bookingCode'||k==='ticketNumber')} maxLength={k==='route'||k==='flight'?80:64}
+                        isRequired={k!=='bookingCode'&&k!=='ticketNumber'} value={l[k]??''} onChange={v=>leg(d,{[k]:v})}/>)}
                   </>}
                 </section>
               })}
             </div>
-            {!editing&&single&&!person.legs.length&&<label><input type="checkbox" checked={!!form.oneWay} onChange={e=>change({...form,oneWay:e.target.checked})}/> {tr('只需要單程')}</label>}
+            {!editing&&single&&!person.legs.length&&<label><Checkbox checked={!!form.oneWay} onChange={e=>change({...form,oneWay:e.target.checked})}/> {tr('只需要單程')}</label>}
             <h3>{tr('購票資訊')}</h3>
             <div className="journey-fields">
               <label>{tr('購票日期')}<Input type="date" max={today()} required={!!form.payer} readOnly={paid} value={first.purchaseDate??''} onChange={e=>shared({purchaseDate:e.target.value||undefined})}/></label>
               <label>{tr('票款（NT$）')}<Input type="number" min={1} max={999999999} required={!!form.payer} readOnly={editing} value={form.amount??''} onChange={e=>change({...form,amount:Number(e.target.value)||undefined})}/></label>
-              {person.mode==='office'&&<label>{tr('付款人')}<select disabled={editing} value={form.payer??''} onChange={e=>change({...form,payer:e.target.value})}>
-                <option value="">{tr('自行付款（不入帳）')}</option><option value="office">{tr('辦公室')}</option>
-                {form.payer&&form.payer!=='office'&&!payers?.has(form.payer)&&<option value={form.payer}>{form.payer}</option>}
-                {Array.from(payers??[]).map(([code,name])=><option key={code} value={code}>{name} · {code}</option>)}
-              </select></label>}
-              <label>{tr('購票平台')}<Input readOnly={paid} maxLength={48} value={first.platform??''} onChange={e=>shared({platform:e.target.value})}/></label>
-              <label>{tr('訂單編號')}<Input readOnly={paid} maxLength={64} value={form.order??''} onChange={e=>change({...form,order:e.target.value})}/></label>
+              {person.mode==='office'&&(person.paymentRestricted?<p>{tr('可登記行程，入帳請由其他同工處理。')}</p>:
+                <TicketPicker label={tr('付款人')} disabled={disabled||editing} value={form.payer||'self'} items={payerOptions}
+                  choose={id=>change({...form,payer:id==='self'?undefined:id})}/>)}
+              <TicketPlatform key={first.direction} disabled={disabled||paid} value={first.platform} change={platform=>shared({platform})}/>
+              <Field label={tr('訂單編號')} isReadOnly={paid} maxLength={64} value={form.order??''} onChange={order=>change({...form,order})}/>
             </div>
           </fieldset>
         </form>
@@ -161,10 +165,13 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
         <div role="status">{status==='conflict'?tr('資料已更新，本機修改尚未儲存。'):status==='error'?<Button variant="ghost" onPress={()=>void flush().catch(()=>{})}>{tr('草稿未儲存，重試')}</Button>:
           tr(status==='failed'?'未能完成，請檢查航段、日期與付款資料。':status==='dirty'?'儲存中…':'草稿已儲存')}</div>
         {status==='conflict'?<Button onPress={()=>void leave('close')}>{tr('重新載入名單')}</Button>:<>
-          {person.canAbandon&&<Button variant="ghost" isDisabled={busy} onPress={()=>{if(window.confirm(tr('放棄此份草稿？')))void leave('abandon')}}>{tr('放棄草稿')}</Button>}
+          {person.canAbandon&&<Button variant="ghost" isDisabled={busy} onPress={()=>ask({message:'放棄此份草稿？',run:()=>void leave('abandon')})}>{tr('放棄草稿')}</Button>}
           <Button type="submit" form="annual-registration" isDisabled={busy}>{tr(editing?'儲存變更':partial?'登記此航段':'完成登記')}</Button>
         </>}
-      </Modal.Footer></Modal.Dialog>
+      </Modal.Footer>
+      {confirm&&<AlertDialog isOpen title={tr('確認操作')} description={tr(confirm.message)} confirmLabel={tr('確定')} cancelLabel={tr('取消')}
+        onOpenChange={open=>{if(!open)ask(undefined)}} onConfirm={()=>{ask(undefined);confirm.run()}}/>}
+      </Modal.Dialog>
     </Modal.Container></Modal.Backdrop>
   </Modal>
 }

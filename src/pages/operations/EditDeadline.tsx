@@ -1,4 +1,5 @@
 import { useStaffCopy } from '../../preferences/staff-copy'
+import {eventDates} from './registration-time'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
@@ -15,6 +16,7 @@ export function EditDeadline({ event, api, done }: {
   const tr = useStaffCopy()
   const cutoffs = deadlineKeys(event)
   const labels = {
+    startsAt: tr('活動開始時間'),
     closesAt: tr('新增報名'),
     supplementUntil: tr('基本資料、訂票與代訂護照'),
     passportUntil: tr('海外及特殊狀況護照（含海外團體）'),
@@ -58,7 +60,7 @@ export function EditDeadline({ event, api, done }: {
       const matches = rows.filter(row=>row.eventId===eventId)
       if (controller.signal.aborted) return
       if (matches.length!==1 || !verifySaved(event,cmd,matches[0])) throw Error()
-      done('已更新報名資料修改截止時間。')
+      done(current.changed.includes('startsAt')?'已更新活動時間。':'已更新報名資料修改截止時間。')
     } catch {
       if (!controller.signal.aborted) {
         setPreview(undefined)
@@ -74,11 +76,19 @@ export function EditDeadline({ event, api, done }: {
     <button type="button" aria-expanded={opened} disabled={busy} onClick={()=>toggle(!opened)}>
       <strong>{tr('報名與修改期限')}</strong><span>{tr(opened?'收合':'查看')}</span>
     </button>
-    {!opened&&<><p>{tr("台灣時間，以下時間起停止受理。")}</p><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
+    {!opened&&<><p>{tr('活動日期')} · {eventDates(event,tr.locale)??tr('尚未設定')}</p><p>{tr("台灣時間，以下時間起停止受理。")}</p><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
     {opened&&<div className="annual-edit-deadline" aria-busy={busy}>
       {editable&&!failure&&<div className="deadline-stage" role="status">
         <strong>{preview?'2 / 2':'1 / 2'} · {tr(preview?'核對變更':'設定期限')}</strong>
-        {preview&&<span>{tr('變更')} {preview.changed.length} / {cutoffs.length}</span>}
+        {preview&&<span>{tr('變更')} {preview.changed.length} / {cutoffs.length+(preview.startsAt?1:0)}</span>}
+      </div>}
+      {!preview&&<div className="operations-field">
+        {editable&&event.canSetDeadlines?<label>{labels.startsAt}
+          <input type="datetime-local" step="1" disabled={busy||!!failure} value={edits.startsAt??localTime(event.startsAt)}
+            onChange={e=>setEdits({...edits,startsAt:e.target.value})}/>
+        </label>:<strong>{tr('活動日期')} · {eventDates(event,tr.locale)??tr('尚未設定')}</strong>}
+        <small>{tr('以台灣時間顯示活動日期，護照效期自活動開始日算六個月。')}</small>
+        {edits.startsAt!==undefined&&(!edits.startsAt||Date.parse(edits.startsAt+'+08:00')>=Date.parse(event.endsAt))&&<small>{tr('請填寫早於活動結束的開始時間。')}</small>}
       </div>}
       <p>{tr('台灣時間，從所填時間起停止受理。若要含整日，請填隔日 00:00。')}</p>
       {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
@@ -116,6 +126,7 @@ export function EditDeadline({ event, api, done }: {
           <span>{tr('場次編號')} {preview.eventId}</span>
           <span>{tr('場次版本')} {preview.eventVersion}</span>
           <span>{tr('結束時間')} {exact(preview.endsAt)}</span>
+          {preview.startsAt&&<span>{labels.startsAt} · {exact(preview.previous.startsAt)} → {exact(preview.startsAt)}</span>}
         </div>
         {cutoffs.map(k=><div key={k} className="deadline-review" data-changed={preview.changed.includes(k)}>
           <strong>{labels[k]} · {preview.changed.includes(k)?tr('變更'):tr('不變')}</strong>

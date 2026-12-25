@@ -1,4 +1,4 @@
-import { draftValues, platformName, type DraftFields } from './ticket-draft'
+import { draftValues, platformName, platforms, type DraftFields } from './ticket-draft'
 import { TicketPayment } from './TicketPayment'
 import { Button, Checkbox, DatePicker, Field, Input, Select } from '@hallelujahhomechurch/ui'
 import { today } from './fees/statement'
@@ -7,7 +7,6 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { legs, type Line } from './fees/ledger'
 import { useStaffCopy } from '../../preferences/staff-copy'
 
-const platforms=['Trip.com','航空公司官網／App','易遊網 ezTravel','易飛網 ezfly','雄獅旅遊','Expedia','Agoda','其他旅行社']
 const uppercase=(e:React.ChangeEvent<HTMLInputElement>)=>{
   const el=e.currentTarget
   const cursor=el.selectionStart

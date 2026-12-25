@@ -15,6 +15,8 @@ import { WindowOfficeTables } from './WindowOfficeTables'
 import type { AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 import { registrationGrants } from './registration-finance'
+import {TicketPicker,TicketPlatform} from './TicketSelectors'
+import {actionLabel,ticketRestriction,type Registration} from './annual-registration'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 // Keep the deferred Phase 2 room workflows covered while the shipped flag is off.
@@ -32,6 +34,33 @@ function person(id:string,flight='請辦公室協助訂票',ticket='已交辦，
 function roster(rows=[person(code)]):OfficeTable {
   return {...event,until:new Date(Date.now()+60000).toISOString(),view:'roster',headers,rows,batchId:crypto.randomUUID()}
 }
+
+it('keeps payer codes distinct when searching by name and code and offers custom platforms',async()=>{
+  const choose=vi.fn(),change=vi.fn()
+  render(<><TicketPicker label="付款人" items={[{id:'A',label:'合成同名 · A'},{id:'B',label:'合成同名 · B'}]} choose={choose}/>
+    <TicketPlatform change={change}/></>)
+  await userEvent.click(screen.getByRole('button',{name:/付款人/}))
+  fireEvent.change(await screen.findByRole('searchbox'),{target:{value:'同名 · b'}})
+  expect(screen.queryByRole('option',{name:/同名 · A/})).toBeNull()
+  await userEvent.click(screen.getByRole('option',{name:/同名 · B/}))
+  expect(choose).toHaveBeenCalledWith('B')
+  await userEvent.click(screen.getByRole('button',{name:/購票平台/}))
+  await userEvent.click(await screen.findByRole('option',{name:/Trip.com/}))
+  expect(change).toHaveBeenCalledWith('Trip.com')
+  await userEvent.click(screen.getByRole('button',{name:/購票平台/}))
+  await userEvent.click(await screen.findByRole('option',{name:/自行輸入/}))
+  expect(screen.getByLabelText('購票平台名稱')).toBeVisible()
+})
+
+it('explains unavailable actions and distinguishes existing drafts',()=>{
+  const p={mode:'office',progress:'booking',hasDraft:true,canRegister:true} as Registration
+  expect(actionLabel(p)).toBe('繼續登記')
+  for(const restriction of ['mode','change','payment','legacy'] as const){
+    const blocked={...p,canRegister:false,restriction}
+    expect(actionLabel(blocked)).toBeUndefined()
+    expect(ticketRestriction(blocked)).not.toBe('暫無法登記')
+  }
+})
 
 it('requests the people projection and the ticket list on the annual window route',async()=>{
   const active={...event,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
@@ -93,7 +122,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
   const row=screen.getByText(code).closest('tr')!
   expect(row).toHaveTextContent('已購票')
-  expect(row.lastElementChild).toBeEmptyDOMElement()
+  expect(row.lastElementChild).toHaveTextContent('編輯機票')
   fireEvent.click(screen.getByText(code))
   const purchased=within(await screen.findByRole('dialog'))
   expect(purchased.getAllByText('4,200')).toHaveLength(1)
@@ -155,14 +184,13 @@ it('keeps a conflicting draft visible until the operator confirms reloading the 
   await click('開始訂票')
   fireEvent.change((await screen.findAllByLabelText('航班號碼'))[0],{target:{value:'CI712'}})
   await click('關閉')
-  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
-  try{
-    await click('重新載入名單')
-    expect(screen.getByDisplayValue('CI712')).toBeDisabled()
-    await click('重新載入名單')
-    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
-    expect(calls).toEqual(['tickets','start','draft','tickets'])
-  }finally{confirm.mockRestore()}
+  await click('重新載入名單')
+  await click('取消')
+  expect(screen.getByDisplayValue('CI712')).toBeDisabled()
+  await click('重新載入名單')
+  await click('確定')
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls).toEqual(['tickets','start','draft','tickets'])
 })
 
 it('rejects unknown codes, non-roster reasons and malformed case records',()=>{

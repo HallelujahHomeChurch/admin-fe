@@ -1,7 +1,7 @@
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, Field } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { RegistrationWindow as Schedule, RegistrationWindowPreview } from '@hallelujahhomechurch/operations-client'
+import type { RegistrationWindowPreview } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { registrationFailureStatus, registrationId } from './registration-receipts'
@@ -19,7 +19,7 @@ import annual from './annual.json'
 function wall(value: string) {
   return value && new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 16)
 }
-const times = { opensAt: '全面開放時間', closesAt: '截止時間（不含此時刻）', endsAt: '活動結束時間' }
+const times = { opensAt: '全面開放時間', closesAt: '截止時間（不含此時刻）', startsAt: '活動開始時間', endsAt: '活動結束時間' }
 function same(a: string[], b: string[]) {
   return a.length === b.length && new Set(a).size === a.length && a.every(id => b.includes(id))
 }
@@ -65,7 +65,7 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
     if (!hidden) done(changedMessage, memory.pending.has(form.eventId) ? form.eventId : undefined)
   })
   useLayoutEffect(() => () => running.current?.abort(), [])
-  function update(patch: Partial<Schedule>, next = active) {
+  function update(patch: Partial<WindowState['form']>, next = active) {
     const changed = { ...next, form: { ...next.form, ...patch } }
     memory.draft = rememberWindow(changed)
     setActive(changed); setPreview(undefined); mark(true); fail(''); show('')
@@ -148,6 +148,8 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
   const issue = !questions.some(q => q.Kind === 'member') || questions.some(q => !['member', 'single', 'multi', 'dropdown'].includes(q.Kind))
     ? '請匯入含會員資料欄位的表單，其他題目限單選、複選或下拉選單。'
     : !form.title.trim() ? '請填寫活動名稱。'
+    : (form.startsAt || base.startsAt || form.draft.annual && !editing) && !(Date.parse(form.startsAt??'') < Date.parse(form.endsAt))
+      ? '請填寫早於活動結束的開始時間。'
     : !(Date.parse(form.opensAt) < Date.parse(form.closesAt) && Date.parse(form.closesAt) < Date.parse(form.endsAt))
       ? '請依序填寫開放、截止及活動結束時間。'
       : !validIds(form.testerIds) || !validIds(form.managerIds) ? '請核對人員，每組限 100 人且不可重複。'
@@ -172,14 +174,15 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
       </AdminSectionCard>}
       {preview ? <AdminSectionCard title={current.title + ' · ' + phaseLabel[preview.phase]}>
         <p>{windowTimes(current,tr)}。</p>
+        {current.startsAt&&<p>{tr('活動開始時間')} · {taipei(current.startsAt,tr.locale)}</p>}
         <p>{tr("活動結束 {0} · 正式 {1} 筆", lastSecond(current.endsAt,tr.locale), preview.liveCount)}</p>
         <p>{tr("{0}已開啟表單的會員須重新載入。", current.paused ? tr("套用後暫停收件。") : tr("套用後依排程收件。"))}</p>
       </AdminSectionCard> : <AdminSectionCard title={tr("報名時間（台灣）")} description={tr("截止時間與活動結束時間請填下一分鐘的起點。例如收件到 12/30 全天，請填 12/31 00:00。建立後，活動名稱、表單與結束時間無法更改。")}>
         <Field label={tr("活動名稱")} maxLength={120} value={form.title} isDisabled={editing} onChange={title => update({ title })} />
         <div className="operations-form-grid">
           {(Object.keys(times) as (keyof typeof times)[]).map(key => <label className="operations-field" key={key}>
-            {tr(times[key])}<input type="datetime-local" disabled={editing && key === 'endsAt'} value={wall(form[key])}
-              onChange={e => update({ [key]: e.target.value && e.target.value + ':00+08:00' })} />
+            {tr(times[key])}<input type="datetime-local" disabled={editing && key === 'endsAt'} value={wall(form[key]??'')}
+              onChange={e => update({ [key]: e.target.value ? e.target.value + ':00+08:00' : key==='startsAt'?undefined:'' })} />
           </label>)}
         </div>
         {Number.isFinite(Date.parse(form.closesAt)) && <p>{tr("最後可報名時間 {0}（台灣時間）", lastSecond(form.closesAt,tr.locale))}</p>}

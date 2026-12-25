@@ -63,10 +63,12 @@
 .journey-fields section{grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--admin-border);margin-top:16px}
 .journey-fields section h3{margin:8px 0}
 .registration-modal .journey-fields{row-gap:12px}
-.journey-fields section :is(h3,select,label:nth-last-of-type(-n+3)){grid-column:1/-1}
+.journey-fields section>:is(h3,.ticket-picker,:nth-last-child(-n+2)){grid-column:1/-1}
+.ticket-picker{display:grid;gap:8px;min-width:0;align-content:start;font-size:.875rem}
+.journey-fields section>*{min-width:0}
 .journey-fields section,.journey-fields label{display:grid;min-width:0;gap:8px;font-size:.875rem;align-content:start}
 .journey-fields h3 label{display:flex;align-items:center;font-size:1rem}
-.journey-fields select,.journey-fields input:not([type=checkbox]){width:100%;min-width:0;padding:9px;border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);font:inherit}
+.journey-fields input:not([type=checkbox]){width:100%;min-width:0}
 .registration-modal [role=status]{margin-right:auto;color:var(--hhc-text-muted);font-size:.8125rem}
 @media(max-width:640px){
   .annual-people .annual-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}

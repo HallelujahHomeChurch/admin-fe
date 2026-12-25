@@ -14,7 +14,7 @@ import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
-import { windowTimes, taipei, phaseLabel } from './registration-time'
+import { eventDates, windowTimes, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
 import { WindowDesk } from './WindowDesk'
 import type { AdminApiClient } from '../../auth/auth-context'
@@ -260,9 +260,11 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           const editable = !assigned && !memory?.pending.has(item.eventId) && canEdit(item)
           const copyable = !assigned && !memory?.pending.has(item.eventId) && canCopy(item)
           const binding = !assigned && item.globalAdmin && registrationId(item.authorityId)
+          const dates = eventDates(item,tr.locale)
           return <li key={item.eventId}>
             <div>
               <h3>{item.title}</h3>
+              {dates&&<p>{dates}</p>}
               <p>{windowTimes(item,tr)}</p>
               {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}
             </div>

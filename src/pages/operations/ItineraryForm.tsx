@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, Checkbox, Input, Select } from '@hallelujahhomechurch/ui'
+import { Button, Checkbox, Input } from '@hallelujahhomechurch/ui'
+import {TicketPicker,TicketPlatform} from './TicketSelectors'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { FlightInputs, FlightZones } from './TicketFlights'
 import { flightLabel, type GroupFlight } from './ticket-flight'
@@ -17,6 +18,7 @@ export function ItineraryForm({people,groups,save,cancel,busy}:Props){
   const allowed=directions.filter(d=>!batch||people.every(p=>!p[d]))
   const [selected,setSelected]=useState<Leg['direction'][]>(()=>allowed.slice(0,1))
   const [templates,setTemplates]=useState({out:'manual',back:'manual'})
+  const [platform,setPlatform]=useState(()=>({out:people.length===1?people[0].legs?.find(l=>l.direction==='out')?.platform:'',back:people.length===1?people[0].legs?.find(l=>l.direction==='back')?.platform:''}))
   const active=allowed.filter(d=>selected.includes(d))
   return <div className="annual-flight-manager">
     <form className="annual-query flight-editor" autoComplete="off" onChange={()=>fail('')} onSubmit={e=>{
@@ -50,11 +52,12 @@ export function ItineraryForm({people,groups,save,cancel,busy}:Props){
         return <div key={d}>
           <label><Checkbox checked={checked} onChange={e=>setSelected(e.target.checked?[...selected,d]:selected.filter(v=>v!==d))}/>{tr(d==='out'?'去程':'回程')}</label>
           <fieldset hidden={!checked} disabled={!checked||busy} style={!checked?{display:'none'}:undefined}>
-            {groups.length>0&&<Select label={tr('選擇航班')} selectedKey={templates[d]} onSelectionChange={id=>setTemplates({...templates,[d]:id})}
+            {groups.length>0&&<TicketPicker label={tr('選擇航班')} disabled={!checked||busy} value={templates[d]} choose={id=>setTemplates({...templates,[d]:id})}
               items={[{id:'manual',label:tr('其他（自行輸入）')},...groups.map(g=>({id:g.id,label:flightLabel(g)}))]}/>}
             <FlightInputs key={templates[d]} leg={d} flight={flight}/>
             <label>{tr('購票日期')}<Input type="date" name={d+'purchaseDate'} max={today()} defaultValue={old?.purchaseDate}/></label>
-            <label>{tr('購票平台')}<Input name={d+'platform'} maxLength={48} defaultValue={old?.platform}/></label>
+            <TicketPlatform disabled={!checked||busy} value={platform[d]} change={value=>setPlatform({...platform,[d]:value})}/>
+            <input type="hidden" name={d+'platform'} value={platform[d]??''}/>
             {people.map((p,i)=><fieldset className="flight-Zone" key={p.subjectId}>
               <legend>{p.name} · {p.code}</legend>
               <label>{tr('航空公司訂位代號（PNR）')}<Input name={d+'booking'+i} maxLength={64} defaultValue={old?.bookingCode}/></label>

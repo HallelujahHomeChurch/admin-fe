@@ -28,6 +28,7 @@ export type Person = {
   EnglishName?: string
   GroupLabel: string
   Status: PassportStatus
+  Missing?: string[]
   PassportMode: 'booking' | 'event'
   PassportUntil: string
   Extended: boolean
@@ -68,7 +69,7 @@ function summaries(result: unknown): Person[] {
       ...row,
       Status: status,
       EnglishName: verified && row.CanRead === true && typeof row.EnglishName === 'string' ? row.EnglishName : undefined,
-      CanRead: verified && status === 'provided' && row.CanRead === true,
+      CanRead: verified && row.CanRead === true,
       CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
     }
@@ -162,5 +163,5 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   // not depend on the presence, validity or deadline of a passport.
   const identities = Array.from(groups.values(), ({Entry, Subject, Code, Name, GroupLabel}) =>
     ({Entry, Subject, Code, Name, GroupLabel}))
-  return {groups, identities, lookup, detail, message, loading: !!access && !loaded && !notice}
+  return {groups, identities, lookup, detail, message, reload:()=>load(), loading: !!access && !loaded && !notice}
 }

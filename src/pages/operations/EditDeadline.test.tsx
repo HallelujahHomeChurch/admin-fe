@@ -24,6 +24,19 @@ const enter = (value = '2090-04-01T00:00') =>
   fireEvent.change(screen.getByLabelText('住宿、同房與活動資料'), { target: { value } })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
+it('previews a change to the event start in Taiwan time without moving deadlines',async()=>{
+  const startsAt='2090-04-02T16:00:00Z'
+  const {deadlines}=setup({startsAt})
+  const input=screen.getByLabelText('活動開始時間')
+  fireEvent.change(input,{target:{value:'2090-04-11T00:00'}})
+  expect(screen.getByRole('button',{name:'預覽影響'})).toBeDisabled()
+  fireEvent.change(input,{target:{value:'2090-04-04T00:00'}})
+  deadlines.mockReset().mockResolvedValue({...event,startsAt:'2090-04-03T16:00:00Z',previous:{...old,startsAt},changed:['startsAt'],applied:false})
+  click('預覽影響')
+  await screen.findByText('確認儲存')
+  expect(deadlines.mock.calls[0][0]).toMatchObject({...old,startsAt:'2090-04-03T16:00:00.000Z'})
+})
+
 it('requires a matching server preview and preserves untouched microseconds', async () => {
   const { deadlines, done } = setup()
   for (const value of ['2090-01-31T23:59','2090-04-12T00:00','2090-02-01T00:00']) {

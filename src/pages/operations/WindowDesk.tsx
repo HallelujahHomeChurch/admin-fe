@@ -25,7 +25,7 @@ import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
-import { phaseLabel, windowTimes, taipei } from './registration-time'
+import { eventDates, phaseLabel, windowTimes, taipei } from './registration-time'
 import { registrationId } from './registration-receipts'
 import { annualFlightLabel } from './annual-flight-copy'
 
@@ -203,7 +203,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
     beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>}
     badges={modern&&<div className="annual-header-tabs" ref={setTabs}/>}
-    description={modern?undefined:tr(phaseLabel[event.phase]) + ' · ' + windowTimes(event,tr)}
+    description={modern?eventDates(event,tr.locale):[eventDates(event,tr.locale),tr(phaseLabel[event.phase]),windowTimes(event,tr)].filter(Boolean).join(' · ')}
     actions={<>
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}

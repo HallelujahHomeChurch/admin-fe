@@ -13,14 +13,27 @@ export const methods={office:'辦公室',overseas:'海外',special:'特殊',revi
 export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string}
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
+  hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'legacy'
   progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 export type Write='start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
 
 export function actionLabel(p?:Registration){
+  if(p?.canEdit&&p.mode!=='review')return '編輯機票'
   if(!p?.canRegister||p.progress==='purchased'||p.mode==='review')return
+  if(p.hasDraft||p.legs?.length)return '繼續登記'
   return p.mode==='office'?'開始訂票':'登記機票'
+}
+
+export function ticketRestriction(p?:Registration){
+  switch(p?.restriction){
+    case 'change':return '待確認訂票異動'
+    case 'payment':return '待核對付款紀錄'
+    case 'legacy':return '需查閱原訂單'
+    case 'mode':return '待確認訂票方式'
+    default:return !p?'資料無法辨識':p.mode==='review'?'待確認訂票方式':'暫無法登記'
+  }
 }
 
 export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean){
