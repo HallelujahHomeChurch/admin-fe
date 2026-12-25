@@ -10,10 +10,10 @@ import {useOfficeCooldown} from './useOfficeCooldown'
 
 export const progressLabels={pending:'待購票',booking:'訂票中',purchased:'已購票'}
 export const methods={office:'辦公室',overseas:'海外',special:'特殊',review:'—'}
-export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string}
+export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string;confirmCost?:boolean}
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
-  hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'legacy'
+  hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
   progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 export type Write='start'|'draft'|'finish'|'abandon'
@@ -30,7 +30,8 @@ export function ticketRestriction(p?:Registration){
   switch(p?.restriction){
     case 'change':return '待確認訂票異動'
     case 'payment':return '待核對付款紀錄'
-    case 'legacy':return '需查閱原訂單'
+    case 'booking':return '待核對訂票狀態'
+    case 'missingJourney':return '已購票，缺少航班資料'
     case 'mode':return '待確認訂票方式'
     default:return !p?'資料無法辨識':p.mode==='review'?'待確認訂票方式':'暫無法登記'
   }
