@@ -27,6 +27,7 @@ import { annualFlightLabel } from './annual-flight-copy'
 import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
 import './annual-office.css'
+import {AnnualPeople} from './AnnualPeople'
 
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
@@ -45,7 +46,7 @@ function ticketHold(p:Person) {
   return p.tasks[0]
 }
 
-type Props={
+export type AnnualOfficeProps={
   itinerary?:ItineraryAccess
   passports?:PassportAccess
   overseas?:Omit<PassportAccess,'endsAt'>&{deadline?:string}
@@ -69,7 +70,13 @@ type Props={
   inspectAlignment?:(signal:AbortSignal)=>Promise<AlignmentResult>
   globalAdmin:boolean
 }
-export function AnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice(props:AnnualOfficeProps){
+  if(props.itinerary?.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents){
+    return <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
+  }
+  return <LegacyAnnualOffice {...props}/>
+}
+function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:AnnualOfficeProps) {
   const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 

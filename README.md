@@ -704,7 +704,23 @@ the order with a manager.
 Open 機票 and use 新增航班 to set up the first itinerary. Select a name to check the latest passenger details before buying externally. 登記購票 opens the form for one or several passengers. A single itinerary is automatic. For multiple groups choose one itinerary for the transaction or preserve existing mixed assignments after checking the receipt. Existing locked bookings retain their snapshots. Selection alone does not write to Operations. Saving records the fare, locks identity and captures flight details in one transaction. Use 查看紀錄 to update ticket numbers or booking codes. Resolve registration holds in 總覽. Verify uncertain results against the existing operation before any retry.
 Under 匯出與對帳, authorized managers can confirm a 12-column 訂票工作表 (one row per authorized passenger, including those without purchases and the latest legacy ticket note) or the 17-column reconciliation (transaction lines without notes). Both use the audited reconcile read, ignore UI filters, exclude new staff notes and use Excel XML with numeric amounts and text identifiers.
 
-### Annual workspace and assisted review
+### Annual person and ticket workspace
+
+With `ticketRegistrationEnabled`, managers with document access use 總覽,
+護照 and 機票 to open the same passenger drawer. Viewing a person only reads
+their record. 開始訂票 resumes an office draft. 登記機票 records overseas or
+special travel. Wait for 草稿已儲存 before leaving; retry a failed save in the
+dialog. Drafts are stored by Operations and can be resumed by another
+authorized manager.
+
+Use 登記此航段 for the first half of a split purchase, or 只需要單程 for a
+one-way trip. 批次登記行程 records travel without posting payments. For
+office payments, use the individual form and choose the payer. Open a
+purchased passenger by name to edit the journey. The original financial
+record remains linked. Change fees and platform refunds remain disabled
+in the annual desk. The member workbook contains sensitive documents.
+
+### Annual workspace and assisted review (legacy client)
 
 Use 管理名單 to open 總覽. Search the roster or open a name for details.
 機票 holds the single passenger worksheet, flight manager and purchases.

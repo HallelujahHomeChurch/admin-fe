@@ -1,0 +1,81 @@
+.annual-people .person-grid table{border-collapse:separate;border-spacing:0;width:100%;table-layout:auto}
+.person-grid :is(th,td){white-space:pre;vertical-align:middle;font-variant-numeric:tabular-nums;line-height:1.7}
+.person-grid .annual-name{display:grid;text-align:left;max-width:11rem;white-space:normal;overflow-wrap:anywhere;font-weight:650}
+.person-grid .annual-name small,.person-file small,.person-file dt,.person-leg time{font-size:.8125rem;font-weight:400;color:var(--hhc-text-muted)}
+.person-grid .annual-name small{font-family:var(--admin-font-mono)}
+.person-grid :is(.annual-name,.annual-action){min-height:44px;color:var(--admin-primary-text);cursor:pointer}
+.person-grid :is(.annual-name,.annual-action):hover{text-decoration:underline}
+.person-grid [data-progress="訂票中"] .status-badge,.person-file [data-progress="訂票中"] .status-badge{background:var(--hhc-info-soft,var(--admin-teal-soft));color:var(--hhc-info,var(--hhc-text))}
+.annual-people .ticket-desk .ticket-work{min-width:0;padding:0}
+.annual-people .ticket-work>.toolbar-actions{justify-content:flex-end;flex-wrap:wrap}
+.annual-people .annual-progress{margin-block:12px}
+.person-grid.annual-ticket-grid :is(th,td):first-child{width:44px;min-width:44px;max-width:44px;padding-inline:8px}
+.person-grid.annual-ticket-grid .matrix-action{text-align:right}
+@container (width > 48rem){
+  .person-grid.annual-ticket-grid :is(th,td):nth-child(2){min-width:10rem}
+  .person-grid.annual-ticket-grid :is(th,td):is(:first-child,:nth-child(2),:last-child){position:sticky;z-index:1;background-color:var(--admin-surface)}
+  .person-grid.annual-ticket-grid :is(th,td):first-child{left:0}
+  .person-grid.annual-ticket-grid :is(th,td):nth-child(2){left:44px;border-right:1px solid var(--admin-border)}
+  .person-grid.annual-ticket-grid :is(th,td):last-child{right:0;border-left:1px solid var(--admin-border)}
+  .person-grid.annual-ticket-grid thead{z-index:3}
+  .person-grid.annual-ticket-grid thead th:is(:first-child,:nth-child(2),:last-child){background-color:var(--admin-surface-well);z-index:4}
+}
+@container (width <= 48rem){
+  .person-grid .data-table,.person-grid .data-table tbody{display:block;min-width:0}
+  .person-grid thead{display:none}
+  .person-grid .data-table tr{display:grid;grid-template-columns:1fr;gap:6px;padding:14px;border-bottom:1px solid var(--admin-border)}
+  .person-grid.annual-ticket-grid .data-table tr{grid-template-columns:32px minmax(0,1fr) auto}
+  .person-grid .data-table tr>td{white-space:pre-wrap;overflow-wrap:anywhere;border:0;padding:0;min-width:0;height:auto;align-self:center}
+  .person-grid .data-table td[data-label]:not(:has(.annual-name)){grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;text-align:right}
+  .person-grid .data-table tr td[data-label][data-empty=true]{display:none}
+  .person-grid.annual-ticket-grid .data-table tr>td:first-child{width:auto;min-width:0;padding:0}
+  .person-grid .annual-name{max-width:100%;grid-template-columns:minmax(0,1fr)}
+  .person-grid td[data-label]:not(:has(.annual-name))::before{content:attr(data-label);color:var(--hhc-text-muted);flex-shrink:0}
+  .person-grid.annual-ticket-grid tr .matrix-action{grid-column:3;grid-row:1}
+}
+.hhc-modal.hhc-modal--drawer-right:has(.person-file){width:min(560px,100%);height:100dvh;max-height:100dvh;overflow:hidden}
+.hhc-dialog:has(.person-file){width:100%;height:100%;min-height:0;display:flex;flex-direction:column}
+.hhc-dialog:has(.person-file) .hhc-dialog__header{flex:none;overflow-wrap:anywhere}
+.hhc-dialog__body:has(.person-file){display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden;padding-bottom:0}
+.annual-sheet:has(.person-file){min-height:0;flex:1;display:flex}
+.person-file{display:flex;flex-direction:column;width:100%;min-height:0;min-width:0}
+.person-file>small,.person-file>nav,.person-footer{flex:none;overflow-wrap:anywhere}
+.person-file nav{display:flex;margin-top:12px;border-bottom:1px solid var(--admin-border)}
+.person-file nav button{flex:1;min-width:0;padding-inline:0;min-height:48px;color:var(--hhc-text-muted);font-size:.9375rem;border-bottom:2px solid transparent}
+.person-file nav button[aria-current]{color:var(--admin-primary-text);font-weight:650;border-color:currentColor}
+.person-detail{overflow:auto;flex:1;padding:4px 4px 24px;overscroll-behavior:contain}
+.person-detail h3,.registration-modal h3{display:flex;align-items:center;justify-content:space-between;font-weight:650;margin:24px 0 16px}
+.person-detail dl+h3{padding-top:20px;border-top:1px solid var(--admin-border-subtle)}
+.annual-sheet .person-detail dl,.journey-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.annual-sheet .person-detail dl>div{display:block}
+.person-file dd{margin:3px 0 0;overflow-wrap:anywhere}
+.annual-sheet .person-leg{border:1px solid var(--admin-border);border-radius:var(--admin-radius-lg);padding:16px 20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.person-leg header,.person-footer{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.person-leg strong{display:inline-block;margin:12px 0 0;font-size:1.25rem}
+.person-leg dl{border-top:1px dashed var(--admin-border);padding-top:16px}
+.person-footer{border-top:1px solid var(--admin-border);justify-content:flex-end;padding:16px 0}
+.hhc-modal-overlay:has(.registration-modal){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.hhc-modal.registration-modal{width:min(860px,100%);max-width:100%;max-height:100%;overflow:hidden}
+.registration-modal .hhc-dialog{max-height:calc(100dvh - 42px);display:flex;flex-direction:column;overflow-wrap:anywhere}
+.registration-modal fieldset{min-inline-size:0}
+.registration-modal .hhc-dialog__body{min-height:0;overflow:auto;overscroll-behavior:contain}
+.registration-modal :is(.hhc-dialog__header,.hhc-dialog__footer){flex:none;flex-wrap:wrap}
+.journey-fields section{grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--admin-border);margin-top:16px}
+.journey-fields section h3{margin:8px 0}
+.registration-modal .journey-fields{row-gap:12px}
+.journey-fields section :is(h3,select,label:nth-last-of-type(-n+3)){grid-column:1/-1}
+.journey-fields section,.journey-fields label{display:grid;min-width:0;gap:8px;font-size:.875rem;align-content:start}
+.journey-fields h3 label{display:flex;align-items:center;font-size:1rem}
+.journey-fields select,.journey-fields input:not([type=checkbox]){width:100%;min-width:0;padding:9px;border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);font:inherit}
+.registration-modal [role=status]{margin-right:auto;color:var(--hhc-text-muted);font-size:.8125rem}
+@media(max-width:640px){
+  .annual-people .annual-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .annual-people .annual-progress button{padding-inline:0;min-width:0;min-height:44px;white-space:normal}
+  .hhc-modal-overlay:has(.registration-modal){padding:0}
+  .hhc-modal.registration-modal,.registration-modal .hhc-dialog{width:100%;max-width:100%;height:100%;max-height:100%;border-radius:0}
+  .registration-modal .hhc-dialog__footer{padding:10px 12px max(10px,env(safe-area-inset-bottom));gap:8px}
+  .registration-modal .hhc-dialog__body,.hhc-dialog__body:has(.person-file){padding-inline:16px}
+  .annual-sheet .person-leg{padding:12px}
+  .annual-sheet .person-detail dl{row-gap:10px}
+  .annual-sheet .person-detail dl,.journey-fields,.journey-fields section{grid-template-columns:1fr}
+}

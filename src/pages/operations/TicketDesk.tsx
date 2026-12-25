@@ -8,7 +8,7 @@ import {AnnualMatrix,TicketPassenger,useTicketColumns} from './AnnualMatrix'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
 import { TicketFlights, LegacyFlight } from './TicketFlights'
 import { changeLabels, flightLeg, itinerary, flightLabel, type FlightChange, type GroupFlight } from './ticket-flight'
-import { PersonPanel, TicketRoster } from './ticket-roster'
+import { PersonPanel, TicketRoster,RegistrationTools } from './ticket-roster'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { OfficeClock, useVisibleOffice } from './office-session'
 import './ticket-sheet.css'
@@ -81,6 +81,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
   const {waiting,stop}=useOfficeCooldown()
   const delay=Math.max(waiting('ticketDesk'),waiting('summary'))
   const rosterContext=useContext(TicketRoster)
+  const publish=useContext(RegistrationTools)?.show
   const panel=useContext(PersonPanel)
   const embedded=!!rosterContext&&!person
   const [opening,setOpening]=useState(embedded)
@@ -149,6 +150,11 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     if((!hidden&&!limited)||!drafts)back()
   })
   useEffect(()=>()=>active.current?.abort(),[])
+  useLayoutEffect(()=>{
+    if(!publish)return
+    publish(desk?.rows??[])
+    return ()=>publish([])
+  },[publish,desk])
   const renew=useEffectEvent(()=>{
     if(!desk||pending||desk.details?.length||desk.preview||reconciled)return
     void run(selectedCodes.length?{action:'charges',codes:selectedCodes}:{action:'list'},undefined,undefined,false,undefined,true)
@@ -442,6 +448,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const tr=useStaffCopy()
   const drafts=useTicketDraft()
   const roster=useContext(TicketRoster)
+  const tools=useContext(RegistrationTools)
   const panel=useContext(PersonPanel)
   const [receiptCode,showReceipt]=useState<string>()
   const {columns:visibleColumns,controls,showColumns,dialog}=useTicketColumns()
@@ -735,6 +742,14 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   }
   const flightActionLabel=tr(groups.length?'管理航班':'新增航班')
   const flightButton=<Button variant="secondary" isDisabled={busy} onPress={openFlights}><Plane size={16} aria-hidden/>{flightActionLabel}</Button>
+  if(tools)return <div className="toolbar-actions" ref={flightPanel}>
+    {panel?.target&&createPortal(editor,panel.target)}
+    {tools.tickets&&changeEnabled&&flightButton}
+    {tools.tickets&&allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
+    {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
+      <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
+    </Sheet>}
+  </div>
   const more=[
     ...(compact&&changeEnabled?[{id:'flights',label:flightActionLabel,run:openFlights}]:[]),
     ...(compact?[{id:'columns',label:tr('欄位'),run:showColumns}]:[]),

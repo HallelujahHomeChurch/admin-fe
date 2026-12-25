@@ -33,6 +33,138 @@ function roster(rows=[person(code)]):OfficeTable {
   return {...event,until:new Date(Date.now()+60000).toISOString(),view:'roster',headers,rows,batchId:crypto.randomUUID()}
 }
 
+it('requests the people projection and the ticket list on the annual window route',async()=>{
+  const active={...event,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
+  const data=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  data.participantRefs={[code]:id}
+  delete data.batchId
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
+  const officeView=vi.fn(async({itinerary,view})=>{
+    if(view==='roster'&&itinerary?.action==='people')return data
+    if(view==='tickets'&&itinerary?.action==='tickets')return {...event,until:data.until,rows:[
+      {...id,code,mode:'special',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]}
+    ]}
+    throw Error()
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+    binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
+    eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
+  await within(await screen.findByRole('table',{name:'總覽'})).findByText('待購票')
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  expect(await screen.findByRole('button',{name:'登記機票'})).toBeEnabled()
+  expect(screen.queryByText('已交辦，需追蹤')).toBeNull()
+})
+
+it('uses one person drawer and a separate registration dialog, with an empty purchased action',async()=>{
+  const data=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  data.participantRefs={[code]:id}
+  data.ages={[code]:8}
+  const active={...event,ticketRegistrationEnabled:true}
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
+  const calls:string[]=[]
+  const officeView=vi.fn(async({itinerary:q})=>{
+    calls.push(q.action)
+    const done=q.action==='finish'
+    return {...event,until:data.until,rows:[{...id,code,mode:'office',editable:false,revision:crypto.randomUUID(),out:done,back:done,
+      progress:done?'purchased':q.action==='tickets'?'pending':'booking',canRegister:!done,canEdit:done,
+      draft:q.action==='start'?{legs:['out','back'].map(direction=>({direction,flight:'CI123',date:'2027-03-01',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL'}))}:undefined,
+      sharedPurchase:done,legs:done?q.form.legs.map((leg:object)=>({...leg,amount:4200})):[]}]}
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  await within(screen.getByRole('table')).findByText('待購票')
+  fireEvent.click(screen.getByText(code))
+  const drawer=await screen.findByRole('dialog')
+  expect(drawer).not.toHaveTextContent('報名狀態')
+  fireEvent.click(within(drawer).getByText('機票'))
+  expect(calls).toEqual(['tickets'])
+  fireEvent.click(within(drawer).getByText('開始訂票'))
+  await screen.findByText('完成登記')
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(drawer).not.toBeInTheDocument()
+  await click('完成登記')
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  const row=screen.getByText(code).closest('tr')!
+  expect(row).toHaveTextContent('已購票')
+  expect(row.lastElementChild).toBeEmptyDOMElement()
+  fireEvent.click(screen.getByText(code))
+  const purchased=within(await screen.findByRole('dialog'))
+  expect(purchased.getAllByText('4,200')).toHaveLength(1)
+  expect(purchased.getAllByText(/CI123/)).toHaveLength(2)
+  expect(calls).toEqual(['tickets','start','finish'])
+})
+
+it.each(['overseas','special'])('flushes %s ticket drafts on close and retries with the same operation',async mode=>{
+  const data=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  data.participantRefs={[code]:id}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const writes:string[]=[]
+  let draft={}
+  const officeView=vi.fn(async({itinerary:q})=>{
+    if(q.action==='draft'){
+      writes.push(q.operationId)
+      draft=q.form
+      if(writes.length===1)throw Error()
+    }
+    return {...event,until:data.until,rows:[{...id,code,mode,editable:false,revision:crypto.randomUUID(),out:false,back:false,
+      progress:'pending',canRegister:true,canEdit:false,draft:q.action==='tickets'?undefined:draft,legs:[]}]}
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  await click('登記機票')
+  fireEvent.change((await screen.findAllByLabelText('航班號碼'))[0],{target:{value:'CI711'}})
+  await click('關閉')
+  await click('草稿未儲存，重試')
+  await screen.findByText('草稿已儲存')
+  expect(writes).toEqual([expect.any(String),writes[0]])
+  await click('關閉')
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByText(code).closest('tr')).toHaveTextContent('待購票')
+  await click('登記機票')
+  expect(await screen.findByDisplayValue('CI711')).toBeInTheDocument()
+})
+
+it('keeps a conflicting draft visible until the operator confirms reloading the roster',async()=>{
+  const data=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  data.participantRefs={[code]:id}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const calls:string[]=[]
+  const officeView=vi.fn(async({itinerary:q})=>{
+    calls.push(q.action)
+    if(q.action==='draft')throw {name:'OperationsApiError',status:409}
+    return {...event,until:data.until,rows:[{...id,code,mode:'office',editable:false,revision:crypto.randomUUID(),out:false,back:false,
+      progress:'booking',canRegister:true,canEdit:false,draft:q.action==='start'?{}:undefined,legs:[]}]}
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  await click('開始訂票')
+  fireEvent.change((await screen.findAllByLabelText('航班號碼'))[0],{target:{value:'CI712'}})
+  await click('關閉')
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  try{
+    await click('重新載入名單')
+    expect(screen.getByDisplayValue('CI712')).toBeDisabled()
+    await click('重新載入名單')
+    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls).toEqual(['tickets','start','draft','tickets'])
+  }finally{confirm.mockRestore()}
+})
+
 it('rejects unknown codes, non-roster reasons and malformed case records',()=>{
   const data=roster()
   expect(validExtras(data)).toBe(true)
