@@ -16,6 +16,7 @@ import type { AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 import { registrationGrants } from './registration-finance'
 import {TicketPicker,TicketPlatform} from './TicketSelectors'
+import {TicketRegistrationDialog} from './TicketRegistrationDialog'
 import {actionLabel,ticketRestriction,type Registration} from './annual-registration'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -34,6 +35,29 @@ function person(id:string,flight='請辦公室協助訂票',ticket='已交辦，
 function roster(rows=[person(code)]):OfficeTable {
   return {...event,until:new Date(Date.now()+60000).toISOString(),view:'roster',headers,rows,batchId:crypto.randomUUID()}
 }
+
+it('confirms individual fare and payer changes only on finish',async()=>{
+  const person:Registration={
+    code,entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),name:'測試',
+    mode:'office',editable:false,progress:'purchased',canRegister:false,canEdit:true,out:true,back:false,
+    legs:[{direction:'out',office:true,flight:'CI123',route:'TPE-KUL',date:'2027-04-01',time:'09:30',
+      zone:'Asia/Taipei',purchaseDate:'2025-01-01',amount:4200,payer:'office',order:'SHARED'}]
+  }
+  const save=vi.fn().mockResolvedValue(person)
+  render(<TicketRegistrationDialog person={person} title={person.name} english="" groups={[]} save={save}
+    payers={new Map([['BBBBBBBB-01','測試代墊人']])} close={vi.fn()} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText('票款（NT$）'),{target:{value:'4300'}})
+  await userEvent.click(screen.getByRole('button',{name:/付款人/}))
+  await userEvent.click(await screen.findByRole('option',{name:/測試代墊人/}))
+  await click('儲存變更')
+  await screen.findByText(/確認更正此人的票款與付款人/)
+  expect(save.mock.calls.every(([action])=>action==='draft')).toBe(true)
+  await click('確定')
+  await waitFor(()=>expect(save).toHaveBeenCalledWith('finish',person,expect.objectContaining({
+    amount:4300,payer:'BBBBBBBB-01',confirmCost:true,order:'SHARED'
+  }),expect.any(String)))
+  expect(save.mock.calls.filter(([a])=>a==='draft').every(([, ,f])=>!f.confirmCost)).toBe(true)
+})
 
 it('keeps payer codes distinct when searching by name and code and offers custom platforms',async()=>{
   const choose=vi.fn(),change=vi.fn()
@@ -55,7 +79,7 @@ it('keeps payer codes distinct when searching by name and code and offers custom
 it('explains unavailable actions and distinguishes existing drafts',()=>{
   const p={mode:'office',progress:'booking',hasDraft:true,canRegister:true} as Registration
   expect(actionLabel(p)).toBe('繼續登記')
-  for(const restriction of ['mode','change','payment','legacy'] as const){
+  for(const restriction of ['mode','change','payment','booking','missingJourney'] as const){
     const blocked={...p,canRegister:false,restriction}
     expect(actionLabel(blocked)).toBeUndefined()
     expect(ticketRestriction(blocked)).not.toBe('暫無法登記')
