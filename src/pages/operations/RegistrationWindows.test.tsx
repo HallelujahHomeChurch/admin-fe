@@ -119,6 +119,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(saved.paused).toBe(true)
   expect(Date.parse(saved.opensAt)).toBe(Date.parse('2026-12-20T04:00:00Z'))
   expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-30T16:00:00Z'))
+  expect(Date.parse(saved.startsAt)).toBe(Date.parse('2027-04-02T16:00:00Z'))
   expect(Date.parse(saved.endsAt)).toBe(Date.parse('2027-04-08T16:00:00Z'))
   expect(saved.testerIds).toEqual([users[1].id])
   expect(saved.managerIds).toEqual([])
@@ -959,9 +960,9 @@ it('counts only live submissions and keeps protected settings locked before publ
   expect(api.save).not.toHaveBeenCalled()
 })
 
-const templateSource = { ...event, annual:true, globalAdmin:true, authorityId:officeAuthority, stayLocked:false }
+const templateSource = { ...event, startsAt:'2027-04-02T16:00:00Z', annual:true, globalAdmin:true, authorityId:officeAuthority, stayLocked:false }
 const earlyUsers = Array.from({length:4},(_,i)=>({id:crypto.randomUUID(),nickname:'合成會員',email:'early'+i+'@example.org'}))
-const sourceWindow = { ...event, testerIds:earlyUsers.map(u=>u.id), managerIds:[users[0].id],
+const sourceWindow = { ...event, startsAt:templateSource.startsAt, testerIds:earlyUsers.map(u=>u.id), managerIds:[users[0].id],
   draft:{...annual,form:{...annual.form,ID:crypto.randomUUID()}}, registrationEntries:[{name:'不應複製'}] }
 async function openSource() {
   const api = await setup([],false,templateSource)
@@ -993,7 +994,7 @@ it('previews a fresh paused annual event with four early members, no legacy revi
   expect(api.save).not.toHaveBeenCalled()
   const body = api.preview.mock.calls[0][0]
   expect(body).toEqual({eventId:expect.any(String),title:event.title,opensAt:event.opensAt,closesAt:'2026-12-31T00:00:00+08:00',
-    endsAt:event.endsAt,paused:true,testerIds:sourceWindow.testerIds,managerIds:[],draft:annual})
+    startsAt:sourceWindow.startsAt,endsAt:event.endsAt,paused:true,testerIds:sourceWindow.testerIds,managerIds:[],draft:annual})
   expect(body.eventId).not.toBe(event.eventId)
   expect(document.body.textContent).not.toContain('不應複製')
   const eventVersion=crypto.randomUUID()

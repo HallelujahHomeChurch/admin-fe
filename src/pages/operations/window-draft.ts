@@ -1,7 +1,9 @@
-import type { RegistrationWindow as Schedule, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
+import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
 import { registrationId } from './registration-receipts'
 import annual from './annual.json'
+
+type Schedule = RegistrationWindow & {startsAt?: string}
 
 type Binding = Pick<Summary, 'eventId' | 'eventVersion' | 'controlVersion' | 'paused' |
   'authorityId' | 'assignmentId' | 'globalAdmin' | 'eventAdmin'> & { annual?: boolean }
@@ -12,7 +14,7 @@ type Delta = { added: string[]; removed: string[] }
 type WindowDraft = {
   source: Source
   target: string
-  changes: Partial<Pick<Schedule, 'title' | 'opensAt' | 'closesAt' | 'endsAt' | 'paused'>>
+  changes: Partial<Pick<Schedule, 'title' | 'opensAt' | 'closesAt' | 'startsAt' | 'endsAt' | 'paused'>>
   testers?: Delta
   managers: Delta
   interrupted: boolean
@@ -81,7 +83,7 @@ export function preset(eventId: string = crypto.randomUUID()): WindowState {
   const base: Schedule = {
     eventId, title: '2027 馬來西亞宣教年會',
     opensAt: '2026-12-20T12:00:00+08:00', closesAt: '2026-12-31T00:00:00+08:00',
-    endsAt: '2027-04-09T00:00:00+08:00', paused: true, testerIds: [], managerIds: [],
+    startsAt: '2027-04-03T00:00:00+08:00', endsAt: '2027-04-09T00:00:00+08:00', paused: true, testerIds: [], managerIds: [],
     draft: annual as Schedule['draft'],
   }
   return { source: { kind: 'preset' }, base, form: base }
@@ -106,6 +108,7 @@ export async function importProgram(client: WindowProps['client'], target: strin
 export function matches(input: Schedule, result: Omit<Schedule, 'testerIds' | 'managerIds' | 'draft'>) {
   return input.eventId === result.eventId && input.title === result.title && input.paused === result.paused &&
     Date.parse(input.opensAt) === Date.parse(result.opensAt) && Date.parse(input.closesAt) === Date.parse(result.closesAt) &&
+    (input.startsAt === result.startsAt || !!input.startsAt && !!result.startsAt && Date.parse(input.startsAt) === Date.parse(result.startsAt)) &&
     Date.parse(input.endsAt) === Date.parse(result.endsAt)
 }
 
@@ -131,15 +134,15 @@ export async function readWindow(api: WindowProps['api'], client: WindowProps['c
       (source.annual !== undefined && source.annual !== window.draft?.annual) ||
       typeof window.draft?.annual !== 'boolean' || !validIds(window.testerIds) || !validIds(window.managerIds) ||
       ('archived' in row && row.archived) || ('archived' in window && window.archived)) throw new SourceChanged()
-  const { title, opensAt, closesAt, endsAt, testerIds } = window
+  const { title, opensAt, closesAt, startsAt, endsAt, testerIds } = window as Schedule
   const managerIds = window.draft.annual ? [] : window.managerIds
   if (kind === 'copy') {
     if (!canCopy(row) || globalAdmin === false || target === row.eventId) throw new SourceChanged()
-    const base = { ...preset(target).base, title, opensAt, closesAt, endsAt, testerIds, managerIds }
+    const base = { ...preset(target).base, title, opensAt, closesAt, startsAt, endsAt, testerIds, managerIds }
     return { source, base, form: base, copyFrom: row }
   }
   if (!canEdit(row) || target !== row.eventId) throw new SourceChanged()
-  const base = { eventId: target, eventVersion: row.eventVersion, title, opensAt, closesAt, endsAt,
+  const base = { eventId: target, eventVersion: row.eventVersion, title, opensAt, closesAt, startsAt, endsAt,
     paused: row.paused, testerIds, managerIds, draft: window.draft }
   return { source, base, form: base }
 }
@@ -149,7 +152,7 @@ function delta(base: string[], current: string[]): Delta {
 }
 export function rememberWindow({ source, base, form }: WindowState, interrupted = false): WindowDraft {
   const changes: WindowDraft['changes'] = {}
-  for (const key of ['title', 'opensAt', 'closesAt', 'endsAt'] as const) {
+  for (const key of ['title', 'opensAt', 'closesAt', 'startsAt', 'endsAt'] as const) {
     if (source.kind === 'edit' && (key === 'title' || key === 'endsAt')) continue
     if (source.kind === 'preset' || form[key] !== base[key]) changes[key] = form[key]
   }

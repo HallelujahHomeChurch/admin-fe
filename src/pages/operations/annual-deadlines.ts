@@ -1,6 +1,7 @@
 import type { AnnualDeadlineCommand, AnnualDeadlineReview, AnnualDeadlines, RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 
 export type AnnualEvent = RegistrationWindowSummary & {
+  startsAt?: string
   passportUntil?: string
   ticketDeskEnabled?: boolean
   itineraryEnabled?: boolean
@@ -14,8 +15,8 @@ const current = ['closesAt','supplementUntil','passportUntil','stayChangeUntil']
 // deadline when the service reports it, including its legacy fallback.
 export const deadlineKeys = (event: AnnualEvent): readonly Cutoff[] =>
   event.passportUntil ? current : legacy
-export type Cutoff = typeof current[number]
-export type Times = AnnualDeadlines & {passportUntil?: string}
+export type Cutoff = typeof current[number] | 'startsAt'
+export type Times = AnnualDeadlines & {passportUntil?: string;startsAt?:string}
 export type Command = AnnualDeadlineCommand & Times
 export type Review = Omit<AnnualDeadlineReview,'changed'|'previous'> & Times & {
   previous: Partial<Times>
@@ -62,6 +63,13 @@ export function deadlinePlan(event: AnnualEvent, edits: Partial<Times>) {
     // Passport and lodging are siblings, both bounded below by basic.
     if (key !== 'passportUntil') previous = end
   }
+  const start = edits.startsAt
+  if (start === '') return
+  if (start || event.startsAt) {
+    times.startsAt = start ? new Date(start+'+08:00').toISOString() : event.startsAt
+    if (!times.startsAt || instant(times.startsAt)>=instant(event.endsAt)) return
+    if (!same(times.startsAt,event.startsAt)) changed.push('startsAt')
+  }
   return {times,changed}
 }
 export function verifyReview(event: AnnualEvent, cmd: Command, changed: Cutoff[], result: Review) {
@@ -70,6 +78,7 @@ export function verifyReview(event: AnnualEvent, cmd: Command, changed: Cutoff[]
     result.stayLocked===event.stayLocked && same(result.endsAt,event.endsAt) &&
     Array.isArray(result.changed) && result.changed.length===changed.length &&
     changed.every(k=>result.changed.includes(k)) &&
+    same(result.previous.startsAt,event.startsAt) && same(result.startsAt,cmd.startsAt) &&
     deadlineKeys(event).every(k=>same(result.previous[k],event[k]) && same(result[k],cmd[k]))
 }
 
@@ -82,5 +91,5 @@ export function verifySaved(event: AnnualEvent, cmd: Command, row: AnnualEvent) 
     !!row.controlVersion && row.controlVersion!==cmd.controlVersion &&
     row.stayLocked===event.stayLocked && row.paused===event.paused &&
     row.intakePaused===event.intakePaused && same(row.endsAt,event.endsAt) &&
-    same(row.opensAt,event.opensAt) && deadlineKeys(event).every(k=>same(row[k],cmd[k]))
+    same(row.opensAt,event.opensAt) && same(row.startsAt,cmd.startsAt) && deadlineKeys(event).every(k=>same(row[k],cmd[k]))
 }

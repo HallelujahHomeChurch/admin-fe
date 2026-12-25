@@ -179,7 +179,7 @@ export function PassportDetail({
       <p>
         {tr(passportLabels[p.Status])}
         {p.Status!=='provided'&&Array.isArray(p.Missing)&&p.Missing.map(key=>{
-          const reason=new Map([['passportName','請依護照補填英文姓、名'],['passportNumber','護照號碼'],['nationality','國籍'],['issuingCountry','核發國'],['passportExpiry','護照效期無效或已過期'],['shortValidity','出發日後效期不足六個月'],['passportPhoto','護照照片']]).get(key)
+          const reason=new Map([['passportName','請依護照補填英文姓、名'],['passportNumber','護照號碼'],['nationality','國籍'],['issuingCountry','核發國'],['passportExpiry','護照效期無效或已過期'],['shortValidity','活動開始日後效期不足六個月'],['passportPhoto','護照照片']]).get(key)
           return reason?<small key={key}> · {tr(reason)}</small>:null
         })}
         {(p.PassportMode === 'booking' || p.PassportMode === 'event') && (

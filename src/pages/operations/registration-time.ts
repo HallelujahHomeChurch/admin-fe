@@ -2,6 +2,14 @@ import type { OperationsApi } from '../../lib/operations-api'
 
 type EventRow = Awaited<ReturnType<OperationsApi['registrations']['queryRegistrationEvents']>>['rows'][number]
 
+export function eventDates(event: {startsAt?:string;endsAt:string}, locale:string) {
+  const start=Date.parse(event.startsAt??''), end=Date.parse(event.endsAt)
+  if (!(start<end)) return
+  const fmt=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'})
+  const first=fmt.format(start),last=fmt.format(end-1)
+  return first===last?first:`${first} – ${last}`
+}
+
 export function taipei(value: string, locale = 'zh-TW') {
   return new Date(value).toLocaleString(locale, { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short' })
 }
