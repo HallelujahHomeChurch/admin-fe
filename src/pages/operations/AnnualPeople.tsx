@@ -164,7 +164,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
   }
   function apply(k:string,v:string){filter({...filters,[k]:v});go(1)}
   const checked=selected.filter(id=>results.some(p=>p.id===id))
-  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p?.canRegister?[p]:[]})
+  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p?.canRegister&&!p.hasDraft?[p]:[]})
   async function exportSelected(){
     try{
       const data=await service.exportAll()
@@ -190,6 +190,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
         {tickets&&payerCode&&<span role="status">{tr('代墊人代號：{0}',payerCode)}</span>}
         {tickets&&checked.length>1&&<Button variant="secondary" isDisabled={busy||checked.length>50||candidates.length!==checked.length}
           onPress={()=>{report(false);group(candidates)}}>{tr('批次登記行程')}</Button>}
+        {tickets&&checked.length>1&&checked.some(id=>trips.get(id)?.hasDraft)&&<span role="status">{tr('已有草稿，請逐人繼續登記。')}</span>}
         {tickets&&!!checked.length&&itinerary.event.canExportTickets&&<Button variant="secondary" onPress={()=>void exportSelected()}>{tr('匯出所選行程')} ({checked.length})</Button>}
         {!tickets&&download&&<Button variant="secondary" onPress={download}>{tr('匯出名單')}</Button>}
         <Button variant="ghost" onPress={hide}>{tr('隱藏名單')}</Button>

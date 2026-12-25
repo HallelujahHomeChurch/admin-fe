@@ -2290,6 +2290,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "待確認訂票方式": "Booking method unclear",
   "暫無法登記": "Entry unavailable",
   "資料無法辨識": "Unable to identify record",
+  "批次登記行程": "Record group itinerary",
+  "已有草稿，請逐人繼續登記。": "Resume existing drafts individually.",
   "無法判斷": "Unable to verify",
   "沒有符合的選項": "No matching options",
   "請依護照補填英文姓、名": "Enter the surname and given names as printed",
