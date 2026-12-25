@@ -1,5 +1,5 @@
 import {useContext,useLayoutEffect,useRef,useState} from 'react'
-import {Button,Checkbox,DataTableFrame,PaginationBar,SortableColumnHeader,Modal} from '@hallelujahhomechurch/ui'
+import {AlertDialog,Button,Checkbox,DataTableFrame,PaginationBar,SortableColumnHeader,Modal} from '@hallelujahhomechurch/ui'
 import {ItineraryForm} from './ItineraryForm'
 import {useTicketPurchases} from './fees/useTicketPurchases'
 import {StatusBadge} from '../../components/StatusBadge'
@@ -16,7 +16,7 @@ import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
 import {passengerPassportParts,type Passenger} from './ticket-tools'
 import {keyOf,exportTrips} from './itinerary'
-import {actionLabel,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
+import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
 import {TicketRegistrationDialog} from './TicketRegistrationDialog'
 import type {AnnualOfficeProps} from './AnnualOffice'
 import './annual-people.css'
@@ -42,7 +42,7 @@ function readColumns(){
   return defaults
 }
 function passport(p?:Person){
-  return p?.Status==='provided'?'已提供':p?.Status==='missing'||p?.Status==='overdue'?'待補件':''
+  return p?.Status==='provided'?'已提供':p?.Status==='missing'||p?.Status==='overdue'?'待補件':p?'無法判斷':''
 }
 function ticketCells(p?:Registration){
   const lines=p?.legs??[]
@@ -92,6 +92,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
   const [payerCode,showPayer]=useState('')
   const [notes,target]=useState<HTMLDivElement|null>(null)
   const [draft,change]=useState(emptyNote)
+  const [discard,askDiscard]=useState<{trip?:Registration}>()
   const dirty=useRef(false)
   const anchor=useRef<HTMLElement|null>(null)
   const grid=useRef<HTMLTableElement|null>(null)
@@ -142,13 +143,14 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
       ;(target?.isConnected?target:fallback)?.focus({preventScroll:true})
     })
   }
-  function dismiss(){
-    if(busy||draft.text.trim()&&!window.confirm(tr('捨棄尚未儲存的備註？')))return false
+  function dismiss(trip?:Registration,confirmed=false){
+    if(busy)return false
+    if(draft.text.trim()&&!confirmed){askDiscard({trip});return false}
     inspect('');change(emptyNote)
     return true
   }
-  async function begin(p:Registration){
-    if(!dismiss())return
+  async function begin(p:Registration,confirmed=false){
+    if(!dismiss(p,confirmed))return
     working(true);tell('')
     try{
       const started=await service.save('start',p)
@@ -217,7 +219,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
             {headings.map(k=><td key={k} data-label={tr(k)} data-empty={tickets&&columns.indexOf(k)>=3&&!p.cells[k].replace(/[—\s]/g,'')||undefined}>{k==='中文姓名'?<button className="annual-name" disabled={busy} onClick={e=>{
               anchor.current=e.currentTarget;choose(tickets?'機票':tab==='護照'?'護照':'個人');inspect(p.id)
             }}>{p.name}<small>{p.code}</small></button>:k==='機票'||k==='護照'?badge(p.cells[k]):p.cells[k]||'—'}</td>)}
-            {tickets&&<td className="matrix-action">{label&&p.trip&&<button className="annual-action" disabled={busy} onClick={e=>{anchor.current=e.currentTarget;void begin(p.trip!)}}>{tr(label)}</button>}</td>}
+            {tickets&&<td className="matrix-action">{label&&p.trip?<Button variant="ghost" isDisabled={busy} onPress={e=>{anchor.current=e.target as HTMLElement;void begin(p.trip!)}}>{tr(label)}</Button>:service.data&&<StatusBadge tone="warning">{tr(ticketRestriction(p.trip))}</StatusBadge>}</td>}
           </tr></tbody>
         })}
       </table>
@@ -230,7 +232,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
             {batchError&&<p role="alert">{tr('未能登記，請確認是否有尚未完成的個人草稿。')}</p>}
             <ItineraryForm people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
               working(true)
-              void service.registerBatch(changes).then(()=>{group(undefined);select([])}).catch(()=>report(true)).finally(()=>working(false))
+              void service.registerBatch(changes).then(()=>{group(undefined);select([]);void docs.reload()}).catch(()=>report(true)).finally(()=>working(false))
             }}/>
           </Modal.Body>
         </Modal.Dialog>
@@ -241,6 +243,12 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
       <Button variant="ghost" onPress={()=>saveColumns(defaults)}>{tr('恢復預設')}</Button>
     </div></Sheet>}
     {person&&<Sheet title={person.name} busy={busy} close={()=>{if(dismiss())restore()}}>
+      {discard&&<AlertDialog isOpen title={tr('確認操作')} description={tr('捨棄尚未儲存的備註？')} confirmLabel={tr('確定')} cancelLabel={tr('取消')}
+        onOpenChange={open=>{if(!open)askDiscard(undefined)}} onConfirm={()=>{
+          askDiscard(undefined)
+          if(discard.trip)void begin(discard.trip,true)
+          else if(dismiss(undefined,true))restore()
+        }}/>}
       <div className="person-file">
         <small>{[person.code,person.group].filter(Boolean).join(' · ')}</small>
         <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
@@ -256,12 +264,13 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
               <div><dt>{tr('緊急聯絡電話')}</dt><dd>{table.emergencyContacts?.[person.code]?.phone||'—'}</dd></div>
             </dl><h3>{tr('同工備註')}</h3><div ref={target}/></>}
           </>}
-          {section==='護照'&&(person.doc&&passport(person.doc)?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working):docs.message||tr('暫無可顯示的護照資訊'))}
+          {section==='護照'&&(person.doc?.Status==='unverified'?tr('無法判斷'):person.doc?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working):docs.message||tr('暫無可顯示的護照資訊'))}
           {section==='機票'&&<>
             <h3>{tr('訂票資訊')} {badge(person.cells.機票)}</h3>
             <dl><div><dt>{tr('訂票方式')}</dt><dd>{person.cells.訂票方式||'—'}</dd></div>
               <div><dt>{tr('護照英文姓名')}</dt><dd>{person.english||'—'}</dd></div></dl>
-            <h3>{tr('航班資訊')}{person.trip?.canEdit&&<Button variant="ghost" onPress={()=>void begin(person.trip!)}>{tr('編輯')}</Button>}</h3>
+            {!action&&person.trip&&<p>{tr(ticketRestriction(person.trip))}</p>}
+            <h3>{tr('航班資訊')}</h3>
             {person.trip?.legs.map((l,index)=><section key={l.direction} className="person-leg">
               <header>{tr(l.direction==='out'?'去程':'回程')} · {l.flight}<time>{l.date} {l.time}</time></header>
               <strong>{l.route}</strong> <small>{l.zone}</small>
@@ -280,6 +289,10 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
       </div>
     </Sheet>}
     {editing&&dialog&&service.data&&<TicketRegistrationDialog person={dialog} title={editing.name} english={editing.english}
-      payers={payers} groups={service.data.flightGroups??[]} save={service.save} reload={service.reload} close={()=>{open(undefined);restore()}}/>}
+      payers={payers} groups={service.data.flightGroups??[]} save={async(...args)=>{
+        const saved=await service.save(...args)
+        if(args[0]==='finish')void docs.reload()
+        return saved
+      }} reload={service.reload} close={()=>{open(undefined);restore()}}/>}
   </div>
 }

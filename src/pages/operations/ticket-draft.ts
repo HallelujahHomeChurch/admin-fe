@@ -65,3 +65,4 @@ export function draftValues(data:FormData,keys:string[]){
 }
 
 export const platformName = /^[\p{L}\p{N}][\p{L}\p{N} .&()（）／_/-]{0,47}$/u
+export const platforms=['Trip.com','航空公司官網／App','易遊網 ezTravel','易飛網 ezfly','雄獅旅遊','Expedia','Agoda','其他旅行社']
