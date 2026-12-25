@@ -3,6 +3,11 @@ import type { ViewPosition } from './TicketDesk'
 import { createContext, type ReactNode, type RefObject } from 'react'
 import type { Passenger } from './ticket-tools'
 
+export const RegistrationTools=createContext<{
+  show:(rows:Passenger[])=>void
+  tickets:boolean
+}|undefined>(undefined)
+
 type Extra=Passenger&{tasks:string[];status:string;open:(section?:string,records?:boolean)=>void;blockedReason?:string}
 export const TicketRoster=createContext<{extras:Extra[];ticketPosition?:RefObject<ViewPosition|undefined>;officeActions?:DeskAction[];flightSlot?:HTMLElement|null;payers?:Map<string,string>;accounts?:ReactNode;payerPanel?:(use:(code:string)=>void)=>ReactNode}|undefined>(undefined)
 

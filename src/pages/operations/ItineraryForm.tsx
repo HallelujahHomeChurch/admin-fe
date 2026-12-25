@@ -64,7 +64,6 @@ export function ItineraryForm({people,groups,save,cancel,busy}:Props){
         </div>
       })}
       <FlightZones/>
-      {batch&&<label><Checkbox required/>{tr('已核對所有乘客與航班')}</label>}
       {error&&<p role="alert">{tr(error)}</p>}
       <footer><Button type="button" variant="ghost" isDisabled={busy} onPress={cancel}>{tr('取消')}</Button>
         <Button type="submit" isDisabled={busy||!active.length}>{tr('儲存')}</Button></footer>

@@ -4,11 +4,11 @@
 .annual-matrix :is(th,td){white-space:normal;overflow-wrap:anywhere}
 .annual-matrix .hhc-sortable-column-header__button{white-space:normal}
 .annual-matrix-frame .annual-matrix thead{z-index:3}
-@container(min-width:48.01rem){
+@container(width > 48rem){
 .annual-ticket-grid .data-table tbody:not(:last-child) tr:last-child td,.annual-ticket-grid .data-table td[rowspan]{border-bottom:1px solid var(--admin-border-subtle)}
 .annual-ticket-grid .data-table tbody td{background:var(--admin-surface)}
-.annual-ticket-grid .data-table tbody:hover td{background:var(--admin-row-hover)}
-.annual-ticket-grid .data-table tbody[data-selected=true] td{background:var(--admin-primary-soft)}
+.annual-ticket-grid .data-table tbody:hover td{background:linear-gradient(var(--admin-row-hover),var(--admin-row-hover)),var(--admin-surface)}
+.annual-ticket-grid .data-table tbody[data-selected=true] td{background:linear-gradient(var(--admin-primary-soft),var(--admin-primary-soft)),var(--admin-surface)}
 }
 .annual-overview .data-table th:first-child{width:21%}
 .annual-overview .data-table th:nth-child(2){width:17%}
@@ -27,7 +27,7 @@
 .matrix-fields label{display:flex;align-items:center;gap:8px;min-height:44px}
 .matrix-fields input,.annual-matrix input{accent-color:var(--admin-primary-text)}
 .matrix-fields button{min-height:44px;color:var(--admin-primary-text)}
-@container(min-width:48.01rem){
+@container(width > 48rem){
  .annual-ticket-grid .annual-matrix :is(th,td):first-child:not(.matrix-receipt){position:sticky;left:0;text-align:center}
  .annual-ticket-grid .annual-matrix :is(th:nth-child(2),.matrix-name){position:sticky;left:40px}
  .annual-ticket-grid .annual-matrix :is(th:last-child,.matrix-action){position:sticky;right:0}

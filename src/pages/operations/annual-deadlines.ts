@@ -4,6 +4,7 @@ export type AnnualEvent = RegistrationWindowSummary & {
   passportUntil?: string
   ticketDeskEnabled?: boolean
   itineraryEnabled?: boolean
+  ticketRegistrationEnabled?: boolean
   canExportTickets?: boolean
 }
 

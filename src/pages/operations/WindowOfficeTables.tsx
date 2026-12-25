@@ -250,7 +250,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       const body = { ...binding,eventId, eventVersion, proofId,...(command?'outcome' in command?{followUp:command}:{booking:command}:{}) }
       if (action === 'download') {
         if (!download) return
-        const file = await download(body, signal)
+        const request=modern&&event?.ticketRegistrationEnabled?{...body,peopleOnly:true}:body
+        const file = await download(request, signal)
         signal.throwIfAborted()
         const link = document.createElement('a')
         const url = URL.createObjectURL(file)
@@ -262,7 +263,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         } finally { setTimeout(() => URL.revokeObjectURL(url), 1000) }
         return
       }
-      const response = await api.officeView({ ...body, view: action }, signal)
+      const peopleOnly=modern&&event?.ticketRegistrationEnabled&&grants.documents&&action==='roster'&&!command&&!link
+      const response = await api.officeView({ ...body, view: action,...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
       const result = action==='tickets' ? ticketTable(response) : response
       signal.throwIfAborted()
       if (result.view !== action || result.eventId !== eventId || result.eventVersion !== eventVersion ||
@@ -318,7 +320,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         if(!confirmed) tell(tr('取消已核准，名冊狀態有異動，請重新核對。'))
         else tell([
           tr('已取消報名：{0}。',canceled.join('、')),
-          modern && grants.documents ? tr('如訂票中或已購票，請到機票的異動追蹤核對，並通知財務確認收退。') : tr('如已訂票，請通知票務及財務同工核對。'),
+          modern && grants.documents && !event?.ticketRegistrationEnabled ? tr('如訂票中或已購票，請到機票的異動追蹤核對，並通知財務確認收退。') : tr('如已訂票，請通知票務及財務同工核對。'),
           annualRoomManagement && modern && event?.roomsEnabled ? tr('如住宿已鎖定，請到住宿逐晚核對房號及保留空位。') : tr('如已配房，請核對最新住宿名單。'),
         ].join(' '))
       }

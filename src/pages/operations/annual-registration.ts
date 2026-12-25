@@ -1,0 +1,108 @@
+import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
+import {useAuth} from '../../auth/auth-context'
+import {keyOf,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
+import type {ItineraryAccess} from './ItineraryDesk'
+import type {OfficeTable} from './office-rows'
+import {useVisibleOffice} from './office-session'
+import {useDeskAccess} from './useOfficeAccess'
+import {registrationFailureStatus,registrationId} from './registration-receipts'
+import {useOfficeCooldown} from './useOfficeCooldown'
+
+export const progressLabels={pending:'待購票',booking:'訂票中',purchased:'已購票'}
+export const methods={office:'辦公室',overseas:'海外',special:'特殊',review:'—'}
+export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string}
+export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
+export type Registration=Omit<Traveler,'legs'>&{
+  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
+}
+export type Write='start'|'draft'|'finish'|'abandon'
+export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
+
+export function actionLabel(p?:Registration){
+  if(!p?.canRegister||p.progress==='purchased'||p.mode==='review')return
+  return p.mode==='office'?'開始訂票':'登記機票'
+}
+
+export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean){
+  const {api:account}=useAuth()
+  const visible=useVisibleOffice()
+  const {waiting,stop}=useOfficeCooldown()
+  const [data,show]=useState<ReturnType<typeof travelers>>()
+  const [error,fail]=useState('')
+  const active=useRef<AbortController|null>(null)
+  const batchRetry=useRef<{payload:string;id:string}|undefined>(undefined)
+  function clear(){
+    batchRetry.current=undefined
+    active.current?.abort()
+    active.current=null
+    show(undefined)
+    fail('查閱已結束，請重新載入。')
+  }
+  useDeskAccess(api,event,clear)
+  async function request(action:Write|'tickets'|'export'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:Change[]){
+    const issuer=account&&'registrationOffice' in account&&account.registrationOffice
+    const {authorityId,eventId,eventVersion,assignmentId}=event
+    if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current||waiting('ticketDesk')||waiting('summary'))throw Error()
+    const controller=new AbortController()
+    active.current=controller
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
+    try{
+      const binding={authorityId,eventId,eventVersion,assignmentId}
+      const proofId=await issuer.challenge({...binding,action:'roster'},signal)
+      signal.throwIfAborted()
+      if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
+      const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
+      const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form}}
+      const result=await api.officeView(body,signal)
+      signal.throwIfAborted()
+      if(!visible())throw Error()
+      const next=travelers(result,table,guests,person)
+      for(const row of next.rows as Registration[]){
+        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||!Array.isArray(row.legs))throw Error()
+      }
+      return next
+    }catch(e){
+      if(!controller.signal.aborted){
+        const status=registrationFailureStatus(e)
+        if(status===401||status===403)clear()
+        else stop('ticketDesk',e)
+      }
+      throw e
+    }finally{
+      if(active.current===controller)active.current=null
+    }
+  }
+  async function reload(){
+    fail('')
+    try{show(await request('tickets'))}catch{fail('無法載入機票資料，請重新查詢。')}
+  }
+  const load=useEffectEvent(reload)
+  const ready=!loading
+  const {eventId,eventVersion}=table
+  useLayoutEffect(()=>{
+    if(ready&&!active.current)void load()
+  },[ready,eventId,eventVersion,event.authorityId,event.assignmentId])
+  useLayoutEffect(()=>{
+    show(undefined)
+    return ()=>{active.current?.abort();active.current=null;batchRetry.current=undefined}
+  },[eventId,eventVersion,event.authorityId,event.assignmentId])
+  const expire=useEffectEvent(clear)
+  useEffect(()=>{
+    if(!data)return
+    const id=setTimeout(expire,Math.max(0,Date.parse(data.until)-Date.now()))
+    return ()=>clearTimeout(id)
+  },[data])
+  const save:Save=async(action,person,form,operationId)=>{
+    const next=await request(action,person,form,operationId)
+    const row=next.rows[0] as Registration
+    show(old=>old&&{...old,rows:old.rows.map(r=>keyOf(r)===keyOf(row)?{...row,draft:undefined}:r)})
+    return row
+  }
+  async function registerBatch(people:Change[]){
+    const payload=JSON.stringify(people)
+    if(batchRetry.current?.payload!==payload)batchRetry.current={payload,id:crypto.randomUUID()}
+    show(await request('batch',undefined,undefined,batchRetry.current.id,people))
+    batchRetry.current=undefined
+  }
+  return {data,error,reload,save,registerBatch,exportAll:()=>request('export')}
+}

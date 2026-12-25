@@ -207,5 +207,6 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
     </>
   }
   const payers=new Map(view?.rows.filter(r=>r.mode!=='pending'&&r.mode!=='payer'&&aliases.has(r.code)).map(r=>[r.code,aliases.get(r.code)!]))
-  return {payers,payerPanel,panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
+  const advances=view?.rows.filter(r=>r.mode==='payer').map(r=>r.code)??[]
+  return {payers,advances,payerPanel,showPayer:canEdit||editor?.action==='payer',panel,continueBelow,checkbox,summary,payment,paymentState,error,retry,delay}
 }
