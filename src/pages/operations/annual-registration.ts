@@ -37,7 +37,7 @@ export function ticketRestriction(p?:Registration){
   }
 }
 
-export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean){
+export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void){
   const {api:account}=useAuth()
   const visible=useVisibleOffice()
   const {waiting,stop}=useOfficeCooldown()
@@ -45,7 +45,8 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
   const [error,fail]=useState('')
   const active=useRef<AbortController|null>(null)
   const batchRetry=useRef<{payload:string;id:string}|undefined>(undefined)
-  function clear(){
+  function clear(hidden=false){
+    if(!hidden)discard()
     batchRetry.current=undefined
     active.current?.abort()
     active.current=null

@@ -1,6 +1,6 @@
 import { AlertDialog, Button, Checkbox, Field, Input, Modal } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import {
@@ -52,7 +52,18 @@ function initialForm(person: Registration, direction?: Leg['direction']): Ticket
   return { legs: directions.filter((d) => !person[d]).map(blank) }
 }
 
+export type TicketWork = {
+  revision: string
+  form: TicketForm
+  payerMode: PayerMode
+  pending?: TicketForm
+  retry?: { id: string; form: TicketForm }
+  field: number
+}
+
 type Props = {
+  resume?: TicketWork
+  capture?: Ref<() => TicketWork | undefined>
   person: Registration
   groups: GroupFlight[]
   title: string
@@ -65,6 +76,7 @@ type Props = {
 }
 
 export function TicketRegistrationDialog({
+  resume, capture,
   person,
   groups,
   title,
@@ -76,20 +88,20 @@ export function TicketRegistrationDialog({
   payerPanel,
 }: Props) {
   const tr = useStaffCopy()
-  const [form, display] = useState(() => initialForm(person))
+  const [form, display] = useState(() => resume?.form ?? initialForm(person))
   const [payerMode, setPayerMode] = useState<PayerMode>(() =>
-    resolvePayerMode(initialForm(person).payer, person.code),
+    resume?.payerMode ?? resolvePayerMode(form.payer, person.code),
   )
   const [appliedGroups, setAppliedGroups] = useState<Partial<Record<Leg['direction'], string>>>({})
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
   const [confirm, ask] = useState<{ message: string; detail?: string; run: () => void }>()
-  const [status, setStatus] = useState<'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>('saved')
+  const [status, setStatus] = useState<'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>(resume?.pending || resume?.retry ? 'error' : 'saved')
   const disabled = busy || status === 'conflict'
   const current = useRef(person)
-  const pending = useRef<TicketForm | undefined>(undefined)
+  const pending = useRef<TicketForm | undefined>(resume?.pending)
   const flight = useRef<Promise<void> | undefined>(undefined)
-  const retry = useRef<{ id: string; form: TicketForm } | undefined>(undefined)
+  const retry = useRef<TicketWork['retry']>(resume?.retry)
   const finishId = useRef<string | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const editing = person.canEdit || !!person.canAddLeg
@@ -149,6 +161,21 @@ export function TicketRegistrationDialog({
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush().catch(() => {}), 1200)
   }
+
+  // Never replay a purchase or a discard on return, even if the response was lost.
+  useImperativeHandle(capture, () => () => {
+    if (finishId.current || status === 'conflict') return
+    const fields = document.querySelectorAll('#annual-registration input')
+    return {revision: current.current.revision, form, payerMode, pending: pending.current, retry: retry.current,
+      field: Array.from(fields).indexOf(document.activeElement as Element)}
+  })
+  useEffect(() => {
+    if (!resume || resume.field < 0) return
+    const frame = requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLInputElement>('#annual-registration input')[resume.field]?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [resume])
 
   function leg(direction: Leg['direction'], patch: Partial<Leg>) {
     change({

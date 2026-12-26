@@ -140,14 +140,15 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
       )}
     </p>
   )
-  function detail(p: Person | undefined, busy: (value: boolean) => void) {
+  function detail(p: Person | undefined, busy: (value: boolean) => void, enterPassport?: () => boolean) {
     return (
       access && (
         <>
           {message}
           {p && (
             <PassportDetail
-              key={passportKey(p) + p.Revision}
+              key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.CanRead].join('/')}
+              enterPassport={enterPassport}
               {...access}
               p={p}
               busy={busy}

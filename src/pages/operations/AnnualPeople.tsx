@@ -1,4 +1,4 @@
-import {useContext,useLayoutEffect,useRef,useState} from 'react'
+import {useContext,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {AlertDialog,Button,Checkbox,DataTableFrame,Modal,PaginationBar,Select,SortableColumnHeader} from '@hallelujahhomechurch/ui'
 import {Columns3,Download} from 'lucide-react'
 import {ItineraryForm} from './ItineraryForm'
@@ -19,7 +19,7 @@ import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
 import {passengerPassportParts,type Passenger} from './ticket-tools'
 import {keyOf,exportTrips} from './itinerary'
 import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
-import {TicketRegistrationDialog} from './TicketRegistrationDialog'
+import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
 import {CopyField} from './PassportNameRows'
 import {formatPayerLabel} from './TicketSelectors'
 import type {AnnualOfficeProps} from './AnnualOffice'
@@ -64,14 +64,32 @@ function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:st
     電子機票號碼:lines.map(l=>l.ticketNumber||'—').join('\n'),
   }
 }
+export type PeoplePosition={
+  expires:number; query:string; filters:Record<string,string>; sort:{field:string;asc:boolean}; page:number
+  tab:'名單'|'訂票'; focus:string; section:Section; note?:typeof emptyNote; revision?:string
+  top:number; left:number; gridTop:number; panelTop:number; editor?:{id:string;scope:string;work?:TicketWork}
+}
+
+function editScope(p:Registration){
+  return JSON.stringify([p.mode,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>l.direction)])
+}
+
 const emptyNote={text:'',correction:'new'}
-export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,verify,download,hide}:Props){
+export function AnnualPeople({position,table,passports,overseas,itinerary,ticketDesk,verify,download,hide}:Props){
   const tr=useStaffCopy()
   const {initialTab,onTab,fees,openSettings}=useContext(AnnualWorkspace)
   const [tab,setTab]=useState<'名單'|'訂票'>(initialTab==='訂票'?'訂票':'名單')
+  const capture=useRef<() => TicketWork | undefined>(null)
+  const [resume,setResume]=useState<TicketWork>()
+  const panel=useRef<HTMLDivElement>(null)
   const tickets=tab==='訂票'
+  const [draft,change]=useState(emptyNote)
   const docs=useAnnualRoster(passports,table)
-  const service=useRegistrations(itinerary,table,docs.identities,docs.loading)
+  const service=useRegistrations(itinerary,table,docs.identities,docs.loading,()=>{
+    if(position)delete position.people
+    setResume(undefined)
+    change(emptyNote)
+  })
   const balances=useRosterBalances(table,tab==='名單')
   const [passengers,publish]=useState<Passenger[]>([])
   const [hidden,hideColumns]=useState(readColumns)
@@ -85,6 +103,13 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
   const [batchError,report]=useState(false)
   const [focus,inspect]=useState('')
   const [section,choose]=useState<Section>('個人')
+  // A roster renewal or restored drawer is not a new request to reveal a document.
+  const revealOnce=useRef<string | undefined>(undefined)
+  function enterPassport(){
+    const requested=revealOnce.current
+    revealOnce.current=undefined
+    return !!requested && requested===person?.doc?.Revision
+  }
   const [dialog,open]=useState<Registration>()
   const [ticketOpsSlot,setTicketOpsSlot]=useState<HTMLDivElement|null>(null)
   const journal=useTicketPurchases(tickets||dialog?.mode==='office',table,verify)
@@ -96,7 +121,6 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
   const [busy,working]=useState(false)
   const [notice,tell]=useState('')
   const [notes,target]=useState<HTMLDivElement|null>(null)
-  const [draft,change]=useState(emptyNote)
   const [discard,askDiscard]=useState<{trip?:Registration}>()
   const dirty=useRef(false)
   const anchor=useRef<HTMLElement|null>(null)
@@ -135,6 +159,62 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
   const person=people.find(p=>p.id===focus)
   const editing=dialog&&people.find(p=>p.id===keyOf(dialog))
   const action=actionLabel(person?.trip)
+  // The session owns only this short-lived position. Rehydrate from newly authorized rows.
+  const suspend=useEffectEvent(()=>{
+    if(!position || position.people)return
+    const expires=Math.min(Date.parse(table.until),service.data?Date.parse(service.data.until):Infinity,Date.now()+300000)
+    if(!(expires>Date.now()))return
+    const scroll=grid.current?.parentElement
+    const saved:PeoplePosition={expires,tab,query,filters,sort,page,focus,section,
+      top:window.scrollY,left:scroll?.scrollLeft??0,gridTop:scroll?.scrollTop??0,panelTop:panel.current?.scrollTop??0,
+      note:!busy&&draft.text.trim()?draft:undefined,revision:person?.trip?.revision,
+      editor:dialog?{id:keyOf(dialog),scope:editScope(dialog),work:capture.current?.()}:undefined}
+    position.people=saved
+    setTimeout(()=>{if(position.people?.expires===expires)delete position.people},expires-Date.now())
+  })
+  useLayoutEffect(()=>{
+    const hide=()=>{if(document.hidden)suspend()}
+    const leave=()=>suspend()
+    window.addEventListener('visibilitychange',hide,true)
+    window.addEventListener('pagehide',leave,true)
+    return ()=>{
+      window.removeEventListener('visibilitychange',hide,true)
+      window.removeEventListener('pagehide',leave,true)
+    }
+  },[])
+  const recover=useEffectEvent(()=>{
+    const saved=position?.people
+    if(!saved || !position || !service.data || document.hidden)return
+    delete position.people
+    if(saved.expires<=Date.now()||saved.tab!==tab)return
+    search(saved.query);filter(saved.filters);order(saved.sort);go(saved.page)
+    const row=people.find(p=>p.id===saved.focus)
+    if(row){
+      inspect(row.id);choose(saved.section)
+    }
+    if(saved.note){
+      if(row?.trip && row.trip.revision===saved.revision)change(saved.note)
+      else tell('資料已變更，未還原尚未儲存的備註。')
+    }
+    if(saved.editor){
+      const {id,scope,work}=saved.editor
+      const trip=trips.get(id)
+      if(trip?.hasDraft && actionLabel(trip) && work && work.revision===trip.revision && editScope(trip)===scope){
+        setResume(work)
+        open(trip)
+      }else tell('機票資料已變更或尚未確認，請核對最新紀錄。')
+    }
+    requestAnimationFrame(()=>{
+      if(!grid.current)return
+      const scroll=grid.current.parentElement
+      if(scroll){scroll.scrollLeft=saved.left;scroll.scrollTop=saved.gridTop}
+      const code=saved.editor?trips.get(saved.editor.id)?.code:row?.code
+      if(code)anchor.current=Array.from(grid.current.querySelectorAll<HTMLButtonElement>('button.annual-name')).find(b=>b.dataset.code===code)??null
+      if(panel.current)panel.current.scrollTop=saved.panelTop
+      if(saved.top)window.scrollTo(0,saved.top)
+    })
+  })
+  useLayoutEffect(()=>{if(!docs.loading && service.data)recover()},[docs.loading,service.data])
   function switchTab(next:typeof tab){
     setTab(next);onTab?.(next==='訂票'?'訂票':'名單');go(1);search('');filter({});select([]);order({field:'',asc:true})
   }
@@ -161,7 +241,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
     try{
       const started=await service.save('start',p)
       if(!started.draft)throw Error()
-      open(started)
+      setResume(undefined);open(started)
     }catch{tell('無法開啟登記，請重新載入。');restore()}finally{working(false)}
   }
   function badge(value:string){
@@ -265,7 +345,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
           return <tbody key={p.id} data-selected={checked.includes(p.id)}><tr>
             {tickets&&<td><Checkbox aria-label={p.name} checked={checked.includes(p.id)} onChange={e=>select(e.target.checked?[...checked,p.id]:checked.filter(id=>id!==p.id))}/></td>}
             {headings.map(k=><td key={k} data-label={tr(k)} data-empty={tickets&&columns.indexOf(k)>=3&&!p.cells[k].replace(/[—\s]/g,'')||undefined}>
-              {k==='中文姓名'?<button className="annual-name" disabled={busy} onClick={e=>{
+              {k==='中文姓名'?<button className="annual-name" data-code={p.code} disabled={busy} onClick={e=>{
                 anchor.current=e.currentTarget;choose(tickets?'機票':'個人');inspect(p.id)
               }}>{p.name}<small>{p.code}</small></button>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
@@ -306,8 +386,12 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
         }}/>}
       <div className="person-file">
         <small>{[person.code,person.group].filter(Boolean).join(' · ')}</small>
-        <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
-        <div className="person-detail" key={section}>
+        <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>{
+          if(section===k)return
+          revealOnce.current=k==='護照'&&person.doc?.CanRead?person.doc.Revision:undefined
+          choose(k)
+        }}>{tr(k)}</button>)}</nav>
+        <div className="person-detail" key={section} ref={panel}>
           {section==='個人'&&<>
             <h3>{tr('基本資料')}</h3>
             <dl>{[1,9,10,5,6,11].map(i=>person.row&&table.headers[i]&&<div key={i}><dt>{tr(table.headers[i])}</dt><dd>{person.row[i]||'—'}</dd></div>)}
@@ -319,7 +403,8 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
               <div><dt>{tr('緊急聯絡電話')}</dt><dd>{table.emergencyContacts?.[person.code]?.phone||'—'}</dd></div>
             </dl><h3>{tr('同工備註')}</h3><div ref={target}/></>}
           </>}
-          {section==='護照'&&(person.doc?.Status==='unverified'?tr('無法判斷'):person.doc?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working):docs.message||tr('暫無可顯示的護照資訊'))}
+          {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working,enterPassport)
+            :<><h3>{tr('護照')}</h3>{person.doc?<p>{tr('無法判斷')}</p>:docs.message||<p>{tr('暫無可顯示的護照資訊')}</p>}</>)}
           {section==='機票'&&<>
             <h3>{tr('訂票資訊')} {badge(person.cells.機票)}</h3>
             <dl><div><dt>{tr('訂票方式')}</dt><dd>{person.cells.訂票方式||'—'}</dd></div>
@@ -343,7 +428,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
         {section==='機票'&&action&&<div className="person-footer"><Button isDisabled={busy} onPress={()=>void begin(person.trip!)}>{tr(action)}</Button></div>}
       </div>
     </Sheet>}
-    {editing&&dialog&&service.data&&<TicketRegistrationDialog person={dialog} title={editing.name} english={editing.english}
+    {editing&&dialog&&service.data&&<TicketRegistrationDialog capture={capture} resume={resume} person={dialog} title={editing.name} english={editing.english}
       payers={payers} payerPanel={journal?.showPayer?journal.payerPanel:undefined} groups={service.data.flightGroups??[]} save={async(...args)=>{
         const saved=await service.save(...args)
         if(args[0]==='finish'){
@@ -351,6 +436,6 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
           void docs.reload()
         }
         return saved
-      }} reload={service.reload} close={()=>{open(undefined);restore()}}/>}
+      }} reload={service.reload} close={()=>{setResume(undefined);open(undefined);restore()}}/>}
   </div>
 }

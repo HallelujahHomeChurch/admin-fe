@@ -9,6 +9,8 @@ import { RegistrationsPage } from './RegistrationsPage'
 import type { RegistrationGuestType } from './registration-guest-policy'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import annual from './annual.json'
+import { ProgramDetails } from './ProgramDesk'
+import type { Draft } from './registration-program'
 import { fixture } from './fees/fixture.test-data'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -238,6 +240,9 @@ it('keeps the annual passport step limited to the office choice with a deferred 
   expect(passport).toMatchObject({ID:'e86794ff-e38f-48db-8991-bfc3909b4ff7', When:when})
   expect(spelling).toMatchObject({When:when})
   expect(passport.Options).toContainEqual({ID:'fce53fa8-e222-4c59-801f-fca601f4aaa4',Label:expect.stringContaining('待補件')})
+  render(<ProgramDetails draft={annual as Draft} />)
+  expect(screen.getByText(/可先報名、購票.*基本資料期限.*海外及特殊狀況.*護照補件期限/)).toBeVisible()
+  expect(screen.queryByText(/暫不訂票|核對後才能訂票/)).toBeNull()
 })
 
 it('shows the same protected office before public opening and clears it when exiting', async () => {

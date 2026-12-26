@@ -168,6 +168,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     select(undefined)
   }
   function clear() {
+    delete position.people
     position.place=undefined
     position.jump=undefined
     changedRooms.current=false

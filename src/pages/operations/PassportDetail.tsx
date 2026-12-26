@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react'
 import {PassportPhoto} from './PassportPhoto'
 import {Button} from '@hallelujahhomechurch/ui'
 import {registrationId} from './registration-receipts'
@@ -30,11 +30,13 @@ export function PassportDetail({
   assignment,
   endsAt,
   p,
+  enterPassport,
   busy,
   fail,
   reload,
 }: PassportAccess & {
   p: Person
+  enterPassport?: () => boolean
   busy: (value: boolean) => void
   fail: (message: string) => void
   reload: () => Promise<void>
@@ -42,6 +44,7 @@ export function PassportDetail({
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
   const [working, pending] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
   const [selected, select] = useState<Action>()
   const [doc, reveal] = useState<DocumentFields>()
   const [until, change] = useState('')
@@ -50,19 +53,20 @@ export function PassportDetail({
   const later = expires > Math.max(Date.now(), Date.parse(p.PassportUntil)) && expires <= Date.parse(endsAt)
 
   function reset() {
+    setReadFailed(false)
     select(undefined)
     reveal(undefined)
     change('')
   }
   async function run(action: Action) {
-    if (active.current || !visible()) return
+    if (active.current || !visible() || !(Date.parse(endsAt) > Date.now())) return
     const writing = action === 'passportExtend' || action === 'passportRestore'
     if (writing && (!p.CanExtend || (action === 'passportExtend' ? !later : !p.Extended))) return
     if (action === 'passportRead' && !p.CanRead) return
     const request = new AbortController()
     active.current = request
     pending(true)
-    busy(true)
+    if (writing || !enterPassport) busy(true)
     reveal(undefined)
 
     try {
@@ -79,7 +83,7 @@ export function PassportDetail({
         },
         request.signal,
       )
-      if (request.signal.aborted || !visible()) return
+      if (request.signal.aborted || !visible() || Date.now() >= Date.parse(endsAt)) return
       if (action === 'passportRead') {
         const data = value as DocumentFields
         if (
@@ -100,16 +104,33 @@ export function PassportDetail({
     } catch {
       if (!request.signal.aborted) {
         reset()
+        if (!writing && enterPassport) {
+          setReadFailed(true)
+          return
+        }
         fail(writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
       }
     } finally {
       if (active.current === request) {
         active.current = null
         pending(false)
-        busy(false)
+        if (writing || !enterPassport) busy(false)
       }
     }
   }
+  function read() {
+    reset()
+    select('passportRead')
+    void run('passportRead')
+  }
+  const onEnter = useEffectEvent(() => {
+    if (enterPassport?.() && p.CanRead) read()
+  })
+  useEffect(() => {
+    // Let StrictMode finish its setup/cleanup cycle before consuming the click.
+    const id = setTimeout(onEnter, 0)
+    return () => clearTimeout(id)
+  }, [])
   useLayoutEffect(() => () => {
     if(active.current){
       active.current.abort()
@@ -122,10 +143,11 @@ export function PassportDetail({
     const timer = setTimeout(() => reveal(undefined), Math.min(60000, Date.parse(endsAt) - Date.now()))
     return () => clearTimeout(timer)
   }, [doc, endsAt])
+  const Heading = enterPassport ? 'h3' : 'h4'
   return (
     <section className="sentry-block" data-sentry-block="" aria-busy={working}>
-      <div className="toolbar-actions">
-        <h4 className="annual-block-title">{tr('護照')}</h4>
+      <div className={enterPassport ? 'passport-heading' : 'annual-block-title toolbar-actions'}>
+        <Heading>{tr('護照')}</Heading>
         {p.CanReadPhoto && (
           <PassportPhoto
             key={[event, version, assignment, p.Entry, p.Subject, p.Revision, endsAt].join('/')}
@@ -143,25 +165,32 @@ export function PassportDetail({
           <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
         )}
       </p>
+      {enterPassport && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
+      {readFailed && <p role="alert">{tr('無法讀取護照資料')}</p>}
+      {p.CanRead && (!enterPassport || (!doc && !working && (!selected || selected === 'passportRead'))) && (
+        <Button variant="secondary" isDisabled={working} onPress={read}>
+          {tr(!enterPassport ? '查看護照' : readFailed ? '重試' : '重新查看')}
+        </Button>
+      )}
+      {doc && p.CanRead && (
+        <div className={enterPassport ? undefined : 'passport-detail'}>
+          <dl>
+            <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
+            <div><dt>{tr('護照號碼')}</dt><dd>{doc.Number}</dd></div>
+            <div><dt>{tr('護照效期')}</dt><dd>{doc.Expiry}</dd></div>
+            <div><dt>{tr('國籍')}</dt><dd>{doc.Nationality}</dd></div>
+            <div><dt>{tr('核發國')}</dt><dd>{doc.IssuingCountry}</dd></div>
+          </dl>
+          {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
+          <Button variant="ghost" onPress={reset}>{tr('隱藏護照')}</Button>
+        </div>
+      )}
       {Date.parse(p.PassportUntil) > 0 && (
         <p>
           {tr('護照最後受理時間（台灣）')} {localTime(p.PassportUntil, true)} {p.Extended && tr('已展延')}
         </p>
       )}
       <div className="toolbar-actions">
-        {p.CanRead && (
-          <Button
-            variant="secondary"
-            isDisabled={working}
-            onPress={() => {
-              reset()
-              select('passportRead')
-              void run('passportRead')
-            }}
-          >
-            {tr('查看護照')}
-          </Button>
-        )}
         {p.CanExtend && (
           <Button
             variant="secondary"
@@ -187,65 +216,41 @@ export function PassportDetail({
           </Button>
         )}
       </div>
-      {selected && (
+      {selected && selected !== 'passportRead' && (
         <div className="passport-detail">
-          {selected === 'passportRead' ? (
-            doc && (
-              <>
-                <dl>
-                  <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
-                  <dt>{tr('護照號碼')}</dt>
-                  <dd>{doc.Number}</dd>
-                  <dt>{tr('護照效期')}</dt>
-                  <dd>{doc.Expiry}</dd>
-                  <dt>{tr('國籍')}</dt>
-                  <dd>{doc.Nationality}</dd>
-                  <dt>{tr('核發國')}</dt>
-                  <dd>{doc.IssuingCountry}</dd>
-                </dl>
-                {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
-                <Button variant="ghost" onPress={reset}>
-                  {tr('隱藏護照')}
-                </Button>
-              </>
-            )
-          ) : (
+          {selected === 'passportExtend' ? (
             <>
-              {selected === 'passportExtend' ? (
-                <>
-                  <label>
-                    {tr('展延至（台灣時間）')}
-                    <input
-                      type="datetime-local"
-                      step="1"
-                      value={until}
-                      onChange={(e) => change(e.target.value)}
-                    />
-                  </label>
-                  <p>{tr(registrationId(p.Group)
-                    ? '請填晚於目前期限及現在的時間，不能超過團體連結效期或場次結束時間。若連結已停用或效期不足，請先到「海外團體連結」重新啟用或延長效期。從所填時間起停止受理。'
-                    : '請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。')}</p>
-                  <p>
-                    {tr('結束時間')} {localTime(endsAt).replace('T', ' ')}
-                  </p>
-                </>
-              ) : (
-                <p>{tr('取消這位參加者的展延。若場次期限已過，將立即停止受理。')}</p>
-              )}
-              <p>{tr('只調整個人護照期限，不變更訂票委託、住宿或團體連結。')}</p>
-              <div className="toolbar-actions">
-                <Button
-                  isDisabled={working || (selected === 'passportExtend' && !later)}
-                  onPress={() => void run(selected)}
-                >
-                  {tr(selected === 'passportExtend' ? '確認展延' : '確認恢復')}
-                </Button>
-                <Button variant="ghost" isDisabled={working} onPress={reset}>
-                  {tr('取消')}
-                </Button>
-              </div>
+              <label>
+                {tr('展延至（台灣時間）')}
+                <input
+                  type="datetime-local"
+                  step="1"
+                  value={until}
+                  onChange={(e) => change(e.target.value)}
+                />
+              </label>
+              <p>{tr(registrationId(p.Group)
+                ? '請填晚於目前期限及現在的時間，不能超過團體連結效期或場次結束時間。若連結已停用或效期不足，請先到「海外團體連結」重新啟用或延長效期。從所填時間起停止受理。'
+                : '請填晚於目前期限及現在的時間，最晚為場次結束。從所填時間起停止受理。')}</p>
+              <p>
+                {tr('結束時間')} {localTime(endsAt).replace('T', ' ')}
+              </p>
             </>
+          ) : (
+            <p>{tr('取消這位參加者的展延。若場次期限已過，將立即停止受理。')}</p>
           )}
+          <p>{tr('只調整個人護照期限，不變更訂票委託、住宿或團體連結。')}</p>
+          <div className="toolbar-actions">
+            <Button
+              isDisabled={working || (selected === 'passportExtend' && !later)}
+              onPress={() => void run(selected)}
+            >
+              {tr(selected === 'passportExtend' ? '確認展延' : '確認恢復')}
+            </Button>
+            <Button variant="ghost" isDisabled={working} onPress={reset}>
+              {tr('取消')}
+            </Button>
+          </div>
         </div>
       )}
     </section>

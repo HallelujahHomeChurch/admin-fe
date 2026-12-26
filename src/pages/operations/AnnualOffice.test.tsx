@@ -1279,3 +1279,117 @@ it.each(['global','assigned','unassigned','noAuthority'])('allows the first over
     expect(overseas.mock.calls[0][0]).toEqual({Action:'links', Event:live.eventId, Version:live.eventVersion, Assignment:live.assignmentId})
   }
 })
+
+it('reads the current document once per deliberate passport tab visit without locking the drawer', async () => {
+  const table=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  table.participantRefs={[code]:id}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  const doc={Group:'00000000-0000-0000-0000-000000000000',Entry:id.entryId,Subject:id.subjectId,Code:code,Name:'合成',
+    Status:'provided',Revision:crypto.randomUUID(),CanRead:true,PassportMode:'booking',PassportUntil:event.endsAt}
+  const result={Family:'SAMPLE',Given:'FIRST',Number:'TEST123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
+  const read=vi.fn().mockImplementationOnce(()=>new Promise(()=>{})).mockRejectedValueOnce(Error()).mockResolvedValue(result)
+  const overseas=vi.fn(async (q:{Action:string},signal?:AbortSignal)=>q.Action==='passportList'?[doc]:read(signal))
+  const view=(data:OfficeTable)=><AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>
+  const {rerender}=render(view(table))
+  await within(screen.getByRole('table')).findByText('已提供')
+  fireEvent.click(screen.getByText(code))
+  const drawer=within(await screen.findByRole('dialog'))
+  const tab=(name:string)=>fireEvent.click(drawer.getByRole('button',{name}))
+  expect(read).not.toHaveBeenCalled()
+  tab('護照')
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(1))
+  expect(drawer.queryByText('查看護照')).toBeNull()
+  tab('機票')
+  expect(read.mock.calls[0][0].aborted).toBe(true)
+  tab('護照')
+  fireEvent.click(await drawer.findByRole('button',{name:'重試'}))
+  const number=await drawer.findByText('TEST123')
+  expect(number.closest('div')?.querySelector('dt')).toHaveTextContent('護照號碼')
+  expect(drawer.getByRole('button',{name:'隱藏護照'})).toBeVisible()
+  rerender(view({...table}))
+  await waitFor(()=>expect(drawer.queryByText('TEST123')).toBeNull())
+  await drawer.findByRole('button',{name:'重新查看'})
+  expect(read).toHaveBeenCalledTimes(3)
+})
+
+it.each(['unchanged','changed','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
+  const position:{people?:import('./AnnualPeople').PeoplePosition}={}
+  const table=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  table.participantRefs={[code]:id}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  let revision=crypto.randomUUID()
+  const calls:string[]=[]
+  let paymentRestricted=false
+  const drafts:string[]=[]
+  const officeView=vi.fn(async({itinerary:q})=>{
+    calls.push(q.action)
+    if(mode==='denied' && q.action==='tickets' && calls.length===3)throw {name:'OperationsApiError',status:403}
+    if(q.action==='draft'){
+      drafts.push(q.operationId)
+      if(mode==='closing' && drafts.length===1)return new Promise(()=>{})
+      if(mode==='uncertain' && drafts.length===1)throw Error()
+    }
+    return {...event,until:table.until,rows:[{...id,code,mode:'office',paymentRestricted,draft:q.action==='start'?{}:undefined,hasDraft:true,editable:false,revision,out:true,back:false,
+      progress:'purchased',canRegister:false,canEdit:true,legs:[{direction:'out',flight:'CI123',route:'TPE-KUL',
+        date:'2027-04-01',time:'09:30',zone:'Asia/Taipei',purchaseDate:'2025-01-01',amount:4200,payer:'office',order:'SHARED'}]}]}
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  const mount=()=>render(<AnnualOffice table={table} position={position} documents globalAdmin itinerary={{api,event:active}}
+    ticketDesk={()=>null} verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const page=mount()
+  await within(screen.getByRole('table')).findByText('已購票')
+  fireEvent.click(screen.getByText(code))
+  const drawer=within(await screen.findByRole('dialog'))
+  fireEvent.click(drawer.getByText('機票'))
+  if(mode!=='drawer'){
+    fireEvent.click(drawer.getByText('編輯機票'))
+    fireEvent.change(await screen.findByLabelText('票款（NT$）'),{target:{value:'4300'}})
+    if(mode==='other')await userEvent.click(screen.getByRole('radio',{name:/他人代墊/}))
+    if(mode==='closing'){
+      fireEvent.click(screen.getByRole('button',{name:'關閉'}))
+      await waitFor(()=>expect(drafts).toHaveLength(1))
+    }
+    if(mode==='uncertain')await screen.findByText('草稿未儲存，重試',{}, {timeout:3000})
+  }
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(true)
+  try{
+    if(mode==='closing')fireEvent(window,new Event('pagehide'))
+    else fireEvent(document,new Event('visibilitychange'))
+    page.unmount()
+  }finally{hidden.mockRestore()}
+  if(mode==='changed')revision=crypto.randomUUID()
+  if(mode==='restricted')paymentRestricted=true
+  expect(position.people).toBeDefined()
+  mount()
+  if(mode==='denied'){
+    await screen.findByText(/無法載入機票資料/)
+    expect(position.people).toBeUndefined()
+    fireEvent.click(screen.getByText('重新載入'))
+    await within(screen.getByRole('table')).findByText('已購票')
+    expect(screen.queryByDisplayValue('4300')).toBeNull()
+    return
+  }
+  await within(screen.getByRole('table')).findByText('已購票')
+  if(mode==='unchanged')expect(await screen.findByLabelText('票款（NT$）')).toHaveDisplayValue('4300')
+  if(mode==='other')expect(await screen.findByRole('radio',{name:/他人代墊/})).toBeChecked()
+  if(mode==='changed'||mode==='restricted'){
+    expect(await screen.findByText(/機票資料已變更/)).toBeVisible()
+    expect(screen.queryByDisplayValue('4300')).toBeNull()
+  }
+  if(mode==='drawer')expect(within(await screen.findByRole('dialog')).getByText('編輯機票')).toBeVisible()
+  const retry=mode==='uncertain'||mode==='closing'
+  expect(calls).toEqual(mode==='drawer'?['tickets','tickets']:retry?['tickets','start','draft','tickets']:['tickets','start','tickets'])
+  if(mode==='unchanged'||retry){
+    fireEvent.click(await screen.findByText('草稿未儲存，重試'))
+    expect(await screen.findByText('草稿已儲存')).toBeVisible()
+    expect(drafts).toHaveLength(retry?2:1)
+    expect(new Set(drafts).size).toBe(1)
+  }
+})
