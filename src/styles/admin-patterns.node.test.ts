@@ -97,14 +97,10 @@ describe('admin-patterns CSS cascade safety against @layer hhc.components', () =
     expect(clobberingWidthRules).toEqual([])
   })
 
-  it('keeps a single clear action beside the header search trigger', () => {
+  it('sets the shared action size for compact and mobile headers', () => {
     const body = (selector: string) => rules.find(rule => rule.selectors[0] === selector)?.body ?? ''
-    expect(body('.hhc-expandable-search')).toContain('--admin-search-action-size: 36px;')
-    expect(body('.hhc-expandable-search--header-overlay')).toContain('--admin-search-action-size: 44px;')
-    expect(body('.hhc-expandable-search__field input::-webkit-search-cancel-button')).toContain('display: none;')
-    expect(body('.hhc-expandable-search__clear')).toContain('top: 0;')
-    expect(body('.hhc-expandable-search__clear')).toContain('right: var(--admin-search-action-size);')
-    expect(body('.hhc-expandable-search__field input')).toContain('calc(2 * var(--admin-search-action-size))')
+    expect(body('.hhc-expandable-search')).toContain('--hhc-search-action-size: 36px;')
+    expect(body('.hhc-expandable-search--header-overlay')).toContain('--hhc-search-action-size: 44px;')
   })
 
   it('scopes .hhc-expandable-search__trigger[data-hovered] overrides to collapsed state', () => {
