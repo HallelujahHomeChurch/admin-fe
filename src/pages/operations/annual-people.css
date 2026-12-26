@@ -108,6 +108,11 @@
 .person-file nav button[aria-current]{color:var(--admin-primary-text);font-weight:650;border-color:currentColor}
 .person-detail{overflow:auto;flex:1;padding:4px 4px 24px;overscroll-behavior:contain}
 .person-detail h3,.registration-modal h3{display:flex;align-items:center;justify-content:space-between;font-weight:650;margin:24px 0 16px}
+.person-detail .passport-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:24px 0 16px}
+.person-detail .passport-heading h3{margin:0}
+.person-detail dd:has(.ticket-copy){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;overflow-wrap:anywhere}
+.person-detail .ticket-copy{min-height:44px;min-width:44px}
+.person-detail .sentry-block>p{margin-bottom:12px}
 .person-detail dl+h3{padding-top:20px;border-top:1px solid var(--admin-border-subtle)}
 .annual-sheet .person-detail dl,.journey-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
 .annual-sheet .person-detail dl>div{display:block}

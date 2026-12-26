@@ -8,6 +8,7 @@ export type AnnualTab = Exclude<DeskTab,'報名表單'>
 // A desk is keyed to the authenticated session and the current event/authority.
 // Never persist queries, display names, documents, or an unsubmitted action.
 export type AnnualPosition = {
+  people?: import('./AnnualPeople').PeoplePosition
   tab?:DeskTab
   jump?: {code:string; expires:number}
   place?: {

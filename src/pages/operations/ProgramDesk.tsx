@@ -18,6 +18,19 @@ const audiences = ['未設定', '限會員', '開放訪客', '限已驗證訪客
 export function ProgramDetails({ draft, annualFlightId }: { draft: Draft; annualFlightId?: string }) {
   const tr = useStaffCopy()
 
+  // Keep the original versioned form and its saved answers intact.
+  function preview(text: string) {
+    if (!draft.annual) return text
+    switch (text) {
+      case '待補件（申辦或換發中），可先報名，暫不訂票':
+        return tr('待補件（申辦或換發中）')
+      case '每位參加者都須提供護照資料。委託辦公室訂票者請在基本資料期限前補齊，海外及特殊狀況者請依護照補件期限完成。申辦或換發中可先報名，補齊並經同工核對後才能訂票。':
+      case '自行購票者請自行確認旅行證件。委託辦公室訂票請帶入或填寫護照英文姓名、號碼及效期。申辦或換發中可先報名，補齊並經同工核對後才能訂票。':
+        return tr('護照申辦或換發中，可先報名、購票，護照資料可後補。若場次規定照片必填，請在報名時提供。教會代訂請在基本資料期限前補齊，海外及特殊狀況請依護照補件期限辦理。')
+      default:
+        return text
+    }
+  }
   const s = draft.settings
   const questions = draft.form?.Pages.flatMap(p => p.Questions) ?? []
   function related(id?: string, option?: string) {
@@ -29,7 +42,7 @@ export function ProgramDetails({ draft, annualFlightId }: { draft: Draft; annual
   return <AdminSectionCard title={draft.annual ? tr("年會設定") : tr("一般活動設定")}>
     <p>{draft.modules.map(id => modules[id]).join('、')}</p>
     {s.Rules && <p>{tr("{0} · 額滿{1} · 逾期{2}", tr(audiences[s.Rules.Audience]), s.Rules.ReviewFull ? tr("送審") : tr("截止"), s.Rules.ReviewLate ? tr("送審") : tr("截止"))}</p>}
-    {s.Layout?.map(row => <p key={row.ID}>{tr(typeLabel(layouts, row.Kind))} · {row.Text}</p>)}
+    {s.Layout?.map(row => <p key={row.ID}>{tr(typeLabel(layouts, row.Kind))} · {preview(row.Text)}</p>)}
     {draft.form?.Pages.map(p => <section key={p.ID}>
       <h3>{p.Title}</h3>
       <ol>{p.Questions.map(q => <li key={q.ID}>
@@ -37,7 +50,7 @@ export function ProgramDetails({ draft, annualFlightId }: { draft: Draft; annual
         {q.Field && fields[q.Field as keyof typeof fields]}
         {annualFlightId && annualFlightId === q.ID
           ? <p>{tr("機票預設「教會協助」，也可選「海外」或「特殊狀況」。")}</p>
-          : !!q.Options?.length && <p>{tr("選項為 {0}", q.Options.map(o => o.Label).join('、'))}</p>}
+          : !!q.Options?.length && <p>{tr("選項為 {0}", q.Options.map(o => preview(o.Label)).join('、'))}</p>}
         {q.When?.map(c => {
           const parent = questions.find(item => item.ID === c.Parent)
           return <p key={c.Parent}>{tr("須符合「{0}」選擇「{1}」", parent?.Label, parent?.Options?.find(o => o.ID === c.Option)?.Label)}</p>
