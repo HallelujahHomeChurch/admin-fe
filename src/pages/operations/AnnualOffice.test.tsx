@@ -1284,6 +1284,34 @@ it.each(['global','assigned','unassigned','noAuthority'])('allows the first over
   }
 })
 
+it('uses authorized annual passport parts in both tables without a ticket desk row',async()=>{
+  const codes=[code,'AAAAAAAA-02','AAAAAAAA-03','AAAAAAAA-04','AAAAAAAA-05']
+  const table=roster(codes.map(c=>person(c)))
+  const refs=Object.fromEntries(codes.map(c=>[c,{entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}]))
+  table.participantRefs=refs
+  const docs=codes.map((c,i)=>({
+    Group:'00000000-0000-0000-0000-000000000000',Entry:refs[c].entryId,Subject:refs[c].subjectId,Code:c,Name:'合成',
+    Revision:crypto.randomUUID(),PassportMode:'booking',PassportUntil:event.endsAt,CanRead:i!==2,
+    Status:i===0?'missing':i===4?'unverified':'provided',
+    EnglishName:i===1?'SINGLE':'DE LA TEST PERSON',
+    NameParts:i===1?{surname:'',givenNames:'SINGLE',blank:'family'}:i===3?undefined:{surname:'DE LA',givenNames:'TEST PERSON'},
+  }))
+  const overseas=vi.fn().mockResolvedValue(docs)
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  for(const name of ['總覽','機票']){
+    if(name==='機票')fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText(name))
+    const grid=within(await screen.findByRole('table',{name}))
+    const parts=codes.map(c=>Array.from(grid.getByText(c).closest('tr')!.querySelectorAll('td[data-label="護照英文姓"],td[data-label="護照英文名"]'),cell=>cell.textContent))
+    expect(parts).toEqual([['DE LA','TEST PERSON'],['已確認留空','SINGLE'],['—','—'],['—','—'],['—','—']])
+  }
+  expect(overseas).toHaveBeenCalledTimes(1)
+})
+
 it('reads the current document on tab entry and verified renewal without disclosure controls', async () => {
   const table=roster()
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}

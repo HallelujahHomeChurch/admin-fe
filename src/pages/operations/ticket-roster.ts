@@ -4,7 +4,6 @@ import { createContext, type ReactNode, type RefObject } from 'react'
 import type { Passenger } from './ticket-tools'
 
 export const RegistrationTools=createContext<{
-  show:(rows:Passenger[])=>void
   setLoading?:(loading:boolean)=>void
   tickets:boolean
   toolbarSlot?:HTMLElement|null
