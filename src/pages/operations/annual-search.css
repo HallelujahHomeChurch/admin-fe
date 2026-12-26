@@ -28,6 +28,15 @@
 .annual-window .annual-fee-matrix tbody th{position:static;background:transparent;z-index:auto;font-weight:500}
 .annual-window .annual-fee-matrix th:first-child{width:26%}
 .annual-window .annual-fee-matrix tbody th button{min-height:32px}
+.annual-window .annual-fee-matrix .fee-person-btn{display:grid;text-align:left;gap:2px;font-weight:650;color:var(--admin-primary-text);cursor:pointer;min-height:44px}
+.annual-window .annual-fee-matrix .fee-person-btn:hover{text-decoration:underline}
+.annual-window .annual-fee-matrix .fee-person-btn small{font-family:var(--admin-font-mono);font-size:.8125rem;font-weight:400;color:var(--hhc-text-muted)}
+@container(width > 48rem){
+  .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){position:sticky;left:0;min-width:10rem;border-right:1px solid var(--admin-border)}
+  .annual-window .annual-fee-matrix thead th:first-child{background-color:var(--admin-surface-well);z-index:4}
+  .annual-window .annual-fee-matrix tbody th:first-child{background-color:var(--admin-surface);z-index:1}
+  .annual-window .annual-fee-matrix tbody tr:hover th:first-child{background-color:var(--admin-surface-well)}
+}
 .annual-window .annual-fee-matrix th,.annual-window .annual-fee-matrix td{overflow-wrap:anywhere}
 .annual-window .annual-fee-matrix tbody tr:hover{background:var(--admin-surface-well)}
 .annual-window .annual-fee-toolbar .fee-expanded dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-block:12px}

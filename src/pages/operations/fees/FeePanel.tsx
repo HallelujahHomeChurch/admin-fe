@@ -6,7 +6,7 @@ import {AnnualSearch} from '../AnnualSearch'
 import {Sheet} from '../AnnualGrid'
 import { nextSort, sortTableRows, type SortDirection } from '../../../lib/table-sort'
 import { Button, Menu, DataTableFrame, PaginationBar, SortableColumnHeader, Select } from '@hallelujahhomechurch/ui'
-import { Calculator, ChevronRight, ChevronDown, ChevronUp, Plane } from 'lucide-react'
+import { Calculator, ChevronDown, ChevronUp, Plane } from 'lucide-react'
 import { AdminSectionCard } from '../../../components/patterns'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { taipei } from '../registration-time'
@@ -225,13 +225,20 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
           <tr><td colSpan={7} className="fee-expanded">{content}</td></tr>
         return <Fragment key={row.code}>
           <tr className={open?'is-open':''}>
-            <th scope="row" data-sort-excluded="detail"><button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
-              {toolbar?<ChevronRight size={16} aria-hidden/>:open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
-                <small>{tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode])}
-                  {row.mode==='office'?' · '+tr(bookingLabels[row.booking]):''}
-                  {!toolbar&&!draft&&' · '+statusText(row)}</small>
-              </span>
-            </button></th>
+            <th scope="row" data-sort-excluded="detail">{toolbar ? (
+              <button className="annual-name fee-person-btn" aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
+                {names?.get(row.code) ?? row.code}
+                <small>{[names?.has(row.code) ? row.code : '', tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office'?tr(bookingLabels[row.booking]):''].filter(Boolean).join(' · ')}</small>
+              </button>
+            ) : (
+              <button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
+                {open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
+                  <small>{tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode])}
+                    {row.mode==='office'?' · '+tr(bookingLabels[row.booking]):''}
+                    {!draft&&' · '+statusText(row)}</small>
+                </span>
+              </button>
+            )}</th>
             <td data-label={tr('應繳')}>{charges(row)===null?'—':money(charges(row)!)}</td>
             <td data-label={tr(labels.received)}>{money(received(row))}</td><td data-label={tr('代墊淨額')}>{money(row.advanced)}</td>
             {!toolbar&&<><td>{showBalance?money(Math.max(0,row.balance)):'—'}</td>
