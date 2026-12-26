@@ -82,7 +82,7 @@ it.each([false,true])('shows the scoped draft status without leaving the roster,
 })
 it.each([false,true])('opens bound fee commands through the desk without general permissions, assigned %s',async assigned=>{
   const {query,decide,legacy,office,scope,challenge,view}=setup({assigned})
-  const tabs=['總覽','機票','住宿','費用',...assigned?[]:['報名表單']]
+  const tabs=['總覽','機票','住宿','費用']
   const nav=async()=>within(await screen.findByRole('navigation',{name:'報名作業'})).getAllByRole('button').map(b=>b.textContent)
   expect(await nav()).toEqual(tabs)
   expect(screen.getByRole('button',{name:'住宿'})).toBeDisabled()

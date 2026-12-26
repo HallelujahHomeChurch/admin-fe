@@ -1,8 +1,10 @@
 import {useAnnualSession} from '../office-session'
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@hallelujahhomechurch/ui'
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../../../auth/auth-context'
+import { useAdminHeader } from '../../../components/admin-header-context'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../../components/patterns'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { registrationGrants, type Client } from '../registration-finance'
@@ -91,6 +93,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   const {office=false,source}=selected
   useAnnualSession(office)
   const tr=useStaffCopy()
+  const header=useAdminHeader()
   const [names,setNames]=useState(selected.names)
   const [id,pick]=useState(selected.id??memory.interrupted?.eventId)
   const [events,show]=useState<Scope[]>()
@@ -144,11 +147,24 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
   function reload() {
     show(undefined); fail(''); refresh(n=>n+1)
   }
-  if(!events&&!error&&source&&selected.deskEvent)return <AdminEditorPageLayout className="annual-fees annual-window" title={selected.deskEvent.title}
-    beforeTitle={<Button variant="ghost" aria-label={tr('返回報名管理')} onPress={()=>back()}><ArrowLeft size={19}/></Button>}
-    badges={<div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>}>
-    <AnnualLoading/>
-  </AdminEditorPageLayout>
+  if(!events&&!error&&source&&selected.deskEvent){
+    const loadingBack=<Button variant="ghost" aria-label={tr('返回報名管理')} onPress={()=>back()}><ArrowLeft size={19}/></Button>
+    if(header?.leading)return <>
+      {createPortal(<>
+        {loadingBack}
+        <h1 className="admin-header-workspace-title" title={selected.deskEvent.title}>{selected.deskEvent.title}</h1>
+        <div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>
+      </>,header.leading)}
+      <section className="page-stack admin-editor-page annual-fees annual-window annual-window--header-integrated">
+        <div className="admin-editor-page__body"><AnnualLoading/></div>
+      </section>
+    </>
+    return <AdminEditorPageLayout className="annual-fees annual-window" title={selected.deskEvent.title}
+      beforeTitle={loadingBack}
+      badges={<div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>}>
+      <AnnualLoading/>
+    </AdminEditorPageLayout>
+  }
   const scope=events?.find(s=>s.eventId===id)
   const jump=!ended && office && source && scope && sameAccess(source,scope) && selected.endsAt && active(selected.endsAt) && source.authorityId
     ? (tab:DeskTab,code?:string)=>{removeNames();back({...source,authorityId:source.authorityId!,tab,code})} : undefined
@@ -176,6 +192,7 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
   deskEvent?:Selection['deskEvent'];scope:Scope;recheck:()=>void;backToDesk?:()=>void;aliases?:RosterNames;removeNames:()=>void;office:boolean;endsAt?:string;jump?:(tab:DeskTab,code?:string)=>void;studio?:boolean
 }) {
   const tr=useStaffCopy()
+  const header=useAdminHeader()
   const [view,setView]=useState<View>()
   const capture=useRef<(()=>void)|null>(null)
   const [denied,restrict]=useState(false)
@@ -329,17 +346,15 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
     }
   }
 
-  return <AdminEditorPageLayout className={'annual-fees sentry-block'+(jump?' annual-window':'')} title={jump?scope.title:scope.title+' · '+tr('費用')}
-    beforeTitle={<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={()=>back()} isDisabled={busy}><ArrowLeft size={19}/></Button>}
-    badges={jump&&<div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>}
-    description={jump?undefined:tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
-    actions={<>
-      {jump&&<div className="annual-summary-slot" ref={setSummary}/>}
-      {backToDesk&&<Button variant="ghost" isDisabled={busy} onPress={backToDesk}>{tr('返回報名管理')}</Button>}
-      {view && grants.export && view.canExport===true && !memory.interrupted &&
-        <Button variant="secondary" isDisabled={busy} onPress={()=>void run('download')}>{tr('下載對帳')}</Button>}
-      {jump?<AnnualRefresh disabled={busy||!!delay} reload={reload}/>:<Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>}
-    </>}>
+  const backButton=<Button variant="ghost" aria-label={tr('返回年會費用')} onPress={()=>back()} isDisabled={busy}><ArrowLeft size={19}/></Button>
+  const feeActions=<>
+    {jump&&<div className="annual-summary-slot" ref={setSummary}/>}
+    {backToDesk&&<Button variant="ghost" isDisabled={busy} onPress={backToDesk}>{tr('返回報名管理')}</Button>}
+    {view && grants.export && view.canExport===true && !memory.interrupted &&
+      <Button variant="secondary" isDisabled={busy} onPress={()=>void run('download')}>{tr('下載對帳')}</Button>}
+    {jump?<AnnualRefresh disabled={busy||!!delay} reload={reload}/>:<Button variant="secondary" isDisabled={busy||!!delay} onPress={reload}>{tr('重新查詢')}</Button>}
+  </>
+  const feeBody=<>
     {jump&&<div className="annual-fee-toolbar" ref={setToolbar}/>}
     {!!delay&&<p role="status">{tr('查詢次數較多，請{0} 秒後再試。',String(delay))}</p>}
     {error?<p role="alert">{tr(error)}</p>:!view?<AnnualLoading/>:<>
@@ -358,5 +373,25 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
         check={()=>void run('check')} refreshMail={reload} post={command=>run(command)}/>
     </>}
     {managers&&<div className="fee-access"><WindowManagers api={api} feeScope={scope} discard={()=>lost()}/></div>}
+  </>
+  if(jump&&header?.leading){
+    return <>
+      {createPortal(<>
+        {backButton}
+        <h1 className="admin-header-workspace-title" title={scope.title}>{scope.title}</h1>
+        <div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>
+      </>,header.leading)}
+      {header.actions&&createPortal(feeActions,header.actions)}
+      <section className="page-stack admin-editor-page annual-fees sentry-block annual-window annual-window--header-integrated">
+        <div className="admin-editor-page__body">{feeBody}</div>
+      </section>
+    </>
+  }
+  return <AdminEditorPageLayout className={'annual-fees sentry-block'+(jump?' annual-window':'')} title={jump?scope.title:scope.title+' · '+tr('費用')}
+    beforeTitle={backButton}
+    badges={jump&&<div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>}
+    description={jump?undefined:tr('新台幣整元')+' · '+tr('費用保存至')+' '+taipei(scope.expiresAt,tr.locale)}
+    actions={feeActions}>
+    {feeBody}
   </AdminEditorPageLayout>
 }

@@ -1,36 +1,328 @@
-import {Field, SearchableSelect, Select} from '@hallelujahhomechurch/ui'
-import {useState} from 'react'
-import {useStaffCopy} from '../../preferences/staff-copy'
-import {platforms} from './ticket-draft'
+import { Field, Input, Radio, SearchableSelect, Select } from '@hallelujahhomechurch/ui'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useStaffCopy } from '../../preferences/staff-copy'
+import { platforms } from './ticket-draft'
+import type { GroupFlight } from './ticket-flight'
+import type { Leg } from './itinerary'
 
-type Option={id:string;label:string}
-export function TicketPicker({label,items,value,disabled,choose}:{
-  label:string;items:Option[];value?:string;disabled?:boolean;choose:(id:string)=>void
-}){
-  const tr=useStaffCopy()
-  const [query,search]=useState('')
-  const term=query.trim().toLowerCase()
-  return <div className="ticket-picker"><span>{label}</span>
-    <SearchableSelect label={label} placeholder={label} isDisabled={disabled}
-      selectedKey={value??null} selectedLabel={items.find(item=>item.id===value)?.label??value}
-      inputValue={query} onInputChange={search} onSelectionChange={choose}
-      items={items.filter(item=>item.label.toLowerCase().includes(term)||item.id.toLowerCase().includes(term))}
-      loadingText="…" emptyText={tr('沒有符合的選項')}/>
-  </div>
+type Option = { id: string; label: string }
+
+export const ticketTimeZones = Intl.supportedValuesOf('timeZone')
+
+export function cleanFlightLabel(g: GroupFlight) {
+  return [g.name, g.flight.outFlight, g.flight.outDate].filter(Boolean).join(' · ')
 }
 
-export function TicketPlatform({value='',disabled,change}:{
-  value?:string;disabled?:boolean;change:(value:string)=>void
-}){
-  const tr=useStaffCopy()
-  const [custom,setCustom]=useState(!!value&&!platforms.includes(value))
-  return <div className="ticket-picker">
-    <Select label={tr('購票平台')} selectedKey={custom?'custom':value||'none'} isDisabled={disabled}
-      items={[{id:'none',label:tr('未填寫')},...platforms.map(id=>({id,label:tr(id)})),{id:'custom',label:tr('其他（自行輸入）')}]}
-      onSelectionChange={id=>{
-        setCustom(id==='custom')
-        change(id==='none'||id==='custom'?'':id)
-      }}/>
-    {custom&&<Field label={tr('購票平台名稱')} isDisabled={disabled} maxLength={48} value={value} onChange={change}/>}
-  </div>
+export function formatPayerLabel(
+  payer: string | undefined,
+  payers?: Map<string, string>,
+  tr: (s: string) => string = (s) => s,
+) {
+  if (!payer) return '—'
+  if (payer === 'office') return tr('辦公室')
+  const name = payers?.get(payer)
+  return name ? `${name} · ${payer}` : payer
+}
+
+export function TicketPicker({
+  label,
+  placeholder,
+  items,
+  value,
+  disabled,
+  choose,
+}: {
+  label: string
+  placeholder?: string
+  items: Option[]
+  value?: string
+  disabled?: boolean
+  choose: (id: string) => void
+}) {
+  const tr = useStaffCopy()
+  const [query, search] = useState('')
+  const term = query.trim().toLowerCase()
+  return (
+    <div className="ticket-picker">
+      <SearchableSelect
+        label={label}
+        placeholder={placeholder ?? label}
+        isDisabled={disabled}
+        selectedKey={value ?? null}
+        selectedLabel={items.find((item) => item.id === value)?.label ?? value}
+        inputValue={query}
+        onInputChange={search}
+        onSelectionChange={choose}
+        items={items.filter(
+          (item) =>
+            item.label.toLowerCase().includes(term) || item.id.toLowerCase().includes(term),
+        )}
+        loadingText="…"
+        emptyText={tr('沒有符合的選項')}
+      />
+    </div>
+  )
+}
+
+export function TicketPlatform({
+  value = '',
+  disabled,
+  change,
+}: {
+  value?: string
+  disabled?: boolean
+  change: (value: string) => void
+}) {
+  const tr = useStaffCopy()
+  const [custom, setCustom] = useState(!!value && !platforms.includes(value))
+
+  useEffect(() => {
+    if (value && !platforms.includes(value)) setCustom(true)
+    else if (!value && !custom) setCustom(false)
+  }, [value, custom])
+
+  return (
+    <div className="ticket-picker">
+      <Select
+        label={tr('購票平台')}
+        selectedKey={custom ? 'custom' : value || 'none'}
+        isDisabled={disabled}
+        items={[
+          { id: 'none', label: tr('未填寫') },
+          ...platforms.map((id) => ({ id, label: tr(id) })),
+          { id: 'custom', label: tr('其他（自行輸入）') },
+        ]}
+        onSelectionChange={(id) => {
+          setCustom(id === 'custom')
+          change(id === 'none' || id === 'custom' ? '' : id)
+        }}
+      />
+      {custom && (
+        <Field
+          label={tr('購票平台名稱')}
+          isDisabled={disabled}
+          maxLength={48}
+          value={value}
+          onChange={change}
+        />
+      )}
+    </div>
+  )
+}
+
+export type PayerMode = 'office' | 'self_paid' | 'other' | 'none'
+
+export function resolvePayerMode(payer: string | undefined, personCode: string): PayerMode {
+  if (!payer) return 'none'
+  if (payer === 'office') return 'office'
+  if (payer === personCode) return 'self_paid'
+  return 'other'
+}
+
+export function TicketPayerField({
+  personCode,
+  personName,
+  payer,
+  mode,
+  payers,
+  disabled,
+  payerPanel,
+  onModeChange,
+  onPayerChange,
+}: {
+  personCode: string
+  personName: string
+  payer?: string
+  mode: PayerMode
+  payers?: Map<string, string>
+  disabled?: boolean
+  payerPanel?: (use: (code: string) => void) => ReactNode
+  onModeChange: (mode: PayerMode) => void
+  onPayerChange: (code: string | undefined) => void
+}) {
+  const tr = useStaffCopy()
+  const group = useId()
+  const otherOptions = Array.from(payers ?? [])
+    .filter(([code]) => code !== 'office' && code !== personCode)
+    .map(([id, name]) => ({ id, label: `${name} · ${id}` }))
+  if (
+    payer &&
+    payer !== 'office' &&
+    payer !== personCode &&
+    !otherOptions.some((item) => item.id === payer)
+  ) {
+    otherOptions.unshift({ id: payer, label: payer })
+  }
+
+  const options: { id: PayerMode; label: string; hint: string }[] = [
+    { id: 'office', label: tr('辦公室付款'), hint: tr('公款代付，入帳') },
+    { id: 'self_paid', label: tr('本人刷卡'), hint: tr('{0} 自付，入帳', personName) },
+    { id: 'other', label: tr('他人代墊'), hint: tr('其他報名者或外部代墊人，入帳') },
+    { id: 'none', label: tr('僅登記行程（不入帳）'), hint: tr('不產生費用帳務紀錄') },
+  ]
+
+  return (
+    <fieldset className="ticket-payer-field" disabled={disabled}>
+      <legend>{tr('付款方式')}</legend>
+      <div className="ticket-payer-modes">
+        {options.map((item) => (
+          <label
+            key={item.id}
+            className="ticket-payer-option"
+            data-selected={mode === item.id || undefined}
+          >
+            <Radio
+              name={group}
+              value={item.id}
+              checked={mode === item.id}
+              disabled={disabled}
+              onChange={() => onModeChange(item.id)}
+            />
+            <span>
+              <strong>{item.label}</strong>
+              <small>{item.hint}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      {mode === 'other' && (
+        <div className="ticket-payer-other">
+          <TicketPicker
+            label={tr('代墊人')}
+            placeholder={tr('搜尋姓名或編號（含外部代墊人）')}
+            disabled={disabled}
+            value={payer && payer !== 'office' && payer !== personCode ? payer : undefined}
+            items={otherOptions}
+            choose={(id) => onPayerChange(id)}
+          />
+          {!disabled && payerPanel && (
+            <div className="ticket-payer-create">{payerPanel((code) => onPayerChange(code))}</div>
+          )}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+export function TicketLegFields({
+  direction,
+  leg,
+  groups,
+  disabled,
+  lockBookingRefs,
+  showBookingRefs = true,
+  appliedGroupId,
+  onApplyGroup,
+  onChange,
+}: {
+  direction: Leg['direction']
+  leg: Leg
+  groups: GroupFlight[]
+  disabled?: boolean
+  lockBookingRefs?: boolean
+  showBookingRefs?: boolean
+  appliedGroupId?: string
+  onApplyGroup?: (group: GroupFlight) => void
+  onChange: (patch: Partial<Leg>) => void
+}) {
+  const tr = useStaffCopy()
+  const directionLabel = direction === 'out' ? '去程' : '回程'
+  const zoneOptions = [
+    ...new Set([leg.zone, 'Asia/Taipei', 'Asia/Kuala_Lumpur', ...ticketTimeZones]),
+  ]
+    .filter(Boolean)
+    .map((id) => ({ id, label: id }))
+
+  return (
+    <div className="ticket-leg-fields">
+      {groups.length > 0 && (
+        <div className="ticket-leg-span">
+          <TicketPicker
+            label={tr(directionLabel) + ' · ' + tr('套用既有航班')}
+            placeholder={tr('選擇既有航班組別')}
+            disabled={disabled}
+            value={appliedGroupId}
+            items={groups.map((g) => ({ id: g.id, label: cleanFlightLabel(g) }))}
+            choose={(id) => {
+              const found = groups.find((g) => g.id === id)
+              if (!found) return
+              onApplyGroup?.(found)
+              onChange({
+                date: found.flight[direction + 'Date'] ?? '',
+                time: found.flight[direction + 'Time'] ?? '',
+                zone: found.flight[direction + 'Zone'] ?? 'Asia/Taipei',
+                route: found.flight[direction + 'Route'] ?? '',
+                flight: found.flight[direction + 'Flight'] ?? '',
+              })
+            }}
+          />
+        </div>
+      )}
+      <Field
+        label={tr('航班號碼')}
+        isDisabled={disabled}
+        maxLength={80}
+        isRequired
+        value={leg.flight}
+        onChange={(flight) => onChange({ flight })}
+      />
+      <Field
+        label={tr('航線')}
+        isDisabled={disabled}
+        maxLength={80}
+        isRequired
+        value={leg.route}
+        onChange={(route) => onChange({ route })}
+      />
+      <label className="ticket-native-field">
+        <span>{tr('當地日期')}</span>
+        <Input
+          type="date"
+          required
+          disabled={disabled}
+          value={leg.date}
+          onChange={(e) => onChange({ date: e.target.value })}
+        />
+      </label>
+      <label className="ticket-native-field">
+        <span>{tr('起飛時間')}</span>
+        <Input
+          type="time"
+          required
+          disabled={disabled}
+          value={leg.time}
+          onChange={(e) => onChange({ time: e.target.value })}
+        />
+      </label>
+      <div className="ticket-leg-span">
+        <TicketPicker
+          label={tr('時區')}
+          disabled={disabled}
+          value={leg.zone}
+          items={zoneOptions}
+          choose={(zone) => onChange({ zone })}
+        />
+      </div>
+      {showBookingRefs && (
+        <>
+          <Field
+            label={tr('訂位代號（PNR）')}
+            isDisabled={disabled}
+            isReadOnly={lockBookingRefs}
+            maxLength={64}
+            value={leg.bookingCode ?? ''}
+            onChange={(bookingCode) => onChange({ bookingCode })}
+          />
+          <Field
+            label={tr('電子機票號碼')}
+            isDisabled={disabled}
+            isReadOnly={lockBookingRefs}
+            maxLength={64}
+            value={leg.ticketNumber ?? ''}
+            onChange={(ticketNumber) => onChange({ ticketNumber })}
+          />
+        </>
+      )}
+    </div>
+  )
 }

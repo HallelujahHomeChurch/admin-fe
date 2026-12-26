@@ -1,0 +1,155 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TicketRegistrationDialog } from './TicketRegistrationDialog'
+import { formatPayerLabel, resolvePayerMode } from './TicketSelectors'
+import type { Registration } from './annual-registration'
+
+afterEach(cleanup)
+
+function makePerson(overrides: Partial<Registration> = {}): Registration {
+  return {
+    entryId: '11111111-1111-4111-8111-111111111111',
+    subjectId: '22222222-2222-4222-8222-222222222222',
+    revision: '33333333-3333-4333-8333-333333333333',
+    code: 'AAAA1111-01',
+    name: '測試人員',
+    mode: 'office',
+    editable: true,
+    out: false,
+    back: false,
+    progress: 'booking',
+    canRegister: true,
+    canEdit: false,
+    legs: [],
+    ...overrides,
+  }
+}
+
+describe('TicketSelectors payer helpers', () => {
+  it('resolves existing payer codes without requiring re-selection', () => {
+    expect(resolvePayerMode(undefined, 'AAAA1111-01')).toBe('none')
+    expect(resolvePayerMode('', 'AAAA1111-01')).toBe('none')
+    expect(resolvePayerMode('office', 'AAAA1111-01')).toBe('office')
+    expect(resolvePayerMode('AAAA1111-01', 'AAAA1111-01')).toBe('self_paid')
+    expect(resolvePayerMode('BBBB2222-01', 'AAAA1111-01')).toBe('other')
+    expect(resolvePayerMode('P-0001', 'AAAA1111-01')).toBe('other')
+  })
+
+  it('formats payer labels using the roster map', () => {
+    const payers = new Map([
+      ['BBBB2222-01', '王大明'],
+      ['P-0001', '外部代墊人'],
+    ])
+    expect(formatPayerLabel(undefined, payers)).toBe('—')
+    expect(formatPayerLabel('office', payers)).toBe('辦公室')
+    expect(formatPayerLabel('BBBB2222-01', payers)).toBe('王大明 · BBBB2222-01')
+    expect(formatPayerLabel('P-0001', payers)).toBe('外部代墊人 · P-0001')
+  })
+})
+
+describe('TicketRegistrationDialog', () => {
+  it('restores existing other-payer draft and validates missing other payer', async () => {
+    const user = userEvent.setup()
+    const save = vi.fn().mockImplementation(async (_action, p) => p)
+    const payers = new Map([
+      ['AAAA1111-01', '測試人員'],
+      ['BBBB2222-01', '王大明'],
+      ['P-0001', '外部代墊人'],
+    ])
+    const person = makePerson({
+      draft: {
+        legs: [
+          {
+            direction: 'out',
+            flight: 'JX725',
+            route: 'TPE-KUL',
+            date: '2027-04-03',
+            time: '11:15',
+            zone: 'Asia/Taipei',
+            purchaseDate: '2026-12-20',
+          },
+        ],
+        payer: 'BBBB2222-01',
+        amount: 12000,
+        oneWay: true,
+      },
+    })
+
+    render(
+      <TicketRegistrationDialog
+        person={person}
+        groups={[]}
+        title="測試人員"
+        english="CHEN TEST"
+        payers={payers}
+        save={save}
+        close={vi.fn()}
+        reload={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '複製護照英文姓名' })).toBeVisible()
+    expect(screen.getByRole('radio', { name: /他人代墊/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: /代墊人/ })).toHaveTextContent('王大明 · BBBB2222-01')
+
+    await user.click(screen.getByRole('radio', { name: /僅登記行程（不入帳）/ }))
+    await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
+    await user.click(screen.getByRole('button', { name: '完成登記' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人。')
+    expect(save).not.toHaveBeenCalledWith('finish', expect.anything(), expect.anything(), expect.anything())
+  })
+
+  it('shows lock notice and split-leg switcher when editing a billed split ticket', () => {
+    const person = makePerson({
+      canRegister: false,
+      canEdit: true,
+      progress: 'purchased',
+      sharedPurchase: false,
+      out: true,
+      back: true,
+      legs: [
+        {
+          direction: 'out',
+          flight: 'JX725',
+          route: 'TPE-KUL',
+          date: '2027-04-03',
+          time: '11:15',
+          zone: 'Asia/Taipei',
+          purchaseDate: '2026-12-20',
+          amount: 7000,
+          payer: 'office',
+        },
+        {
+          direction: 'back',
+          flight: 'JX726',
+          route: 'KUL-TPE',
+          date: '2027-04-08',
+          time: '17:20',
+          zone: 'Asia/Kuala_Lumpur',
+          purchaseDate: '2026-12-21',
+          amount: 6500,
+          payer: 'office',
+        },
+      ],
+    })
+
+    render(
+      <TicketRegistrationDialog
+        person={person}
+        groups={[]}
+        title="測試人員"
+        english="CHEN TEST"
+        save={vi.fn()}
+        close={vi.fn()}
+        reload={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(/此筆已入帳，款項、付款人與購票憑證欄位已鎖定/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '去程', pressed: true })).toBeVisible()
+    expect(screen.getByRole('button', { name: '回程', pressed: false })).toBeVisible()
+    expect(screen.getByText(/回程 · JX726 · 2027-04-08 17:20 · KUL-TPE/)).toBeVisible()
+  })
+})

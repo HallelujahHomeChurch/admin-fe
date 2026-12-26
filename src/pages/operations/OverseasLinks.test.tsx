@@ -21,7 +21,7 @@ it('resumes a pending generation without replaying the password', async () => {
     .mockResolvedValueOnce({})
     .mockRejectedValueOnce(Error())
   render(<OverseasLinks api={{overseas}} event={id} version={id} assignment={id} />)
-  fireEvent.click(screen.getByText('海外團體連結'))
+  fireEvent.click(screen.getByText('海外連結'))
   fireEvent.click(await screen.findByText('繼續同步'))
   expect(await screen.findByText('已儲存，請重新載入清單。')).toBeTruthy()
   expect(overseas.mock.calls[1][0]).toEqual({
@@ -36,7 +36,7 @@ it('resumes a pending generation without replaying the password', async () => {
 it('prefills Taipei cutoff and warns when organizer access expires earlier', async () => {
   const overseas = vi.fn().mockResolvedValue([])
   render(<OverseasLinks api={{overseas}} event={id} version={id} deadline="2027-03-31T16:00:00Z" />)
-  fireEvent.click(screen.getByText('海外團體連結'))
+  fireEvent.click(screen.getByText('海外連結'))
   fireEvent.click(await screen.findByText('建立連結'))
   const expiry = screen.getByLabelText(/有效至/) as HTMLInputElement
   expect(expiry.value).toMatch(/^2027-04-01T00:00/)
@@ -50,7 +50,7 @@ it('uses the same passport statuses in the overseas group summary and does not i
       Name:'Demo'+i,Code:'CODE'+i,Room:'00000000-0000-0000-0000-000000000000',Status,Provided:i===0
     })))
   render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
-  fireEvent.click(screen.getByText('海外團體連結'))
+  fireEvent.click(screen.getByText('海外連結'))
   fireEvent.click(await screen.findByText('查看團員'))
   for(const [i,label] of ['已提供','已逾期','待補件','無法核對'].entries()){
     expect(await screen.findByText(new RegExp('Demo'+i+' · '+label))).toBeVisible()

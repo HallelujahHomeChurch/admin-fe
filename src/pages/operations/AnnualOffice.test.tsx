@@ -1132,7 +1132,7 @@ it.each([true,false])('opens the scoped passport roster from the annual list and
   await waitFor(()=>expect(overseas).toHaveBeenCalledTimes(1))
   expect(screen.queryByText('全員護照')).toBeNull()
   expect(overseas.mock.calls[0][0]).toEqual({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId})
-  await click('海外團體連結')
+  await click('海外連結')
   await click('建立連結')
   expect((screen.getByLabelText(/有效至/) as HTMLInputElement).value).toMatch(/^2090-04-03T00:00/)
 })
@@ -1200,11 +1200,11 @@ it.each(['global','assigned','unassigned','noAuthority'])('allows the first over
   vi.mocked(useAuth).mockReturnValue({api:{overseas}} as unknown as ReturnType<typeof useAuth>)
   const api={desk:vi.fn().mockResolvedValue({rows:[],total:0}),query:vi.fn().mockResolvedValue({rows:[live]})} as unknown as WindowProps['api']
   render(<WindowDesk event={live} api={api} grants={{...registrationGrants([]),logistics:true}} back={vi.fn()}/>)
-  expect(screen.queryByText('海外團體連結')).toBeNull()
+  expect(screen.queryByText('海外連結')).toBeNull()
   await screen.findByText(/正式共 0 筆/)
-  if(role==='unassigned'||role==='noAuthority')expect(screen.queryByText('海外團體連結')).toBeNull()
+  if(role==='unassigned'||role==='noAuthority')expect(screen.queryByText('海外連結')).toBeNull()
   else {
-    await click('海外團體連結')
+    await click('海外連結')
     expect(await screen.findByText('建立連結')).toBeVisible()
     expect(overseas.mock.calls[0][0]).toEqual({Action:'links', Event:live.eventId, Version:live.eventVersion, Assignment:live.assignmentId})
   }

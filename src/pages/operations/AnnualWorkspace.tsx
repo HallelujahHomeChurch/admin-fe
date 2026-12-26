@@ -24,9 +24,9 @@ export function DeskSettings({modern,children,open,close}:{
   const [requests, count] = useState(0)
   if (!modern) return <>{children}</>
   if (!open) return null
-  return <Drawer fullScreenOnMobile placement="right" title={tr("場次設定")} closeLabel={tr("關閉場次設定")}
+  return <Drawer fullScreenOnMobile placement="right" title={tr("設定")} closeLabel={tr("關閉設定")}
     isOpen isDismissable={!requests} onOpenChange={value=>{if(!value && !requests)close()}}>
-    {requests > 0 && <p role="status">{tr("正在處理場次設定，完成後即可關閉。")}</p>}
+    {requests > 0 && <p role="status">{tr("正在處理設定，完成後即可關閉。")}</p>}
     <SettingsRequests.Provider value={count}>
       <div className="annual-settings" inert={requests > 0}>{children}</div>
     </SettingsRequests.Provider>
