@@ -1,6 +1,6 @@
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState,useEffect,useRef } from 'react'
-import { Button } from '@hallelujahhomechurch/ui'
+import { SearchInput, Button } from '@hallelujahhomechurch/ui'
 import type { WindowProps } from './RegistrationWindows'
 import type { AnnualEvent } from './EditDeadline'
 import { registrationId } from './registration-receipts'
@@ -190,7 +190,8 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
       {saved&&!group&&!term&&nextGroup&&<Button variant="secondary" onPress={()=>selectGroup(nextGroup)}>
         {tr('待配房')} · {members.get(nextGroup)?.map(personLabel).join('、')}
       </Button>}
-      <label>{tr("搜尋姓名、編號、房號或組別")}<input type="search" autoComplete="off" value={term} onChange={e=>{search(e.target.value);selectGroup('')}}/></label>
+      <SearchInput label={tr("搜尋姓名、編號、房號或組別")} clearLabel={tr("清除搜尋")} value={term}
+        onChange={value=>{search(value);selectGroup('')}}/>
       <div className="annual-night-list">
         {!visible.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
         {visible.map(p=><div key={p.code} data-selected={!p.vacancy&&p.groupId===group}>

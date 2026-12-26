@@ -1,5 +1,5 @@
-import { Button, Menu, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
-import { ArrowUpDown, Building2, CarFront, Search } from 'lucide-react'
+import { SearchInput, Button, Menu, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { ArrowUpDown, Building2, CarFront } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
@@ -179,9 +179,8 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
         onAction={field => { const key = sortFields.find(candidate => candidate === field); if (key) changeSort(key) }} />
       <Select hideLabel label={resourceCopy.kind} selectedKey={kind} onSelectionChange={key => updateParam('kind', key === 'all' ? '' : key)}
         items={[{id:'all',label:copy.allTypes},{id:'venue',label:resourceCopy.venue},{id:'vehicle',label:resourceCopy.vehicle}]} />
-      <label className="reservation-search"><Search size={17} aria-hidden="true" />
-        <input type="search" aria-label={copy.search} placeholder={copy.search} ref={searchInput} value={query} onChange={event => updateParam('q', event.target.value)} />
-      </label>
+      <SearchInput className="reservation-search" hideLabel label={copy.search} placeholder={copy.search}
+        clearLabel={messages.clearSearch} inputRef={searchInput} value={query} onChange={value => updateParam('q', value)} />
     </div>
     {lastSaved && selected !== lastSaved && !visible.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
     <div className="reservation-review-layout">

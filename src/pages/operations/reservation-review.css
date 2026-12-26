@@ -16,14 +16,7 @@
 .reservation-review-toolbar { gap: .65rem; }
 .reservation-review-toolbar fieldset { margin-right: auto; background: var(--admin-surface-well); }
 .reservation-review-toolbar label span { font-variant-numeric: tabular-nums; margin-inline-start: .35em; }
-.reservation-search {
-  display: flex; gap: .5rem; align-items: center;
-  border: 1px solid var(--admin-control-border); border-radius: var(--admin-radius-md);
-  box-shadow: var(--admin-control-shadow); background: var(--admin-surface-raised); padding-inline: .7rem;
-}
-.reservation-search input { min-inline-size: 0; width: 12rem; max-width: 100%; padding: .55rem 0; border: 0; background: transparent; }
-.reservation-search:focus-within { outline: 2px solid var(--hhc-primary); }
-.reservation-search input:focus { outline: none; }
+.reservation-search { width: min(100%, 17rem); }
 .reservation-review-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .reservation-review-table th, .reservation-review-table td { padding: .85rem .65rem; text-align: start; overflow-wrap: anywhere; }
 .reservation-review-table th:nth-child(2) { width: 23%; }

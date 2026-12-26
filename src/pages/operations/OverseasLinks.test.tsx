@@ -56,3 +56,18 @@ it('uses the same passport statuses in the overseas group summary and does not i
     expect(await screen.findByText(new RegExp('Demo'+i+' · '+label))).toBeVisible()
   }
 })
+
+it('filters and clears groups without making another request', async () => {
+  const overseas = vi.fn().mockResolvedValue(['North','South'].map(Label => ({
+    ID: crypto.randomUUID(), Generation: crypto.randomUUID(), Label, Pending: true, Expires: '2030-01-01T00:00:00Z',
+  })))
+  render(<OverseasLinks api={{overseas}} event={id} version={id} assignment={id} />)
+  fireEvent.click(screen.getByText('海外連結'))
+  const filter = await screen.findByRole('searchbox', {name:'搜尋團體'})
+  fireEvent.change(filter, {target:{value:'north'}})
+  expect(screen.queryByText('South')).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name:'清除搜尋'}))
+  expect(filter).toHaveFocus()
+  expect(screen.getByText('South')).toBeVisible()
+  expect(overseas).toHaveBeenCalledOnce()
+})

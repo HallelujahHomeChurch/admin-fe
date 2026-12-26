@@ -592,6 +592,10 @@ it('shows selected night eligibility for an entire group even when searching for
   fireEvent.change(screen.getByLabelText('同住人員'),{target:{value:code}})
   expect(screen.getByText(/AAAAAAAA-02 · 取消待審/)).toBeVisible()
   expect(screen.queryByText('正式配房')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'清除搜尋'}))
+  expect(screen.getByRole('searchbox')).toHaveFocus()
+  expect(screen.getByLabelText(/住宿日期/)).toHaveValue('2027-05-18')
+  expect(screen.getByLabelText('同住人員')).toHaveValue('')
   expect(rooms).toHaveBeenCalledTimes(1)
 })
 
