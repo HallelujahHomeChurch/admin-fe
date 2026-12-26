@@ -767,9 +767,11 @@ confirm only the authorized changes in 場次設定.
 Use 登記費用 for draft receipts, withdrawals, fee amounts and corrections.
 Ticket purchases stay in 機票 when unified ticketing is active.
 
-Authorized managers filter passport receipt status in 總覽. The existing
-participant drawer reads a single passport on demand and hides it after
-one minute or when closed. Individual deadline changes refresh the roster
+Authorized managers filter passport receipt status in 總覽. The passport
+tab reads the selected participant's authorized fields on entry and after
+a verified roster renewal. Switching tabs or losing access clears the fields.
+Photos still require a separate preview. Other roster views retain their
+on-demand read and one-minute timeout. Individual deadline changes refresh the roster
 summary. Only full entry and subject IDs can associate the summary with
 an Operations participant. Overseas groups appear in the overview even
 without member rows and do not feed ticket, fee or export inputs.

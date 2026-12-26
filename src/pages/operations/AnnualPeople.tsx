@@ -103,13 +103,6 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   const [batchError,report]=useState(false)
   const [focus,inspect]=useState('')
   const [section,choose]=useState<Section>('個人')
-  // A roster renewal or restored drawer is not a new request to reveal a document.
-  const revealOnce=useRef<string | undefined>(undefined)
-  function enterPassport(){
-    const requested=revealOnce.current
-    revealOnce.current=undefined
-    return !!requested && requested===person?.doc?.Revision
-  }
   const [dialog,open]=useState<Registration>()
   const [ticketOpsSlot,setTicketOpsSlot]=useState<HTMLDivElement|null>(null)
   const journal=useTicketPurchases(tickets||dialog?.mode==='office',table,verify)
@@ -386,11 +379,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
         }}/>}
       <div className="person-file">
         <small>{[person.code,person.group].filter(Boolean).join(' · ')}</small>
-        <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>{
-          if(section===k)return
-          revealOnce.current=k==='護照'&&person.doc?.CanRead?person.doc.Revision:undefined
-          choose(k)
-        }}>{tr(k)}</button>)}</nav>
+        <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
         <div className="person-detail" key={section} ref={panel}>
           {section==='個人'&&<>
             <h3>{tr('基本資料')}</h3>
@@ -403,7 +392,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
               <div><dt>{tr('緊急聯絡電話')}</dt><dd>{table.emergencyContacts?.[person.code]?.phone||'—'}</dd></div>
             </dl><h3>{tr('同工備註')}</h3><div ref={target}/></>}
           </>}
-          {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working,enterPassport)
+          {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working,true)
             :<><h3>{tr('護照')}</h3>{person.doc?<p>{tr('無法判斷')}</p>:docs.message||<p>{tr('暫無可顯示的護照資訊')}</p>}</>)}
           {section==='機票'&&<>
             <h3>{tr('訂票資訊')} {badge(person.cells.機票)}</h3>

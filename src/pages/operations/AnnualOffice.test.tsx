@@ -1284,7 +1284,7 @@ it.each(['global','assigned','unassigned','noAuthority'])('allows the first over
   }
 })
 
-it('reads the current document once per deliberate passport tab visit without locking the drawer', async () => {
+it('reads the current document on tab entry and verified renewal without disclosure controls', async () => {
   const table=roster()
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
   table.participantRefs={[code]:id}
@@ -1314,11 +1314,19 @@ it('reads the current document once per deliberate passport tab visit without lo
   fireEvent.click(await drawer.findByRole('button',{name:'重試'}))
   const number=await drawer.findByText('TEST123')
   expect(number.closest('div')?.querySelector('dt')).toHaveTextContent('護照號碼')
-  expect(drawer.getByRole('button',{name:'隱藏護照'})).toBeVisible()
+  const controls = () => drawer.queryByRole('button',{name:/查看護照|隱藏護照|重新查看/})
+  expect(controls()).toBeNull()
+  read.mockResolvedValueOnce({...result,Number:'RENEWED123'})
   rerender(view({...table}))
-  await waitFor(()=>expect(drawer.queryByText('TEST123')).toBeNull())
-  await drawer.findByRole('button',{name:'重新查看'})
-  expect(read).toHaveBeenCalledTimes(3)
+  expect(await drawer.findByText('RENEWED123')).toBeVisible()
+  expect(drawer.queryByText('TEST123')).toBeNull()
+  expect(read).toHaveBeenCalledTimes(4)
+  expect(controls()).toBeNull()
+  doc.CanRead=false
+  rerender(view({...table}))
+  await waitFor(()=>expect(drawer.queryByText('RENEWED123')).toBeNull())
+  expect(read).toHaveBeenCalledTimes(4)
+  expect(controls()).toBeNull()
 })
 
 it.each(['unchanged','changed','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
