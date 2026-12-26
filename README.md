@@ -716,8 +716,10 @@ authorized manager.
 Use 登記此航段 for the first half of a split purchase, or 只需要單程 for a
 one-way trip. 批次登記行程 records travel without posting payments. For
 office payments, use the individual form and choose the payer. Open a
-purchased passenger by name to edit the journey. The original financial
-record remains linked. Change fees and platform refunds remain disabled
+purchased passenger with 編輯機票 even if externally issued flights are still
+blank. For separate purchases, enter one direction at a time. Use 編輯航段
+to switch between the remaining direction and the existing flight. Confirm
+a new advance before saving. The original financial record remains linked. Change fees and platform refunds remain disabled
 in the annual desk. The member workbook contains sensitive documents.
 
 ### Annual workspace and assisted review (legacy client)
