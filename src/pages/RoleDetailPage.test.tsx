@@ -42,55 +42,73 @@ describe('RoleDetailPage', () => {
     expect(screen.getByLabelText('Page settings Access level')).toHaveClass('hhc-select__trigger')
     expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Edit')
     expect(screen.getByLabelText('Reservations Access level')).toHaveTextContent('None')
-    expect(screen.getByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toBeDisabled()
+    expect(screen.getByLabelText('AI chat and files Access level')).toBeDisabled()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText('Advanced: effective permission codes (read-only)')).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
   })
 
-  it.each(['assign', 'revoke', 'limited', 'custom'])('limits administrator role changes to explicit AI access (%s)', async mode => {
+  it.each([true, false])('allows only removal from the default member role (existing grant %s)', async granted => {
+    actor.permissions = ['*']
+    const use = { id: 'chat-use', code: 'ai:webui:use' }
+    api.listPermissions.mockResolvedValue([...permissions, use])
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'user', permissions: granted ? [use] : [] }])
+    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
+    const field = await screen.findByLabelText('AI chat and files Access level')
+    expect(screen.getByText(/All members receive this role/)).toBeVisible()
+    if (granted) {
+      await userEvent.click(field)
+      await userEvent.click(await screen.findByRole('option', { name: 'None' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+      expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', [use.id])
+    } else {
+      expect(field).toBeDisabled()
+    }
+    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+  })
+
+  it.each(['admin', 'limited', 'custom'])('never promotes a wildcard and allows only explicit cleanup (%s)', async mode => {
     if (mode !== 'limited') actor.permissions = ['*']
     const wildcard = { id: 'all', code: '*' }
     const chat = { id: 'chat-admin', code: 'ai:webui:admin' }
-    api.listPermissions.mockResolvedValue([...permissions, wildcard, chat, { id: 'chat-use', code: 'ai:webui:use' }])
-    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: mode === 'custom' ? 'other' : 'admin', permissions: mode === 'revoke' ? [wildcard, chat] : [wildcard] }])
+    api.listPermissions.mockResolvedValue([...permissions, wildcard, { id: 'chat-use', code: 'ai:webui:use' }])
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: mode === 'custom' ? 'other' : 'admin', permissions: [wildcard, chat] }])
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    const field = await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')
+    expect(await screen.findByLabelText('AI chat and files Access level')).toBeDisabled()
     expect(screen.getByLabelText('Page settings Access level')).toBeDisabled()
-    if (mode === 'limited' || mode === 'custom') {
-      expect(field).toBeDisabled()
+    expect(!!screen.queryByText(/Global administrators already/)).toBe(mode !== 'custom')
+    const legacy = screen.getByRole('checkbox', { name: /Legacy AI administrator/ })
+    expect(legacy).toBeChecked()
+    if (mode === 'limited') {
+      expect(legacy).toBeDisabled()
       return
     }
-    expect(field).toBeEnabled()
-    expect(screen.getByText(/first save None/)).toBeInTheDocument()
-    await userEvent.click(field)
-    if (mode === 'revoke') expect(screen.queryByRole('option', { name: 'Use' })).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('option', { name: mode === 'assign' ? 'Manage' : 'None' }))
+    await userEvent.click(legacy)
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-    if (mode === 'assign') {
-      expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['all', 'chat-admin'])
-      expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
-    } else {
-      expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
-      expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
-    }
+    expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
+    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
   })
 
-  it.each([['Use', 'chat-use'], ['Manage', 'chat-admin']])('saves just the explicit WebUI %s grant', async (label, id) => {
-    api.listPermissions.mockResolvedValue([...permissions,
-      { id: 'chat-use', code: 'ai:webui:use' },
-      { id: 'chat-admin', code: 'ai:webui:admin' },
-      { id: 'assistant', code: 'cms:staff-assistant:use' },
-    ])
+  it.each([true, false])('adds only WebUI use without dropping uncatalogued role grants (%s)', async hasLegacy => {
+    actor.permissions.push('ai:webui:use')
+    const old = { id: 'old', code: 'ai:webui:admin' }
+    api.listPermissions.mockResolvedValue([...permissions, { id: 'chat-use', code: 'ai:webui:use' }, ...(hasLegacy ? [] : [old])])
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', permissions: hasLegacy ? [old] : [] }])
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    await userEvent.click(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level'))
-    await userEvent.click(await screen.findByRole('option', { name: label }))
+    await userEvent.click(await screen.findByLabelText('AI chat and files Access level'))
+    expect(screen.queryByRole('option', { name: 'Manage' })).toBeNull()
+    await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
+    expect(screen.getByText(/read-only access to approved NAS shares/)).toBeVisible()
+    const legacy = screen.queryByRole('checkbox', { name: /Legacy AI administrator/ })
+    if (hasLegacy) expect(legacy).toBeChecked()
+    else expect(legacy).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', [id])
+    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['chat-use'])
     expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
   })
 
   it.each(['revoke', 'assign'])('shows actual WebUI permissions after a failed %s during downgrade', async failure => {
+    actor.permissions.push('ai:webui:use')
     const admin = { id: 'chat-admin', code: 'ai:webui:admin' }
     const role = { id: 'role-editor', name: 'custom_editor', permissions: [admin] }
     api.listPermissions.mockResolvedValue([...permissions, admin, { id: 'chat-use', code: 'ai:webui:use' }])
@@ -98,14 +116,16 @@ describe('RoleDetailPage', () => {
     if (failure === 'revoke') api.removePermissionsFromRole.mockRejectedValueOnce(new Error('failed'))
     else api.assignPermissionsToRole.mockRejectedValueOnce(new Error('failed'))
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    await userEvent.click(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level'))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Legacy AI administrator/ }))
+    await userEvent.click(await screen.findByLabelText('AI chat and files Access level'))
     await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.')
     expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
     if (failure === 'revoke') expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
     else expect(api.removePermissionsFromRole).toHaveBeenCalledBefore(api.assignPermissionsToRole)
-    expect(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toHaveTextContent(failure === 'revoke' ? 'Manage' : 'None')
+    expect(await screen.findByLabelText('AI chat and files Access level')).toHaveTextContent('None')
+    expect(!!screen.queryByRole('checkbox', { name: /Legacy AI administrator/ })).toBe(failure === 'revoke')
   })
 
   it('does not promote retired assistant grants or expose a third AI capability', async () => {
@@ -113,7 +133,7 @@ describe('RoleDetailPage', () => {
     api.listPermissions.mockResolvedValue([...permissions, assistant, { id: 'use', code: 'ai:webui:use' }, { id: 'manage', code: 'ai:webui:admin' }])
     api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', permissions: [assistant] }])
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    expect(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toHaveTextContent('None')
+    expect(await screen.findByLabelText('AI chat and files Access level')).toHaveTextContent('None')
     expect(screen.queryByLabelText('Staff assistant queries and confirmed actions Access level')).not.toBeInTheDocument()
     expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
   })
