@@ -140,7 +140,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
       )}
     </p>
   )
-  function detail(p: Person | undefined, busy: (value: boolean) => void, enterPassport?: () => boolean) {
+  function detail(p: Person | undefined, busy: (value: boolean) => void, passportTab = false) {
     return (
       access && (
         <>
@@ -148,7 +148,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
           {p && (
             <PassportDetail
               key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.CanRead].join('/')}
-              enterPassport={enterPassport}
+              passportTab={passportTab}
               {...access}
               p={p}
               busy={busy}

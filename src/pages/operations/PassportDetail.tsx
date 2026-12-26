@@ -30,13 +30,13 @@ export function PassportDetail({
   assignment,
   endsAt,
   p,
-  enterPassport,
+  passportTab,
   busy,
   fail,
   reload,
 }: PassportAccess & {
   p: Person
-  enterPassport?: () => boolean
+  passportTab?: boolean
   busy: (value: boolean) => void
   fail: (message: string) => void
   reload: () => Promise<void>
@@ -55,7 +55,7 @@ export function PassportDetail({
   function reset() {
     setReadFailed(false)
     select(undefined)
-    reveal(undefined)
+    if (!passportTab) reveal(undefined)
     change('')
   }
   async function run(action: Action) {
@@ -66,8 +66,8 @@ export function PassportDetail({
     const request = new AbortController()
     active.current = request
     pending(true)
-    if (writing || !enterPassport) busy(true)
-    reveal(undefined)
+    if (writing || !passportTab) busy(true)
+    if (!passportTab) reveal(undefined)
 
     try {
       const value = await api.overseas(
@@ -104,7 +104,7 @@ export function PassportDetail({
     } catch {
       if (!request.signal.aborted) {
         reset()
-        if (!writing && enterPassport) {
+        if (!writing && passportTab) {
           setReadFailed(true)
           return
         }
@@ -114,7 +114,7 @@ export function PassportDetail({
       if (active.current === request) {
         active.current = null
         pending(false)
-        if (writing || !enterPassport) busy(false)
+        if (writing || !passportTab) busy(false)
       }
     }
   }
@@ -123,14 +123,13 @@ export function PassportDetail({
     select('passportRead')
     void run('passportRead')
   }
-  const onEnter = useEffectEvent(() => {
-    if (enterPassport?.() && p.CanRead) read()
-  })
+  const onEnter = useEffectEvent(read)
   useEffect(() => {
-    // Let StrictMode finish its setup/cleanup cycle before consuming the click.
+    if (!passportTab || !p.CanRead) return
+    // Defer until the active tab survives StrictMode setup and cleanup.
     const id = setTimeout(onEnter, 0)
     return () => clearTimeout(id)
-  }, [])
+  }, [passportTab, p.CanRead])
   useLayoutEffect(() => () => {
     if(active.current){
       active.current.abort()
@@ -140,13 +139,20 @@ export function PassportDetail({
   }, [busy])
   useEffect(() => {
     if (!doc) return
-    const timer = setTimeout(() => reveal(undefined), Math.min(60000, Date.parse(endsAt) - Date.now()))
+    const deadline = Math.min(Date.parse(endsAt), passportTab ? Infinity : Date.now() + 60000)
+    let timer: ReturnType<typeof setTimeout>
+    function expire() {
+      const remaining = deadline - Date.now()
+      if (remaining > 0) timer = setTimeout(expire, Math.min(remaining, 2_147_483_647))
+      else reveal(undefined)
+    }
+    expire()
     return () => clearTimeout(timer)
-  }, [doc, endsAt])
-  const Heading = enterPassport ? 'h3' : 'h4'
+  }, [doc, endsAt, passportTab])
+  const Heading = passportTab ? 'h3' : 'h4'
   return (
     <section className="sentry-block" data-sentry-block="" aria-busy={working}>
-      <div className={enterPassport ? 'passport-heading' : 'annual-block-title toolbar-actions'}>
+      <div className={passportTab ? 'passport-heading' : 'annual-block-title toolbar-actions'}>
         <Heading>{tr('護照')}</Heading>
         {p.CanReadPhoto && (
           <PassportPhoto
@@ -165,15 +171,15 @@ export function PassportDetail({
           <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
         )}
       </p>
-      {enterPassport && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
+      {passportTab && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
       {readFailed && <p role="alert">{tr('無法讀取護照資料')}</p>}
-      {p.CanRead && (!enterPassport || (!doc && !working && (!selected || selected === 'passportRead'))) && (
+      {p.CanRead && (!passportTab || readFailed) && (
         <Button variant="secondary" isDisabled={working} onPress={read}>
-          {tr(!enterPassport ? '查看護照' : readFailed ? '重試' : '重新查看')}
+          {tr(passportTab ? '重試' : '查看護照')}
         </Button>
       )}
       {doc && p.CanRead && (
-        <div className={enterPassport ? undefined : 'passport-detail'}>
+        <div className={passportTab ? undefined : 'passport-detail'}>
           <dl>
             <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
             <div><dt>{tr('護照號碼')}</dt><dd>{doc.Number}</dd></div>
@@ -182,7 +188,7 @@ export function PassportDetail({
             <div><dt>{tr('核發國')}</dt><dd>{doc.IssuingCountry}</dd></div>
           </dl>
           {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
-          <Button variant="ghost" onPress={reset}>{tr('隱藏護照')}</Button>
+          {!passportTab && <Button variant="ghost" onPress={reset}>{tr('隱藏護照')}</Button>}
         </div>
       )}
       {Date.parse(p.PassportUntil) > 0 && (

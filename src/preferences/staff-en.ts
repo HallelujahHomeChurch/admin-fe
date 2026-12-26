@@ -43,7 +43,6 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "重試": "Retry",
   "資料已變更，未還原尚未儲存的備註。": "The record changed. Your unsaved note could not be restored.",
   "機票資料已變更或尚未確認，請核對最新紀錄。": "Ticket details changed or could not be confirmed. Check the latest record.",
-  "重新查看": "View again",
   "無法讀取護照資料，請重新載入清單。": "Could not load passport details. Reload the list.",
   "確認展延": "Confirm extension",
   "確認恢復": "Confirm restoration",
