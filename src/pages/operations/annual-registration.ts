@@ -14,13 +14,13 @@ export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
   hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
-  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
+  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 export type Write='start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
 
 export function actionLabel(p?:Registration){
-  if(p?.canEdit&&p.mode!=='review')return '編輯機票'
+  if((p?.canEdit||p?.canAddLeg)&&p.mode!=='review')return '編輯機票'
   if(!p?.canRegister||p.progress==='purchased'||p.mode==='review')return
   if(p.hasDraft||p.legs?.length)return '繼續登記'
   return p.mode==='office'?'開始訂票':'登記機票'
@@ -72,7 +72,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!visible())throw Error()
       const next=travelers(result,table,guests,person)
       for(const row of next.rows as Registration[]){
-        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||!Array.isArray(row.legs))throw Error()
+        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
       return next
     }catch(e){

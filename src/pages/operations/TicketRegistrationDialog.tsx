@@ -39,14 +39,14 @@ function inputLeg(l: RecordedLeg): Leg {
 
 function initialForm(person: Registration, direction?: Leg['direction']): TicketForm {
   if (!direction && person.draft?.legs?.length) return person.draft
-  if (person.canEdit) {
+  if (person.canEdit && (!person.canAddLeg || (direction && person[direction]))) {
     const first = person.legs.find((l) => l.direction === direction) ?? person.legs[0]
     return {
       legs: (person.sharedPurchase ? person.legs : [first]).map(inputLeg),
       amount: first.amount,
       order: first.order,
       payer: first.payer,
-      oneWay: person.legs.length === 1,
+      oneWay: !person.canAddLeg && person.legs.length === 1,
     }
   }
   return { legs: directions.filter((d) => !person[d]).map(blank) }
@@ -92,10 +92,11 @@ export function TicketRegistrationDialog({
   const retry = useRef<{ id: string; form: TicketForm } | undefined>(undefined)
   const finishId = useRef<string | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const editing = person.canEdit
+  const editing = person.canEdit || !!person.canAddLeg
+  const fixedDirections = editing && person.legs.length > 0
   const single = form.legs.length === 1
   const partial = single && !form.oneWay && !person.legs.length
-  const canSwitchTripType = !editing && !person.legs.length
+  const canSwitchTripType = !fixedDirections && !person.legs.length
 
   useSettingsRequest(busy || status === 'dirty' || status === 'error' || status === 'conflict')
 
@@ -189,8 +190,10 @@ export function TicketRegistrationDialog({
   const first = form.legs[0]
   const prior = person.legs.find((l) => l.direction === first.direction)
   const other = person.legs.find((l) => l.direction !== first.direction)
-  const costChanged = editing && !!prior && (prior.amount !== form.amount || prior.payer !== form.payer)
-  const isSplitEdit = editing && !person.sharedPurchase && person.legs.length === 2
+  const newAdvance = !!person.canAddLeg && !prior && !!form.payer
+  const costChanged =
+    newAdvance || (!!prior && (prior.amount !== form.amount || prior.payer !== form.payer))
+  const isSplitEdit = fixedDirections && !person.sharedPurchase && (person.legs.length === 2 || !!person.canAddLeg)
   const tripType: 'round' | 'out' | 'back' =
     form.legs.length === 2 ? 'round' : first.direction === 'out' ? 'out' : 'back'
   const showAmountField =
@@ -258,7 +261,7 @@ export function TicketRegistrationDialog({
 
   function submit() {
     if (!validateBeforeFinish()) return
-    if (!costChanged || !prior) {
+    if (!costChanged) {
       void leave('finish', false)
       return
     }
@@ -269,8 +272,8 @@ export function TicketRegistrationDialog({
       return `NT$ ${value.amount?.toLocaleString() ?? '—'} · ${payerText}`
     }
     ask({
-      message: '確認更正此人的票款與付款人？',
-      detail: `${title} · ${person.code}：${describe(prior)} → ${describe(form)}`,
+      message: newAdvance ? '確認新增此人的代墊款？' : '確認更正此人的票款與付款人？',
+      detail: `${title} · ${person.code}：${prior ? describe(prior) + ' → ' : ''}${describe(form)}`,
       run: () => void leave('finish', true),
     })
   }
@@ -354,7 +357,9 @@ export function TicketRegistrationDialog({
                                 const next = initialForm(person, d)
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
                                 setAppliedGroups({})
-                                change(next)
+                                display(next)
+                                pending.current = undefined
+                                setStatus('saved')
                               }
                               if (status === 'dirty') {
                                 ask({ message: '切換航段會捨棄目前的編輯，確定切換？', run: switchLeg })
@@ -391,6 +396,7 @@ export function TicketRegistrationDialog({
                           </div>
                         )
                       }
+                      if (fixedDirections && !l) return null
                       if (!l) return null
                       const Icon = d === 'out' ? PlaneTakeoff : PlaneLanding
                       return (
@@ -415,7 +421,7 @@ export function TicketRegistrationDialog({
                     })}
                   </div>
 
-                  {!editing && single && !person.legs.length && (
+                  {single && !person.legs.length && (
                     <label className="ticket-oneway-check">
                       <Checkbox
                         checked={!!form.oneWay}
@@ -471,24 +477,24 @@ export function TicketRegistrationDialog({
                         />
                       </label>
                       {showAmountField && (
-                        <label className="ticket-native-field">
-                          <span>
-                            {tr('票款（NT$）')}
-                            {person.mode === 'office' && payerMode === 'none' && (
-                              <small> · {tr('僅備忘、未入帳')}</small>
-                            )}
-                          </span>
-                          <Input
-                            type="number"
-                            min={1}
-                            max={999999999}
-                            required={!!form.payer}
-                            value={form.amount ?? ''}
-                            onChange={(e) =>
-                              change({ ...form, amount: Number(e.target.value) || undefined })
-                            }
-                          />
-                        </label>
+                        <div className="ticket-native-field">
+                          <label className="ticket-native-field">
+                            <span>{tr('票款（NT$）')}</span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={999999999}
+                              required={!!form.payer}
+                              value={form.amount ?? ''}
+                              onChange={(e) =>
+                                change({ ...form, amount: Number(e.target.value) || undefined })
+                              }
+                            />
+                          </label>
+                          {person.mode === 'office' && payerMode === 'none' && (
+                            <small className="ticket-split-summary">{tr('僅備忘、未入帳')}</small>
+                          )}
+                        </div>
                       )}
                       <TicketPlatform
                         key={first.direction}
