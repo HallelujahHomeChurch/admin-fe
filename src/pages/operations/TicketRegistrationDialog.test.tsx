@@ -101,6 +101,66 @@ describe('TicketRegistrationDialog', () => {
     expect(save).not.toHaveBeenCalledWith('finish', expect.anything(), expect.anything(), expect.anything())
   })
 
+  it.each(['pending', 'retry', 'add'])('protects a restored split fare until saved (%s)', async (mode) => {
+    const user = userEvent.setup()
+    const leg = { flight: 'JX725', route: 'TPE-KUL', date: '2027-04-03', time: '11:15', zone: 'Asia/Taipei' }
+    const out = { ...leg, direction: 'out' as const, amount: 4200 }
+    const back = { ...leg, direction: 'back' as const, amount: 2300 }
+    const adding = mode === 'add'
+    const person = makePerson({
+      canEdit: true, out: true, back: !adding, canAddLeg: adding,
+      legs: adding ? [out] : [out, back],
+    })
+    const form = { legs: [{ ...leg, direction: adding ? back.direction : out.direction }], amount: 4300 }
+    const id = crypto.randomUUID()
+    const resume = { revision: person.revision, field: -1, form, payerMode: 'none' as const,
+      ...(mode === 'retry' ? { retry: { id, form } } : { pending: form }) }
+    let complete!: (value: Registration) => void
+    const saving = new Promise<Registration>((resolve) => { complete = resolve })
+    const save = vi.fn().mockReturnValue(saving)
+    const close = vi.fn()
+    render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
+      resume={resume} save={save} close={close} reload={vi.fn()} />)
+    const other = screen.getByRole('button', { name: adding ? '去程' : '回程' })
+    expect(other).toBeDisabled()
+    await user.click(screen.getByText('草稿未儲存，重試'))
+    expect(other).toBeDisabled()
+    expect(screen.getByLabelText('票款（NT$）')).toHaveValue(4300)
+    complete({ ...person, revision: crypto.randomUUID(), draft: form })
+    await screen.findByText('草稿已儲存')
+    await user.click(other)
+    await user.click(await screen.findByRole('button', { name: '確定' }))
+    expect(screen.getByLabelText('票款（NT$）')).toHaveValue(adding ? 4200 : 2300)
+    await user.click(screen.getByRole('button', { name: adding ? '回程' : '去程' }))
+    expect(screen.getByLabelText('票款（NT$）')).toHaveValue(4300)
+    await user.keyboard('{Escape}')
+    expect(close).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledWith('draft', person, form, mode === 'retry' ? id : expect.any(String))
+  })
+
+  it('never saves an incomplete advance as unpaid on switch or close', async () => {
+    const user = userEvent.setup()
+    const person = makePerson({ canEdit: true, canAddLeg: true, out: true,
+      legs: [{ direction: 'out', flight: 'JX725', route: 'TPE-KUL', date: '2027-04-03',
+        time: '11:15', zone: 'Asia/Taipei', amount: 4200 }] })
+    const save = vi.fn().mockResolvedValue(person)
+    const close = vi.fn()
+    render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
+      save={save} close={close} reload={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
+    await user.keyboard('{Escape}')
+    expect(save).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人。')
+    expect(screen.getByRole('button', { name: '去程' })).toBeDisabled()
+    await user.click(screen.getByRole('radio', { name: /僅登記行程/ }))
+    await user.keyboard('{Escape}')
+    expect(close).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledOnce()
+    expect(save.mock.calls[0][2].payer).toBeUndefined()
+  })
+
   it('allows editing all fields, shows split-leg total, and confirms fare changes', async () => {
     const user = userEvent.setup()
     const save = vi.fn().mockImplementation(async (_action, p) => p)

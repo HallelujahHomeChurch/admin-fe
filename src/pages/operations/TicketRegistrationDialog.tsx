@@ -56,6 +56,7 @@ export type TicketWork = {
   revision: string
   form: TicketForm
   payerMode: PayerMode
+  saved?: TicketForm
   pending?: TicketForm
   retry?: { id: string; form: TicketForm }
   field: number
@@ -92,6 +93,11 @@ export function TicketRegistrationDialog({
   const [payerMode, setPayerMode] = useState<PayerMode>(() =>
     resume?.payerMode ?? resolvePayerMode(form.payer, person.code),
   )
+  function needsPayer(mode: PayerMode, value: TicketForm) {
+    return person.mode === 'office' && !person.paymentRestricted && mode === 'other' &&
+      resolvePayerMode(value.payer, person.code) !== 'other'
+  }
+  const missingPayer = needsPayer(payerMode, form)
   const [appliedGroups, setAppliedGroups] = useState<Partial<Record<Leg['direction'], string>>>({})
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
@@ -99,6 +105,8 @@ export function TicketRegistrationDialog({
   const [status, setStatus] = useState<'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>(resume?.pending || resume?.retry ? 'error' : 'saved')
   const disabled = busy || status === 'conflict'
   const current = useRef(person)
+  // Operations keeps one draft per passenger, shared by both directions.
+  const saved = useRef(resume?.saved ?? person.draft)
   const pending = useRef<TicketForm | undefined>(resume?.pending)
   const flight = useRef<Promise<void> | undefined>(undefined)
   const retry = useRef<TicketWork['retry']>(resume?.retry)
@@ -110,18 +118,16 @@ export function TicketRegistrationDialog({
   const partial = single && !form.oneWay && !person.legs.length
   const canSwitchTripType = !fixedDirections && !person.legs.length
 
-  useSettingsRequest(busy || status === 'dirty' || status === 'error' || status === 'conflict')
+  useSettingsRequest(busy || missingPayer || status === 'dirty' || status === 'error' || status === 'conflict')
 
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
-      if (pending.current || flight.current || retry.current) e.preventDefault()
+      if (missingPayer || pending.current || flight.current || retry.current) e.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
-    return () => {
-      clearTimeout(timer.current)
-      window.removeEventListener('beforeunload', warn)
-    }
-  }, [])
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [missingPayer])
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   async function flush() {
     clearTimeout(timer.current)
@@ -132,6 +138,7 @@ export function TicketRegistrationDialog({
         retry.current = op
         if (pending.current === op.form) pending.current = undefined
         current.current = await save('draft', current.current, op.form, op.id)
+        saved.current = op.form
         retry.current = undefined
       }
       setStatus('saved')
@@ -152,13 +159,15 @@ export function TicketRegistrationDialog({
     return flight.current
   }
 
-  function change(next: TicketForm) {
+  function change(next: TicketForm, mode = payerMode) {
     finishId.current = undefined
     setValidationError('')
     display(next)
-    pending.current = next
-    setStatus('dirty')
     clearTimeout(timer.current)
+    // An empty payer on the wire means intentionally unpaid.
+    pending.current = needsPayer(mode, next) ? undefined : next
+    setStatus('dirty')
+    if (!pending.current) return
     timer.current = setTimeout(() => void flush().catch(() => {}), 1200)
   }
 
@@ -166,7 +175,7 @@ export function TicketRegistrationDialog({
   useImperativeHandle(capture, () => () => {
     if (finishId.current || status === 'conflict') return
     const fields = document.querySelectorAll('#annual-registration input')
-    return {revision: current.current.revision, form, payerMode, pending: pending.current, retry: retry.current,
+    return {revision: current.current.revision, form, payerMode, saved: saved.current, pending: pending.current, retry: retry.current,
       field: Array.from(fields).indexOf(document.activeElement as Element)}
   })
   useEffect(() => {
@@ -203,14 +212,14 @@ export function TicketRegistrationDialog({
   function handlePayerModeChange(nextMode: PayerMode) {
     setPayerMode(nextMode)
     if (nextMode === 'office') {
-      change({ ...form, payer: 'office' })
+      change({ ...form, payer: 'office' }, nextMode)
     } else if (nextMode === 'self_paid') {
-      change({ ...form, payer: person.code })
+      change({ ...form, payer: person.code }, nextMode)
     } else if (nextMode === 'none') {
-      change({ ...form, payer: undefined, amount: editing ? form.amount : undefined })
+      change({ ...form, payer: undefined, amount: editing ? form.amount : undefined }, nextMode)
     } else {
       const keepOther = form.payer && form.payer !== 'office' && form.payer !== person.code
-      change({ ...form, payer: keepOther ? form.payer : undefined })
+      change({ ...form, payer: keepOther ? form.payer : undefined }, nextMode)
     }
   }
 
@@ -227,15 +236,7 @@ export function TicketRegistrationDialog({
     person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount || editing
 
   function validateBeforeFinish() {
-    if (
-      person.mode === 'office' &&
-      !person.paymentRestricted &&
-      payerMode === 'other' &&
-      (!form.payer || form.payer === 'office' || form.payer === person.code)
-    ) {
-      setValidationError('請選擇代墊人。')
-      return false
-    }
+    if (missingPayer) return false
     if (form.payer) {
       if ((!editing || costChanged) && !first?.purchaseDate) {
         setValidationError('入帳時請填寫購票日期。')
@@ -261,6 +262,7 @@ export function TicketRegistrationDialog({
       })
       return
     }
+    if (action === 'close' && missingPayer) return
     if (action === 'finish' && !validateBeforeFinish()) return
     lock(true)
     try {
@@ -378,18 +380,21 @@ export function TicketRegistrationDialog({
                             key={d}
                             type="button"
                             aria-pressed={first.direction === d}
+                            disabled={missingPayer || status === 'dirty' || status === 'error'}
                             onClick={() => {
-                              if (d === first.direction) return
+                              if (d === first.direction || pending.current || retry.current || flight.current) return
+                              const draft = saved.current
                               const switchLeg = () => {
-                                const next = initialForm(person, d)
+                                const next = draft?.legs?.[0]?.direction === d ? draft : initialForm(person, d)
+                                finishId.current = undefined
+                                setValidationError('')
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
                                 setAppliedGroups({})
                                 display(next)
-                                pending.current = undefined
                                 setStatus('saved')
                               }
-                              if (status === 'dirty') {
-                                ask({ message: '切換航段會捨棄目前的編輯，確定切換？', run: switchLeg })
+                              if (draft?.legs?.[0]?.direction === first.direction) {
+                                ask({ message: '編輯另一航段會取代這份草稿，確定切換？', run: switchLeg })
                               } else {
                                 switchLeg()
                               }
@@ -551,6 +556,8 @@ export function TicketRegistrationDialog({
               <div role="status">
                 {status === 'conflict' ? (
                   tr('資料已更新，本機修改尚未儲存。')
+                ) : missingPayer ? (
+                  <span role="alert">{tr('請選擇代墊人。')}</span>
                 ) : status === 'error' ? (
                   <Button variant="ghost" onPress={() => void flush().catch(() => {})}>
                     {tr('草稿未儲存，重試')}
