@@ -59,6 +59,7 @@ export const fileCopy = {
     unknownFolder: '資料夾名稱未提供',
     folder: '收件時的資料夾',
     reason: '處理結果',
+    slides: 'LINE 同步不支援此簡報格式。請改傳 PDF，或從原群組下載後在 Presenter 本機匯入。',
     indexFailed: '群內搜尋索引失敗',
     indexFailedAvailable: '群內搜尋索引失敗，仍可在 Presenter 同步',
     details: '檔案詳情',
@@ -96,6 +97,7 @@ export const fileCopy = {
   en: {
     title: 'LINE groups and files',
     download: 'Download original',
+    slides: 'LINE sync does not support this slide format. Send a PDF or download the original from LINE and import it locally in Presenter.',
     downloadError:
       'Download unavailable. Check folder read access and refresh file status.',
     folders: 'Shared folder',

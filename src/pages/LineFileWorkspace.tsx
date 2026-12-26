@@ -676,7 +676,11 @@ function FileList({
               <tbody>
                 {rows.map((file) => {
                   const code = photoCode(file.name)
-                  const reason = file.reason && t.reasons[file.reason as keyof typeof t.reasons]
+                  const reason =
+                    (file.reason === 'download_failed' || file.reason === 'download_window_closed') &&
+                    /\.pptx$/i.test(file.name)
+                      ? t.slides
+                      : file.reason && t.reasons[file.reason as keyof typeof t.reasons]
                   return <Fragment key={file.id}>
                     <tr>
                       <th scope="row" data-sort-excluded="detail">
@@ -750,11 +754,7 @@ function FileList({
                               {file.reason && (
                                 <>
                                   <dt>{t.reason}</dt>
-                                  <dd>
-                                    {t.reasons[
-                                      file.reason as keyof typeof t.reasons
-                                    ] ?? t.states[file.status]}
-                                  </dd>
+                                  <dd>{reason ?? t.states[file.status]}</dd>
                                 </>
                               )}
                             </dl>
