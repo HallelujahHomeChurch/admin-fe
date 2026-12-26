@@ -1,5 +1,5 @@
 import { overseasManagement } from './usePassports'
-import { AnnualLoading } from './AnnualControls'
+import { AnnualLoading, AnnualReturn } from './AnnualControls'
 import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
 import { PassportNameRows } from './PassportNameRows'
 import {OfficeClock,useVisibleOffice} from './office-session'
@@ -469,7 +469,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const hasExtras = roster || table?.view === 'tickets' || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
-  if(modern && !table && (opening||busy) && !entry && !selected && !booking)return <AnnualLoading/>
+  if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     const management = overseasManagement(account, event)
     const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')

@@ -1433,3 +1433,26 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
     expect(new Set(drafts).size).toBe(1)
   }
 })
+
+it('starts fresh ticket and passport reads together and waits for the authorized overseas identity',async()=>{
+  const active={...event,ticketRegistrationEnabled:true}
+  const table=roster([])
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  const item={...id,code,revision:crypto.randomUUID(),mode:'overseas',editable:false,progress:'purchased',
+    canRegister:false,canEdit:true,out:false,back:false,legs:[]}
+  const officeView=vi.fn(async()=>({...event,until:table.until,rows:[item]}))
+  const api={officeView,query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  let finish!: (rows:unknown[])=>void
+  const overseas=vi.fn(()=>new Promise<unknown[]>(resolve=>{finish=resolve}))
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  await waitFor(()=>expect(officeView).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('table')).toBeNull()
+  finish([{Entry:id.entryId,Subject:id.subjectId,Group:crypto.randomUUID(),GroupLabel:'測試團',Code:code,Name:'合成旅客'}])
+  const grid=within(await screen.findByRole('table'))
+  expect(grid.getByText('已購票')).toBeVisible()
+  expect(grid.getByText('合成旅客')).toBeVisible()
+  expect(officeView).toHaveBeenCalledOnce()
+})
