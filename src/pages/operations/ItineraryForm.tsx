@@ -187,12 +187,14 @@ export function ItineraryForm({ people, groups, save, cancel, busy }: Props) {
                             {p.name} · {p.code}
                           </legend>
                           <Field
+                            name={`${d}booking${i}`}
                             label={tr('航空公司訂位代號（PNR）')}
                             maxLength={64}
                             value={refs[`${d}-${i}`]?.bookingCode ?? ''}
                             onChange={(bookingCode) => updateRef(d, i, { bookingCode })}
                           />
                           <Field
+                            name={`${d}ticket${i}`}
                             label={tr('電子機票編號')}
                             maxLength={64}
                             value={refs[`${d}-${i}`]?.ticketNumber ?? ''}

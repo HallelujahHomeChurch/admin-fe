@@ -259,6 +259,7 @@ export function TicketLegFields({
         </div>
       )}
       <Field
+        name={`${direction}Flight`}
         label={tr('航班號碼')}
         isDisabled={disabled}
         maxLength={80}
@@ -267,6 +268,7 @@ export function TicketLegFields({
         onChange={(flight) => onChange({ flight })}
       />
       <Field
+        name={`${direction}Route`}
         label={tr('航線')}
         isDisabled={disabled}
         maxLength={80}
@@ -277,6 +279,7 @@ export function TicketLegFields({
       <label className="ticket-native-field">
         <span>{tr('當地日期')}</span>
         <Input
+          name={`${direction}Date`}
           type="date"
           required
           disabled={disabled}
@@ -287,6 +290,7 @@ export function TicketLegFields({
       <label className="ticket-native-field">
         <span>{tr('起飛時間')}</span>
         <Input
+          name={`${direction}Time`}
           type="time"
           required
           disabled={disabled}
