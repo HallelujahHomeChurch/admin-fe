@@ -60,7 +60,17 @@ export type HarnessSetup = {
   addReader?: HarnessSubject | null
   groupId?: string
 }
+function validReader(reader: HarnessSubject) {
+  return (reader?.type === 'user' || reader?.type === 'role') &&
+    typeof reader.id === 'string' && reader.id.trim() !== '' &&
+    typeof reader.label === 'string' && reader.label.trim() !== ''
+}
+
 function checkedSetup(setup: HarnessSetup) {
+  // A rolled-back server can return a batch in the legacy single-reader field.
+  if (setup.addReader != null && !validReader(setup.addReader)) {
+    throw new Error('Invalid reader selection')
+  }
   const list = setup.addReaders
   if (list == null) return setup
   // Never turn an unrecognized multi-reader draft into a single-reader overwrite.
@@ -70,8 +80,7 @@ function checkedSetup(setup: HarnessSetup) {
     !Array.isArray(list) ||
     list.length < 2 ||
     list.length > 5 ||
-    list.some(r => r?.type !== 'user' || typeof r.id !== 'string' || !r.id ||
-      typeof r.label !== 'string' || !r.label.trim()) ||
+    list.some(r => !validReader(r) || r.type !== 'user') ||
     new Set(list.map(r => r.id)).size !== list.length
   ) throw new Error('Invalid reader selection')
   return setup

@@ -1245,3 +1245,29 @@ it('rejects a multi-reader draft without the capability rather than dropping rea
   expect(await screen.findByRole('alert')).toHaveTextContent('此設定連結目前無法使用')
   expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
 })
+
+it.each([
+  { addReader: people.slice(0, 2) },
+  { addReader: { ...people[0], type: 'other' } },
+  { addReader: { ...people[0], id: ' ' } },
+  { addReader: { ...people[0], label: ' ' } },
+])('blocks an invalid single reader on a legacy setup response %#', async setup => {
+  readerSetup(setup)
+  expect(await screen.findByRole('alert')).toHaveTextContent('此設定連結目前無法使用')
+  expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+})
+
+it.each(['announcing', 'unknown'])('keeps the requested readers visible and read-only while %s', async state => {
+  readerSetup({ state, maxUserReaders: 5, addReaders: people.slice(0, 2) })
+  expect(await screen.findByText('申請讀者（結果待核對）')).toBeVisible()
+  expect(screen.getByText(/使用者 · 同工0/)).toBeVisible()
+  expect(screen.getByText(/使用者 · 同工1/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /取消新增讀者|儲存設定草稿/ })).toBeNull()
+})
+
+it('shows active readers once without pending requests', async () => {
+  readerSetup({ state: 'active', addReader: { ...people[0], type: 'role' }, audienceLabels: ['角色 · 同工0'] })
+  expect(await screen.findByText('角色 · 同工0')).toBeVisible()
+  expect(screen.getAllByText(/同工0/)).toHaveLength(1)
+  expect(screen.queryByText('申請讀者（結果待核對）')).toBeNull()
+})

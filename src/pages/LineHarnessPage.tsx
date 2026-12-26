@@ -78,6 +78,7 @@ const copy = {
     readerQuery: '搜尋使用者或角色',
     search: '搜尋',
     reader: '待新增讀者',
+    pendingReaders: '申請讀者（結果待核對）',
     clearReader: '取消新增讀者',
     moreReaders: '更多搜尋結果',
     none: '尚無讀者',
@@ -172,6 +173,7 @@ const copy = {
     readerQuery: 'Search users or roles',
     search: 'Search readers',
     reader: 'Reader pending announcement',
+    pendingReaders: 'Requested readers (outcome pending verification)',
     clearReader: 'Clear new reader',
     moreReaders: 'More search results',
     none: 'No readers yet',
@@ -912,7 +914,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{selectedFolder?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
               <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{audienceKnown
                 ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : editableSetup(setup.state) ? t.checkLater : t.unknownReaders}</dd>
-              {editableSetup(setup.state) && <><dt>{t.reader}</dt><dd>{selected.length
+              {(editableSetup(setup.state) || setup.state === 'announcing' || setup.state === 'unknown') &&
+                <><dt>{editableSetup(setup.state) ? t.reader : t.pendingReaders}</dt><dd>{selected.length
                 ? selected.map(item => <div key={item.id}>{item.type === 'role' ? t.role : t.user} · {item.label} <code>#{item.id.slice(-6)}</code></div>)
                 : locale.startsWith('zh') ? '未新增' : 'None added'}</dd></>}</>}
             {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
