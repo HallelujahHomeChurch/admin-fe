@@ -21,13 +21,17 @@ export function LineWorkspaceNav({ active }: { active: 'all' | 'inbox' | 'groups
   )
 }
 
-export function LineSetupGuide() {
+export function LineSetupGuide({ expanded = false }: { expanded?: boolean }) {
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? fileCopy.zh : fileCopy.en
   return (
-    <details className="line-setup-guide">
+    <details className="line-setup-guide" open={expanded}>
       <summary>{t.add}</summary>
-      <ol>{t.steps.map(step => <li key={step}>{step}</li>)}</ol>
+      <ol>
+        {t.steps.map((step, i) => (
+          <li key={step}><strong>{i + 1} · {t.stages[i]}</strong>{step}</li>
+        ))}
+      </ol>
     </details>
   )
 }

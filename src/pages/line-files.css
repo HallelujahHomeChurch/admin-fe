@@ -21,14 +21,79 @@
   color: var(--hhc-primary-solid);
   border-color: currentColor;
 }
+.line-setup-guide {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: .75rem;
+  padding-inline: 1rem;
+}
+.line-file-workspace .line-setup-guide {
+  margin-bottom: 1rem;
+}
 .line-setup-guide summary {
   display: list-item;
-  padding-block: .65rem;
+  padding-block: .75rem;
+  color: var(--hhc-text);
 }
 .line-setup-guide ol {
-  list-style: decimal;
-  padding-inline-start: 1.5rem;
-  line-height: 1.8;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 1rem;
+}
+.line-setup-guide li {
+  border-top: 3px solid var(--hhc-secondary);
+  padding-top: .5rem;
+  line-height: 1.6;
+  font-size: .875rem;
+}
+.line-setup-guide strong {
+  display: block;
+  margin-bottom: .25rem;
+}
+.line-setup-note,
+.line-group-heading span {
+  background: var(--admin-surface-well);
+  padding: .75rem;
+  border-radius: .5rem;
+  font-size: .875rem;
+  line-height: 1.6;
+}
+.line-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.line-group-heading span {
+  padding: .25rem .75rem;
+  border-radius: 1rem;
+}
+.line-group-list .line-group-panel {
+  gap: .75rem;
+}
+.line-setup-summary dt {
+  color: var(--hhc-text-muted);
+}
+.line-setup-summary dd {
+  font-weight: 600;
+}
+.line-setup-workspace .line-group-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .75rem;
+}
+.line-setup-workspace .line-group-fields > :is(.hhc-select, p) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 650px) {
+  .line-setup-workspace .line-group-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .line-file-source a,
 .line-group-links a {
@@ -256,8 +321,8 @@
     grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr);
   }
 }
-.line-setup-workspace .line-group-panel,
-.line-setup-workspace .line-group-fields {
+.line-setup-workspace .line-group-panel {
+  gap: .875rem;
   grid-template-columns: minmax(0, 1fr);
 }
 .line-setup-workspace .line-group-panel > *,
