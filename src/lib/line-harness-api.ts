@@ -55,8 +55,26 @@ export type HarnessSetup = {
   collectionId?: string | null
   audience?: string[]
   audienceLabels?: string[]
+  maxUserReaders?: number
+  addReaders?: HarnessSubject[] | null
   addReader?: HarnessSubject | null
   groupId?: string
+}
+function checkedSetup(setup: HarnessSetup) {
+  const list = setup.addReaders
+  if (list == null) return setup
+  // Never turn an unrecognized multi-reader draft into a single-reader overwrite.
+  if (
+    setup.maxUserReaders !== 5 ||
+    setup.addReader ||
+    !Array.isArray(list) ||
+    list.length < 2 ||
+    list.length > 5 ||
+    list.some(r => r?.type !== 'user' || typeof r.id !== 'string' || !r.id ||
+      typeof r.label !== 'string' || !r.label.trim()) ||
+    new Set(list.map(r => r.id)).size !== list.length
+  ) throw new Error('Invalid reader selection')
+  return setup
 }
 export type HarnessGroup = {
   pendingSetup?: boolean
@@ -261,16 +279,18 @@ export function createLineHarnessApi(options: {
     },
     startSetup: (group: string) =>
       request<HarnessSetup>(`/groups/${id(group)}/setup`, 'POST', {}),
-    setup: (intent: string) => request<HarnessSetup>(`/setups/${id(intent)}`),
+    setup: (intent: string) => request<HarnessSetup>(`/setups/${id(intent)}`).then(checkedSetup),
     configure: (
       intent: string,
       input: {
         sharing: boolean
         collectionId?: string
+        maxUserReaders?: 5
+        addReaders?: { type: 'user'; id: string }[]
         addReader?: { type: 'user' | 'role'; id: string }
         expectedRevision: number
       },
-    ) => request<HarnessSetup>(`/setups/${id(intent)}`, 'PUT', input),
+    ) => request<HarnessSetup>(`/setups/${id(intent)}`, 'PUT', input).then(checkedSetup),
     preview: (
       group: string,
       action: 'pause' | 'delete',

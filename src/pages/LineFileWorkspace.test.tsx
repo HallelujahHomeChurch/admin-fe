@@ -428,3 +428,20 @@ it('names and clears a group filter even when no attachment matches', async () =
   fireEvent.click(screen.getByRole('link', { name: '清除群組篩選' }))
   await waitFor(() => expect(searches).toEqual([{ attentionOnly: true, groupId: group }, { attentionOnly: true }]))
 })
+
+it('labels UUID photos with Taiwan receipt time and a searchable suffix while retaining the original name', async () => {
+  const original = `${source}.JPG`
+  const calls = server(() => Response.json({ files: [
+    { ...file, name: original },
+    { ...file, id: group, name: '主日.JPG', status: 'failed', reason: 'publication_failed' },
+  ], hasMore: false }))
+  render(page())
+  expect(await screen.findByText('發布失敗')).toBeVisible()
+  expect(screen.getByText(/已載入的檔案中有/)).toBeVisible()
+  expect(screen.getByRole('button', { name: '主日.JPG' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /圖片 11\/23 10:00.*789ABC/ }))
+  expect(screen.getByText(original)).toBeVisible()
+  fireEvent.change(screen.getByRole('textbox', { name: '搜尋檔名' }), { target: { value: '#789ABC' } })
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  await waitFor(() => expect(calls.some(c => c.body.query === '789ABC')).toBe(true))
+})
