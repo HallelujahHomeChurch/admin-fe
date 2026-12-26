@@ -17,6 +17,7 @@ import { registrationFailureStatus } from './registration-receipts'
 import { useSettingsRequest } from './settings-busy'
 import type { GroupFlight } from './ticket-flight'
 import {
+  formatPayerLabel,
   resolvePayerMode,
   TicketLegFields,
   TicketPayerField,
@@ -82,7 +83,7 @@ export function TicketRegistrationDialog({
   const [appliedGroups, setAppliedGroups] = useState<Partial<Record<Leg['direction'], string>>>({})
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
-  const [confirm, ask] = useState<{ message: string; run: () => void }>()
+  const [confirm, ask] = useState<{ message: string; detail?: string; run: () => void }>()
   const [status, setStatus] = useState<'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>('saved')
   const disabled = busy || status === 'conflict'
   const current = useRef(person)
@@ -185,7 +186,40 @@ export function TicketRegistrationDialog({
     }
   }
 
-  async function leave(action: 'close' | 'finish' | 'abandon') {
+  const first = form.legs[0]
+  const prior = person.legs.find((l) => l.direction === first.direction)
+  const other = person.legs.find((l) => l.direction !== first.direction)
+  const costChanged = editing && !!prior && (prior.amount !== form.amount || prior.payer !== form.payer)
+  const isSplitEdit = editing && !person.sharedPurchase && person.legs.length === 2
+  const tripType: 'round' | 'out' | 'back' =
+    form.legs.length === 2 ? 'round' : first.direction === 'out' ? 'out' : 'back'
+  const showAmountField =
+    person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount || editing
+
+  function validateBeforeFinish() {
+    if (
+      person.mode === 'office' &&
+      !person.paymentRestricted &&
+      payerMode === 'other' &&
+      (!form.payer || form.payer === 'office' || form.payer === person.code)
+    ) {
+      setValidationError('請選擇代墊人。')
+      return false
+    }
+    if (form.payer) {
+      if ((!editing || costChanged) && !first?.purchaseDate) {
+        setValidationError('入帳時請填寫購票日期。')
+        return false
+      }
+      if (!form.amount || form.amount < 1) {
+        setValidationError('入帳時請填寫有效票款金額。')
+        return false
+      }
+    }
+    return true
+  }
+
+  async function leave(action: 'close' | 'finish' | 'abandon', confirmedCost = false) {
     if (busy) return
     if (status === 'conflict') {
       ask({
@@ -197,36 +231,18 @@ export function TicketRegistrationDialog({
       })
       return
     }
-    if (action === 'finish') {
-      const firstLeg = form.legs[0]
-      if (
-        person.mode === 'office' &&
-        !person.paymentRestricted &&
-        !editing &&
-        payerMode === 'other' &&
-        (!form.payer || form.payer === 'office' || form.payer === person.code)
-      ) {
-        setValidationError('請選擇代墊人。')
-        return
-      }
-      if (form.payer) {
-        if (!firstLeg?.purchaseDate) {
-          setValidationError('入帳時請填寫購票日期。')
-          return
-        }
-        if (!form.amount || form.amount < 1) {
-          setValidationError('入帳時請填寫有效票款金額。')
-          return
-        }
-      }
-    }
+    if (action === 'finish' && !validateBeforeFinish()) return
     lock(true)
     try {
       await flush()
       if (action !== 'close') {
         finishId.current ??= crypto.randomUUID()
+        const payload =
+          action === 'finish'
+            ? { ...form, confirmCost: confirmedCost || undefined }
+            : undefined
         try {
-          await save(action, current.current, action === 'finish' ? form : undefined, finishId.current)
+          await save(action, current.current, payload, finishId.current)
         } catch {
           setStatus('failed')
           return
@@ -240,16 +256,24 @@ export function TicketRegistrationDialog({
     }
   }
 
-  const first = form.legs[0]
-  const paid = editing && !!form.payer
-  const isSplitEdit = editing && !person.sharedPurchase && person.legs.length === 2
-  const otherSplitLeg = isSplitEdit
-    ? person.legs.find((l) => l.direction !== first.direction)
-    : undefined
-  const tripType: 'round' | 'out' | 'back' =
-    form.legs.length === 2 ? 'round' : first.direction === 'out' ? 'out' : 'back'
-  const showAmountField =
-    person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount
+  function submit() {
+    if (!validateBeforeFinish()) return
+    if (!costChanged || !prior) {
+      void leave('finish', false)
+      return
+    }
+    const describe = (value: Pick<TicketForm, 'payer' | 'amount'>) => {
+      const payerText = value.payer
+        ? formatPayerLabel(value.payer, payers, tr)
+        : tr('僅登記行程（不入帳）')
+      return `NT$ ${value.amount?.toLocaleString() ?? '—'} · ${payerText}`
+    }
+    ask({
+      message: '確認更正此人的票款與付款人？',
+      detail: `${title} · ${person.code}：${describe(prior)} → ${describe(form)}`,
+      run: () => void leave('finish', true),
+    })
+  }
 
   return (
     <Modal
@@ -278,7 +302,7 @@ export function TicketRegistrationDialog({
                 autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void leave('finish')
+                  submit()
                 }}
               >
                 <fieldset disabled={disabled} className="ticket-dialog-form">
@@ -343,10 +367,10 @@ export function TicketRegistrationDialog({
                           </button>
                         ))}
                       </div>
-                      {otherSplitLeg && (
+                      {other && (
                         <p className="ticket-split-summary">
-                          {tr(labels[otherSplitLeg.direction])} · {otherSplitLeg.flight} ·{' '}
-                          {otherSplitLeg.date} {otherSplitLeg.time} · {otherSplitLeg.route}
+                          {tr(labels[other.direction])} · {other.flight} · {other.date} {other.time} ·{' '}
+                          {other.route}
                         </p>
                       )}
                     </div>
@@ -382,7 +406,6 @@ export function TicketRegistrationDialog({
                             leg={l}
                             groups={groups}
                             disabled={disabled}
-                            lockBookingRefs={paid}
                             appliedGroupId={appliedGroups[d]}
                             onApplyGroup={(g) => setAppliedGroups((prev) => ({ ...prev, [d]: g.id }))}
                             onChange={(patch) => leg(d, patch)}
@@ -404,14 +427,17 @@ export function TicketRegistrationDialog({
 
                   <section className="ticket-purchase-card">
                     <h3>{tr('購票資訊')}</h3>
-                    {paid && (
-                      <p className="ticket-lock-notice" role="note">
-                        {tr('此筆已入帳，款項、付款人與購票憑證欄位已鎖定；如需更正帳務請至費用頁處理。')}
+                    {single && other && (
+                      <p className="ticket-split-summary">
+                        {tr('來回合計（NT$）')}{' '}
+                        {((form.amount ?? 0) + (other.amount ?? 0)).toLocaleString()} ·{' '}
+                        {tr(labels[other.direction])} {other.amount?.toLocaleString() ?? '—'} ·{' '}
+                        {formatPayerLabel(other.payer, payers, tr)}
                       </p>
                     )}
-                    {editing && !paid && (
+                    {costChanged && (
                       <p className="ticket-lock-notice" role="note">
-                        {tr('已登記的票款與付款人不可直接修改。')}
+                        {tr('您已變更票款或付款人，儲存前將再次確認，原始交易與稽核歷程會完整保留。')}
                       </p>
                     )}
                     {person.mode === 'office' &&
@@ -426,7 +452,7 @@ export function TicketRegistrationDialog({
                           payer={form.payer}
                           mode={payerMode}
                           payers={payers}
-                          disabled={disabled || editing}
+                          disabled={disabled}
                           payerPanel={payerPanel}
                           onModeChange={handlePayerModeChange}
                           onPayerChange={(code) => change({ ...form, payer: code })}
@@ -439,8 +465,7 @@ export function TicketRegistrationDialog({
                         <Input
                           type="date"
                           max={today()}
-                          required={!!form.payer}
-                          readOnly={paid}
+                          required={!!form.payer && (!editing || costChanged)}
                           value={first.purchaseDate ?? ''}
                           onChange={(e) => shared({ purchaseDate: e.target.value || undefined })}
                         />
@@ -458,7 +483,6 @@ export function TicketRegistrationDialog({
                             min={1}
                             max={999999999}
                             required={!!form.payer}
-                            readOnly={editing}
                             value={form.amount ?? ''}
                             onChange={(e) =>
                               change({ ...form, amount: Number(e.target.value) || undefined })
@@ -468,14 +492,13 @@ export function TicketRegistrationDialog({
                       )}
                       <TicketPlatform
                         key={first.direction}
-                        disabled={disabled || paid}
+                        disabled={disabled}
                         value={first.platform}
                         change={(platform) => shared({ platform })}
                       />
                       <Field
                         label={tr('訂單編號')}
                         isDisabled={disabled}
-                        isReadOnly={paid}
                         maxLength={64}
                         value={form.order ?? ''}
                         onChange={(order) => change({ ...form, order })}
@@ -534,7 +557,7 @@ export function TicketRegistrationDialog({
               <AlertDialog
                 isOpen
                 title={tr('確認操作')}
-                description={tr(confirm.message)}
+                description={[tr(confirm.message), confirm.detail].filter(Boolean).join(' ')}
                 confirmLabel={tr('確定')}
                 cancelLabel={tr('取消')}
                 onOpenChange={(open) => {

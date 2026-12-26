@@ -51,12 +51,13 @@ function passport(p?:Person){
 function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:string)=>string){
   const lines=p?.legs??[]
   const purchases=p?.sharedPurchase?lines.slice(0,1):lines
+  const total=purchases.reduce((sum,l)=>sum+(l.amount??0),0)
   return {
     機票:p&&p.mode!=='review'?progressLabels[p.progress]:'',
     訂票方式:p?methods[p.mode]:'',
     航班:lines.map(l=>l.flight).join('\n'),
     購票日期:purchases.map(l=>l.purchaseDate||'—').join('\n'),
-    '票款（NT$）':purchases.map(l=>l.amount?.toLocaleString('zh-TW')??'—').join('\n'),
+    '票款（NT$）':total?total.toLocaleString('zh-TW'):lines.length?'—':'',
     '訂位代號（PNR）':lines.map(l=>l.bookingCode||'—').join('\n'),
     '購票平台／訂單':purchases.map(l=>[l.platform,l.order].filter(Boolean).join('／')||'—').join('\n'),
     付款人:purchases.map(l=>formatPayerLabel(l.payer,payers,tr)).join('\n'),
@@ -332,7 +333,10 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
     {editing&&dialog&&service.data&&<TicketRegistrationDialog person={dialog} title={editing.name} english={editing.english}
       payers={payers} payerPanel={journal?.showPayer?journal.payerPanel:undefined} groups={service.data.flightGroups??[]} save={async(...args)=>{
         const saved=await service.save(...args)
-        if(args[0]==='finish')void docs.reload()
+        if(args[0]==='finish'){
+          if(dialog.mode==='office')journal?.retry()
+          void docs.reload()
+        }
         return saved
       }} reload={service.reload} close={()=>{open(undefined);restore()}}/>}
   </div>

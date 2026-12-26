@@ -101,7 +101,9 @@ describe('TicketRegistrationDialog', () => {
     expect(save).not.toHaveBeenCalledWith('finish', expect.anything(), expect.anything(), expect.anything())
   })
 
-  it('shows lock notice and split-leg switcher when editing a billed split ticket', () => {
+  it('allows editing all fields, shows split-leg total, and confirms fare changes', async () => {
+    const user = userEvent.setup()
+    const save = vi.fn().mockImplementation(async (_action, p) => p)
     const person = makePerson({
       canRegister: false,
       canEdit: true,
@@ -141,15 +143,30 @@ describe('TicketRegistrationDialog', () => {
         groups={[]}
         title="測試人員"
         english="CHEN TEST"
-        save={vi.fn()}
+        save={save}
         close={vi.fn()}
         reload={vi.fn()}
       />,
     )
 
-    expect(screen.getByText(/此筆已入帳，款項、付款人與購票憑證欄位已鎖定/)).toBeVisible()
     expect(screen.getByRole('button', { name: '去程', pressed: true })).toBeVisible()
     expect(screen.getByRole('button', { name: '回程', pressed: false })).toBeVisible()
     expect(screen.getByText(/回程 · JX726 · 2027-04-08 17:20 · KUL-TPE/)).toBeVisible()
+    expect(screen.getByText(/來回合計（NT\$） 13,500/)).toBeVisible()
+    expect(screen.getByLabelText('票款（NT$）')).not.toHaveAttribute('readonly')
+
+    await user.clear(screen.getByLabelText('票款（NT$）'))
+    await user.type(screen.getByLabelText('票款（NT$）'), '7500')
+    expect(screen.getByText(/您已變更票款或付款人，儲存前將再次確認/)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '儲存變更' }))
+    expect(await screen.findByText(/確認更正此人的票款與付款人/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '確定' }))
+    expect(save).toHaveBeenCalledWith(
+      'finish',
+      person,
+      expect.objectContaining({ amount: 7500, payer: 'office', confirmCost: true }),
+      expect.any(String),
+    )
   })
 })
