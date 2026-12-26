@@ -1,4 +1,4 @@
-import {AnnualLoading} from './AnnualControls'
+import { AnnualLoading, AnnualMore } from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
@@ -7,14 +7,15 @@ import {useEffectEvent} from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
-import { Button, Select } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { FeeEntry } from './fees/entry'
 import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
-import { eventDates, windowTimes, taipei, phaseLabel } from './registration-time'
+import { compactEventDates, compactWindowRange, windowTimes, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
 import { WindowDesk } from './WindowDesk'
 import type { AdminApiClient } from '../../auth/auth-context'
@@ -76,10 +77,12 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const annualFees=feeMode==='office'
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [sort, setSort] = useState<{ key: 'title' | 'dates' | 'window' | 'liveCount' | 'status'; direction: SortDirection } | null>(null)
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<{ item: Summary; copy: boolean }>()
   const [editor, open] = useState<Editor>()
   const [desk, select] = useState<Summary>()
+  const [bindingItem, setBindingItem] = useState<Summary>()
   const [error, fail] = useState('')
   const [notice, show] = useState('')
   const [revision, refresh] = useState(0)
@@ -207,18 +210,53 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
   if(!list&&!error&&!delay&&!notice&&!pending&&!memory?.pending.size&&!memory?.draft)return <AnnualLoading/>
-  const phases = ['open','scheduled','paused','closed'] as const
-  const state = (item:Summary) => item.intakePaused && !item.paused ? 'intake' : item.phase
-  const matches = list?.filter(item => pending || (
-    (!status || state(item)===status) && item.title.toLowerCase().includes(search.trim().toLowerCase())
-  )).sort((a,b)=>phases.indexOf(a.phase)-phases.indexOf(b.phase) || Date.parse(a.opensAt)-Date.parse(b.opensAt))
-  return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
+  const phases = ['open', 'scheduled', 'paused', 'closed'] as const
+  const state = (item: Summary) => (item.intakePaused && !item.paused ? 'intake' : item.phase)
+  const phaseTone: Record<ReturnType<typeof state>, 'success' | 'warning' | 'neutral'> = {
+    open: 'success',
+    scheduled: 'neutral',
+    intake: 'warning',
+    paused: 'warning',
+    closed: 'neutral',
+  }
+  const counts = (list ?? []).reduce<Record<string, number>>((acc, item) => {
+    const key = state(item)
+    acc[key] = (acc[key] ?? 0) + 1
+    return acc
+  }, {})
+  const filterOptions = [
+    { id: '', label: tr('全部'), count: list?.length ?? 0 },
+    ...phases.map(id => ({ id, label: tr(phaseLabel[id]), count: counts[id] ?? 0 })),
+    ...(counts.intake ? [{ id: 'intake', label: tr('暫停新報名'), count: counts.intake }] : []),
+  ]
+  const filtered = list?.filter(item => pending || (
+    (!status || state(item) === status) && item.title.toLowerCase().includes(search.trim().toLowerCase())
+  )).sort((a, b) => phases.indexOf(a.phase) - phases.indexOf(b.phase) || Date.parse(a.opensAt) - Date.parse(b.opensAt))
+  const matches = filtered && sort
+    ? sortTableRows(filtered, item => ({
+        title: item.title,
+        dates: Date.parse(('startsAt' in item && typeof item.startsAt === 'string' ? item.startsAt : undefined) ?? item.endsAt) || 0,
+        window: Date.parse(item.opensAt) || 0,
+        liveCount: typeof item.liveCount === 'number' ? item.liveCount : -1,
+        status: phases.indexOf(item.phase),
+      })[sort.key], sort.direction, tr.locale)
+    : filtered
+  const sortHeader = (key: 'title' | 'dates' | 'window' | 'liveCount' | 'status', label: string, className?: string, firstDirection: SortDirection = 'asc') => (
+    <SortableColumnHeader
+      className={className}
+      direction={sort?.key === key ? sort.direction : undefined}
+      onSort={() => setSort(current => nextSort(current, key, firstDirection))}
+    >
+      {label}
+    </SortableColumnHeader>
+  )
+  return <AdminEditorPageLayout className="registration-roster registration-windows-page" title={tr("報名排程與名單")}
     actions={<>
       {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
-      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button variant="secondary" onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
-      {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
+      {fees && (annualFees || (feeMode === 'legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button variant="secondary" onPress={() => fees(undefined, undefined, annualFees)}>{tr("年會費用")}</Button>}
+      {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({ state: preset(), names: {} })}>{tr("建立排程")}</Button>}
     </>}>
-    {delay>0&&<p role="status">{tr("查詢次數過多，請稍候 {0} 秒。",delay)}</p>}
+    {delay > 0 && <p role="status">{tr("查詢次數過多，請稍候 {0} 秒。", delay)}</p>}
     {notice && <p role="status">{tr(notice)}</p>}
     {memory && !target && Array.from(memory.pending).map(([id, version]) =>
       <AdminSectionCard key={id} title={tr("待核對排程")}>
@@ -239,51 +277,116 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         }}>{tr("重新載入")}</Button>
         {memory?.draft && <Button onPress={() => reload()}>{tr("放棄未儲存的修改")}</Button>}
       </>}</>
-      : !list || target ? <AnnualLoading/> : <>
-        {cleanup?.map(c=><p key={c.eventId}>
-          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt,tr.locale)} · {tr({scheduled:'預計清理，請確認未結訂票並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status])}
+      : !list || target ? <AnnualLoading /> : <>
+        {!!cleanup?.length && <div className="schedule-cleanup-banner" role="status">{cleanup.map(c => <p key={c.eventId}>
+          <strong>{list.find(r => r.eventId === c.eventId)?.title ?? c.eventId.slice(0, 8)}</strong> · {taipei(c.purgeAt, tr.locale)} · {tr({ scheduled: '預計清理，請確認未結訂票並處理已下載的離線檔', running: '清理中', complete: '系統資料已清理', failed: '需處理，仍維持封鎖' }[c.status])}
           {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&
             typeof c.entryCount === 'number' && Number.isSafeInteger(c.entryCount) && c.entryCount >= 0 &&
             typeof c.confirmedCount === 'number' && Number.isSafeInteger(c.confirmedCount) && c.confirmedCount >= 0 &&
             <> {tr("· 正式報名")} {c.entryCount} {tr("筆，核准")} {c.confirmedCount} {tr("人")}</>}
-          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結訂票")} {String(c.pendingBookings)} {tr("人")}</>}
-        </p>)}
-        {!pending && !list.length && <p>{tr(annualFees?"本場名單已關閉，可在保存期限內繼續核對年會費用。":"尚無排程。")}</p>}
-        {!pending && list.length>0 && <div className="annual-query schedule-query">
-          <AnnualSearch label={tr('搜尋場次')} placeholder={tr('搜尋場次')} value={search} onValueChange={setSearch}/>
-          <Select hideLabel label={tr('場次狀態')} selectedKey={status||'all'} onSelectionChange={key=>setStatus(key==='all'?'':key)}
-            items={[{id:'all',label:tr('全部')},...phases.map(id=>({id,label:tr(phaseLabel[id])})),{id:'intake',label:tr('暫停新報名')}]}/>
-          {(search||status)&&<Button variant="ghost" onPress={()=>{setSearch('');setStatus('')}}>{tr('清除條件')}</Button>}
+          {c.status === 'scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結訂票")} {String(c.pendingBookings)} {tr("人")}</>}
+        </p>)}</div>}
+        {!pending && !list.length && <p className="schedule-empty">{tr(annualFees ? "本場名單已關閉，可在保存期限內繼續核對年會費用。" : "尚無排程。")}</p>}
+        {!pending && list.length > 0 && <div className="annual-query schedule-query">
+          <AnnualSearch sharedSearch label={tr('搜尋場次')} placeholder={tr('搜尋場次')} value={search} onValueChange={setSearch} />
+          <div className="schedule-filter-chips" role="group" aria-label={tr('場次狀態')}>
+            {filterOptions.map(opt => (
+              <button
+                key={opt.id || 'all'}
+                type="button"
+                className="schedule-filter-chip"
+                aria-pressed={status === opt.id}
+                onClick={() => setStatus(opt.id)}
+              >
+                <span>{opt.label}</span>
+                <b className="schedule-filter-count">{opt.count}</b>
+              </button>
+            ))}
+          </div>
+          {(search || status) && <Button variant="ghost" size="sm" onPress={() => { setSearch(''); setStatus('') }}>{tr('清除條件')}</Button>}
         </div>}
-        {!!list.length&&!matches?.length&&<p role="status">{tr('沒有符合條件的場次。')}</p>}
-        <ul className="registration-schedules">{matches?.map(item => {
-          const editable = !assigned && !memory?.pending.has(item.eventId) && canEdit(item)
-          const copyable = !assigned && !memory?.pending.has(item.eventId) && canCopy(item)
-          const binding = !assigned && item.globalAdmin && registrationId(item.authorityId)
-          const dates = eventDates(item,tr.locale)
-          return <li key={item.eventId}>
-            <div>
-              <h3>{item.title}</h3>
-              {dates&&<p>{dates}</p>}
-              <p>{windowTimes(item,tr)}</p>
-              {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}
-            </div>
-            <span>{tr(state(item)==='intake'?'暫停新報名':phaseLabel[item.phase])}</span>
-            <Button onPress={()=>visit(item)}>{tr('管理名單')}</Button>
-            {(editable||copyable||binding)&&<details>
-              <summary aria-label={tr('更多')}>⋯</summary>
-              <div>
-                {editable&&<Button variant="ghost" onPress={()=>edit({item,copy:false})}>{tr('更改排程與人員')}</Button>}
-                {copyable&&<Button variant="ghost" onPress={()=>edit({item,copy:true})}>{tr('另建新場次')}</Button>}
-                {binding&&<details>
-                  <summary>{tr('場次綁定資訊')}</summary>
-                  <p>{tr('場次編號（eventId）')} <code>{item.eventId}</code></p>
-                  <p>{tr('場次版本（eventVersion）')} <code>{item.eventVersion}</code></p>
-                </details>}
-              </div>
-            </details>}
-          </li>
-        })}</ul>
+        {!!list.length && !matches?.length && <p className="schedule-empty" role="status">{tr('沒有符合條件的場次。')}</p>}
+        {!!matches?.length && <DataTableFrame className="schedule-table-frame">
+          <table className="data-table schedule-table">
+            <thead>
+              <tr>
+                {sortHeader('title', tr('活動名稱'))}
+                {sortHeader('dates', tr('活動日期'))}
+                {sortHeader('window', tr('報名期間'))}
+                {sortHeader('liveCount', tr('已報名'), 'schedule-col-num', 'desc')}
+                {sortHeader('status', tr('狀態'))}
+                <th data-sort-excluded="action">{tr('操作')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map(item => {
+                const editable = !assigned && !memory?.pending.has(item.eventId) && canEdit(item)
+                const copyable = !assigned && !memory?.pending.has(item.eventId) && canCopy(item)
+                const binding = !assigned && item.globalAdmin && registrationId(item.authorityId)
+                const dates = compactEventDates(item)
+                const range = compactWindowRange(item)
+                const rowState = state(item)
+                const menuItems = [
+                  ...(editable ? [{ id: 'edit', label: tr('更改排程與人員'), run: () => edit({ item, copy: false }) }] : []),
+                  ...(copyable ? [{ id: 'copy', label: tr('另建新場次'), run: () => edit({ item, copy: true }) }] : []),
+                  ...(binding ? [{ id: 'binding', label: tr('場次綁定資訊'), run: () => setBindingItem(item) }] : []),
+                ]
+                return <tr key={item.eventId}>
+                  <td data-column-kind="primary" data-label={tr('活動名稱')}>
+                    <button type="button" className="schedule-title-btn" onClick={() => visit(item)}>{item.title}</button>
+                    {memory?.pending.has(item.eventId) && <div className="schedule-pending-meta">{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt, tr.locale)}</div>}
+                  </td>
+                  <td className="schedule-col-date" data-label={tr('活動日期')}>{dates ?? '—'}</td>
+                  <td className="schedule-col-range" data-label={tr('報名期間')}>
+                    <span title={windowTimes(item, tr)}>{range || '—'}</span>
+                  </td>
+                  <td className="schedule-col-num" data-label={tr('已報名')}>
+                    {typeof item.liveCount === 'number' ? tr('{0} 筆', item.liveCount) : '—'}
+                  </td>
+                  <td data-label={tr('狀態')}>
+                    <StatusBadge tone={phaseTone[rowState]}>{tr(rowState === 'intake' ? '暫停新報名' : phaseLabel[item.phase])}</StatusBadge>
+                  </td>
+                  <td className="schedule-col-actions" data-label={tr('操作')}>
+                    <div className="schedule-row-actions">
+                      <Button size="sm" variant="secondary" onPress={() => visit(item)}>{tr('管理名單')}</Button>
+                      {menuItems.length > 0 && <AnnualMore items={menuItems} />}
+                    </div>
+                  </td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </DataTableFrame>}
+        {bindingItem && <Modal
+          isOpen
+          onOpenChange={open => { if (!open) setBindingItem(undefined) }}
+        >
+          <Modal.Backdrop className="modal-backdrop">
+            <Modal.Container>
+              <Modal.Dialog>
+                <Modal.Header>
+                  <Modal.Heading>{tr('場次綁定資訊')}</Modal.Heading>
+                </Modal.Header>
+                <Modal.Body>
+                  <p className="schedule-modal-subtitle">{bindingItem.title}</p>
+                  <dl className="schedule-binding-list">
+                    <div>
+                      <dt>{tr('場次編號（eventId）')}</dt>
+                      <dd><code>{bindingItem.eventId}</code></dd>
+                    </div>
+                    <div>
+                      <dt>{tr('場次版本（eventVersion）')}</dt>
+                      <dd><code>{bindingItem.eventVersion}</code></dd>
+                    </div>
+                  </dl>
+                </Modal.Body>
+                <Modal.Footer>
+                  <Button variant="primary" onPress={() => setBindingItem(undefined)}>{tr('關閉')}</Button>
+                </Modal.Footer>
+              </Modal.Dialog>
+            </Modal.Container>
+          </Modal.Backdrop>
+        </Modal>}
       </>}
   </AdminEditorPageLayout>
 }

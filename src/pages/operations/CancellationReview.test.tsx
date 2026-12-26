@@ -27,7 +27,8 @@ async function open(rows: unknown[] = [row], total = rows.length) {
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     operationsApi: { registrations: client }, refreshProfile: vi.fn().mockResolvedValue(profile) } as never)
   render(<RegistrationsPage />)
-  await user.click(await button('取消待審'))
+  await user.click(await button('更多'))
+  await user.click(await screen.findByRole('menuitem', { name: '取消待審' }))
   return { user, ...client }
 }
 
@@ -94,7 +95,7 @@ it('aborts a pending decision on suspension and discards the review', async () =
   fireEvent(window, new Event('pagehide'))
   expect(api.approveRegistration.mock.calls[0][3].aborted).toBe(true)
   fireEvent(window, new Event('pageshow'))
-  await button('取消待審')
+  await button('報名名冊')
   expect(screen.queryByText(/2ACBE385/)).toBeNull()
 })
 

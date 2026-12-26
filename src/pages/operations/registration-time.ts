@@ -10,6 +10,43 @@ export function eventDates(event: {startsAt?:string;endsAt:string}, locale:strin
   return first===last?first:`${first} – ${last}`
 }
 
+function taipeiParts(ms: number) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(ms)
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? ''
+  return { y: get('year'), m: get('month'), d: get('day'), h: get('hour'), min: get('minute') }
+}
+
+export function compactEventDates(event: { startsAt?: string; endsAt: string }) {
+  const start = Date.parse(event.startsAt ?? '')
+  const end = Date.parse(event.endsAt)
+  if (!(start < end)) return
+  const a = taipeiParts(start)
+  const b = taipeiParts(end - 1)
+  const first = `${a.y}/${a.m}/${a.d}`
+  if (a.y === b.y && a.m === b.m && a.d === b.d) return first
+  const last = a.y === b.y ? `${b.m}/${b.d}` : `${b.y}/${b.m}/${b.d}`
+  return `${first} – ${last}`
+}
+
+export function compactWindowRange(event: { opensAt: string; closesAt: string }) {
+  const openMs = Date.parse(event.opensAt)
+  const closeMs = Date.parse(event.closesAt) - 1
+  if (!Number.isFinite(openMs) || !Number.isFinite(closeMs)) return ''
+  const a = taipeiParts(openMs)
+  const b = taipeiParts(closeMs)
+  const start = `${a.y}/${a.m}/${a.d} ${a.h}:${a.min}`
+  const end = a.y === b.y ? `${b.m}/${b.d} ${b.h}:${b.min}` : `${b.y}/${b.m}/${b.d} ${b.h}:${b.min}`
+  return `${start} – ${end}`
+}
+
 export function taipei(value: string, locale = 'zh-TW') {
   return new Date(value).toLocaleString(locale, { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short' })
 }
