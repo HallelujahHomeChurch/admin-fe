@@ -445,3 +445,17 @@ it('labels UUID photos with Taiwan receipt time and a searchable suffix while re
   fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
   await waitFor(() => expect(calls.some(c => c.body.query === '789ABC')).toBe(true))
 })
+
+it.each(['download_failed', 'download_window_closed'])(
+  'explains how to recover unsupported slides instead of suggesting the same upload (%s)',
+  async (reason) => {
+    const slides = { ...file, name: 'Slides.PPTX', status: 'failed', itemId: null, reason, canRemove: false }
+    server(() => Response.json({ files: [slides], hasMore: false }))
+    render(page())
+    const advice = /請改傳 PDF/
+    await screen.findByText(advice)
+    fireEvent.click(screen.getByRole('button', { name: slides.name }))
+    expect(screen.getByText(advice)).toBeTruthy()
+    expect(screen.queryByText(/請群組成員重新上傳/)).toBeNull()
+  },
+)
