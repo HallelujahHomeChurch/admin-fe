@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ChevronRight, CircleAlert, CornerDownRight, Image as ImageIcon } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AdminPageHeader, AdminSectionCard } from '../components/patterns'
 import { ApiError } from '../lib/api'
@@ -40,6 +41,17 @@ const fileWrites = new Set<string>()
 const receiptEvent = 'hhc-line-file-receipt-change'
 type ReceiptChange = { storageKey: string; refreshFiles: boolean }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
+const imageExtension = /\.(?:jpe?g|png|gif|webp|heic|heif|avif)$/i
+const receiptTime = new Intl.DateTimeFormat('zh-TW', {
+  hourCycle: 'h23',
+  timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+})
+
+function photoCode(name: string) {
+  const stem = name.replace(imageExtension, '')
+  return name !== stem && uuid.test(stem) ? stem.slice(-6).toUpperCase() : null
+}
 
 function loadReceipt(key: string): HarnessFileReceipt | null {
   try {
@@ -334,7 +346,7 @@ function FolderSource({
 }
 function FileIndexNotice({ file, t }: { file: HarnessFile; t: Copy }) {
   if (file.indexStatus !== 'failed') return null
-  return <p>{file.status === 'available' ? t.indexFailedAvailable : t.indexFailed}</p>
+  return <p className="line-issue">{file.status === 'available' ? t.indexFailedAvailable : t.indexFailed}</p>
 }
 
 function FileList({
@@ -569,7 +581,8 @@ function FileList({
       }
     }
   }
-  const fmt = (date: string) => new Date(date).toLocaleString(locale)
+  const fmt = (date: string) => new Date(date).toLocaleString(locale, { timeZone: 'Asia/Taipei', hour12: false })
+  const hasFailures = rows.some(file => file.status === 'failed' || file.indexStatus === 'failed')
   return (
     <div className="line-file-main">
       <AdminSectionCard
@@ -587,7 +600,7 @@ function FileList({
           className="line-file-filters"
           onSubmit={(e) => {
             e.preventDefault()
-            setQuery(input.trim())
+            setQuery(input.trim().replace(/^#(?=[0-9a-f]{6}$)/i, ''))
           }}
         >
           {folderFilter}
@@ -607,7 +620,7 @@ function FileList({
           <div className="line-name-filter">
             <TextField value={input} onChange={setInput}>
               <Label>{t.search}</Label>
-              <Input maxLength={120} />
+              <Input maxLength={120} placeholder={t.searchHint} />
             </TextField>
             <Button type="submit" variant="outline">
               {t.apply}
@@ -642,6 +655,12 @@ function FileList({
         {!busy && !error && !rows.length && (
           <p role="status">{query || status ? t.none : inbox ? t.noAttention : folder ? t.noFolderFiles : t.noFiles}</p>
         )}
+        {hasFailures && !inbox && (
+          <p className="line-attention" role="status">
+            <CircleAlert size={17} aria-hidden="true" /> <span>{t.attention}</span>
+            <Link to="?inbox=1">{t.inbox}</Link>
+          </p>
+        )}
         {rows.length > 0 && (
           <div className="line-file-table-wrap">
             <table className="line-file-list">
@@ -655,8 +674,10 @@ function FileList({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((file) => (
-                  <Fragment key={file.id}>
+                {rows.map((file) => {
+                  const code = photoCode(file.name)
+                  const reason = file.reason && t.reasons[file.reason as keyof typeof t.reasons]
+                  return <Fragment key={file.id}>
                     <tr>
                       <th scope="row" data-sort-excluded="detail">
                         <button
@@ -667,7 +688,14 @@ function FileList({
                             setDetail(detail === file.id ? null : file.id)
                           }}
                         >
-                          {file.name}
+                          <ChevronRight className="line-chevron" size={16} aria-hidden="true" />
+                          {code && Number.isFinite(Date.parse(file.receivedAt)) ? (
+                            <span className="line-photo">
+                              <ImageIcon size={16} aria-hidden="true" />
+                              {t.photo} {receiptTime.format(new Date(file.receivedAt)).replace(/\s+/, ' ')}
+                              <code>#{code}</code>
+                            </span>
+                          ) : <span>{file.name}</span>}
                         </button>
                       </th>
                       <td>
@@ -675,6 +703,7 @@ function FileList({
                         {file.groupName || t.unknownGroup}
                         {!folder && file.collectionId && (
                           <small className="line-file-destination">
+                            <CornerDownRight size={14} aria-hidden="true" />
                             {folders.find(f => f.id === file.collectionId)?.name ?? t.seeDetails}
                           </small>
                         )}
@@ -691,6 +720,7 @@ function FileList({
                         >
                           {t.states[file.status]}
                         </span>
+                        {reason && detail !== file.id && <small className="line-file-reason">{reason}</small>}
                         <FileIndexNotice file={file} t={t} />
                       </td>
                     </tr>
@@ -702,6 +732,7 @@ function FileList({
                             aria-label={t.details}
                           >
                             <dl>
+                              {code && <><dt>{t.original}</dt><dd>{file.name}</dd></>}
                               <dt>{t.folder}</dt>
                               <dd>
                                 {destination.name ?? t.unknownFolder}
@@ -770,8 +801,7 @@ function FileList({
                               <section aria-label={t.removeConfirm}>
                                 <p>
                                   <strong>{file.name}</strong> ·{' '}
-                                  <span aria-hidden="true" className="line-file-column">{folder ? t.source : t.route}</span>
-                        {file.groupName || t.unknownGroup} ·{' '}
+                                  {file.groupName || t.unknownGroup} ·{' '}
                                   {destination.name}
                                 </p>
                                 <p>{t.impact}</p>
@@ -798,7 +828,7 @@ function FileList({
                       </tr>
                     )}
                   </Fragment>
-                ))}
+                })}
               </tbody>
             </table>
           </div>

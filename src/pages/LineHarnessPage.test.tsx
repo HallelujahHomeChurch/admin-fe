@@ -228,7 +228,7 @@ it('changing destination never presents the old collection audience as the new a
     target: { value: '資料集 B' },
   })
   fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
-  await screen.findByText(/沿用資料夾現有讀取權限/)
+  await screen.findByText(/尚未指定讀者/)
   expect(
     screen.queryByText('資料夾授權對象：角色：影音同工'),
   ).not.toBeInTheDocument()
@@ -1180,4 +1180,174 @@ it('shows the Presenter device path for an activated folder with readers', async
   render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   expect(await screen.findByText(/^讀者登入 Presenter/)).toHaveTextContent('多媒體 → 文件 → 首頁')
   expect(screen.getByText(/^讀者登入 Presenter/)).toHaveTextContent('加入並同步')
+})
+
+const people = Array.from({ length: 7 }, (_, i) => ({
+  type: 'user',
+  id: `11111111-1111-4111-8111-11111111111${i}`,
+  label: `同工${i}`,
+}))
+function readerSetup(extra: Record<string, unknown>) {
+  const writes: unknown[] = []
+  const setup = { id, state: 'draft', revision: 1, sharing: true, collectionId: id, audience: [`user:${people[6].id}`], ...extra }
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id, name: '影音' }] })
+    if (url.endsWith('/subjects/search')) return Response.json({ subjects: people, page: 1, hasMore: false })
+    if (init.method === 'PUT') writes.push(JSON.parse(String(init.body)))
+    return Response.json(setup)
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  return writes
+}
+it('keeps distinct users across searches, caps additions and submits only their identifiers', async () => {
+  const writes = readerSetup({ maxUserReaders: 5 })
+  fireEvent.click(await screen.findByRole('button', { name: '搜尋' }))
+  fireEvent.click(await screen.findByRole('button', { name: /加入 同工0/ }))
+  fireEvent.change(screen.getByRole('textbox', { name: '搜尋使用者或角色' }), { target: { value: '同工' } })
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  expect(await screen.findByRole('button', { name: /已選取 同工0/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /已有權限 同工6/ })).toBeDisabled()
+  for (let i = 1; i < 5; i++) {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('加入 同工' + i) }))
+  }
+  expect(screen.getByRole('button', { name: /加入 同工5/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: /取消新增讀者 同工2/ }))
+  expect(screen.getByRole('button', { name: /加入 同工5/ })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(writes).toEqual([{
+    sharing: true, collectionId: id, expectedRevision: 1, maxUserReaders: 5,
+    addReaders: [0, 1, 3, 4].map(i => ({ type: 'user', id: people[i].id })),
+  }]))
+})
+it('loads a multi-reader draft and echoes support when reducing it to one reader', async () => {
+  const writes = readerSetup({ maxUserReaders: 5, addReaders: people.slice(0, 2) })
+  fireEvent.click(await screen.findByRole('button', { name: /取消新增讀者 同工1/ }))
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(writes).toEqual([{
+    sharing: true, collectionId: id, expectedRevision: 1, maxUserReaders: 5,
+    addReader: { type: 'user', id: people[0].id },
+  }]))
+})
+it('uses the single-reader contract until the backend advertises support', async () => {
+  const writes = readerSetup({})
+  fireEvent.click(await screen.findByRole('button', { name: '搜尋' }))
+  fireEvent.click(await screen.findByRole('button', { name: /加入 同工0/ }))
+  expect(screen.getByRole('button', { name: /加入 同工1/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(writes).toEqual([{
+    sharing: true, collectionId: id, expectedRevision: 1,
+    addReader: { type: 'user', id: people[0].id },
+  }]))
+})
+it('rejects a multi-reader draft without the capability rather than dropping readers', async () => {
+  readerSetup({ addReaders: people.slice(0, 2) })
+  expect(await screen.findByRole('alert')).toHaveTextContent('此設定連結目前無法使用')
+  expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+})
+
+it.each([
+  { addReader: people.slice(0, 2) },
+  { addReader: { ...people[0], type: 'other' } },
+  { addReader: { ...people[0], id: ' ' } },
+  { addReader: { ...people[0], label: ' ' } },
+])('blocks an invalid single reader on a legacy setup response %#', async setup => {
+  readerSetup(setup)
+  expect(await screen.findByRole('alert')).toHaveTextContent('此設定連結目前無法使用')
+  expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+})
+
+it.each(['announcing', 'unknown'])('keeps the requested readers visible and read-only while %s', async state => {
+  readerSetup({ state, maxUserReaders: 5, addReaders: people.slice(0, 2) })
+  expect(await screen.findByText('申請讀者（結果待核對）')).toBeVisible()
+  expect(screen.getByText(/使用者 · 同工0/)).toBeVisible()
+  expect(screen.getByText(/使用者 · 同工1/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /取消新增讀者|儲存設定草稿/ })).toBeNull()
+})
+
+it('shows active readers once without pending requests', async () => {
+  readerSetup({ state: 'active', addReader: { ...people[0], type: 'role' }, audienceLabels: ['角色 · 同工0'] })
+  expect(await screen.findByText('角色 · 同工0')).toBeVisible()
+  expect(screen.getAllByText(/同工0/)).toHaveLength(1)
+  expect(screen.queryByText('申請讀者（結果待核對）')).toBeNull()
+})
+
+function destinationSetup(readers: () => Promise<Response>) {
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups') || url.endsWith('/groups/search')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({
+      collections: [{ id: 'first', name: '原目的地' }, { id: 'next', name: '其他目的地' }],
+    })
+    if (url.endsWith('/readers')) return readers()
+    if (url.endsWith('/subjects/search')) return Response.json({ subjects: people, page: 1, hasMore: false })
+    if (url.endsWith('/collections')) return Response.json({ id: 'new', name: '新目的地' })
+    const saved = init.method === 'PUT'
+    if (saved) writes.push(JSON.parse(String(init.body)))
+    return Response.json({
+      id, groupId: id, state: 'draft', revision: 1, sharing: true, maxUserReaders: 5,
+      collectionId: saved ? 'next' : 'first', audience: [`user:${people[6].id}`],
+      audienceLabels: [saved ? '新名單' : '原名單'],
+    })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  return writes
+}
+
+async function chooseOtherFolder() {
+  await screen.findByText('原名單')
+  const select = screen.getByRole('option', { name: '其他目的地', hidden: true }).closest('select')!
+  fireEvent.change(select, { target: { value: 'next' } })
+  return select
+}
+
+it('checks duplicates and available slots against the verified destination only', async () => {
+  destinationSetup(async () => Response.json({
+    collectionId: 'next',
+    readers: Array.from({ length: 127 }, (_, i) => ({
+      type: 'user', subjectId: i ? `reader-${i}` : people[0].id, label: `現有${i}`,
+    })),
+  }))
+  await chooseOtherFolder()
+  fireEvent.click(await screen.findByRole('button', { name: '搜尋' }))
+  expect(await screen.findByRole('button', { name: /已有權限 同工0/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: /加入 同工6/ }))
+  expect(screen.getByRole('button', { name: /加入 同工1/ })).toBeDisabled()
+})
+
+it('requires a draft before adding readers to an unverified destination', async () => {
+  const writes = destinationSetup(async () => Response.json({ collectionId: 'first', readers: [] }))
+  await chooseOtherFolder()
+  expect(await screen.findByText(/請先儲存草稿/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '搜尋' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByText('新名單')).toBeVisible()
+  expect(screen.getByRole('button', { name: '搜尋' })).toBeEnabled()
+  expect(writes).toEqual([{ sharing: true, expectedRevision: 1, collectionId: 'next', maxUserReaders: 5 }])
+})
+
+it('ignores late readers after switching back to the original folder', async () => {
+  let finish!: (response: Response) => void
+  destinationSetup(() => new Promise(resolve => { finish = resolve }))
+  const select = await chooseOtherFolder()
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  fireEvent.change(select, { target: { value: 'first' } })
+  await act(async () => finish(Response.json({ collectionId: 'next', readers: [] })))
+  expect(screen.getByText('原名單')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  expect(await screen.findByRole('button', { name: /已有權限 同工6/ })).toBeDisabled()
+})
+
+it('allows adding readers in the first save of a newly created folder', async () => {
+  const writes = destinationSetup(async () => new Response('', { status: 503 }))
+  fireEvent.change(await screen.findByRole('textbox', { name: '資料夾名稱' }), { target: { value: '新目的地' } })
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  await screen.findByText(/尚未指定讀者/)
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  fireEvent.click(await screen.findByRole('button', { name: /加入 同工6/ }))
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(writes).toEqual([{
+    sharing: true, expectedRevision: 1, collectionId: 'new', maxUserReaders: 5,
+    addReader: { type: 'user', id: people[6].id },
+  }]))
 })
