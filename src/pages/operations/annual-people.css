@@ -71,6 +71,10 @@
 .person-grid.annual-ticket-grid :is(th,td):first-child{width:44px;min-width:44px;max-width:44px;padding-inline:8px}
 .person-grid.annual-ticket-grid .matrix-action{text-align:right}
 @container (width > 48rem){
+  .person-grid:not(.annual-ticket-grid) :is(th,td):first-child{position:sticky;left:0;min-width:10rem;z-index:1;background-color:var(--admin-surface);border-right:1px solid var(--admin-border)}
+  .person-grid:not(.annual-ticket-grid) tbody:hover td:first-child{background:linear-gradient(var(--admin-row-hover),var(--admin-row-hover)),var(--admin-surface)}
+  .person-grid:not(.annual-ticket-grid) thead{z-index:3}
+  .person-grid:not(.annual-ticket-grid) thead th:first-child{background-color:var(--admin-surface-well);z-index:4}
   .person-grid.annual-ticket-grid :is(th,td):nth-child(2){min-width:10rem}
   .person-grid.annual-ticket-grid :is(th,td):is(:first-child,:nth-child(2),:last-child){position:sticky;z-index:1;background-color:var(--admin-surface)}
   .person-grid.annual-ticket-grid :is(th,td):first-child{left:0}

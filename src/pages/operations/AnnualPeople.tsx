@@ -111,7 +111,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
     const age=minor(table.ages?.[code])
     const title=name+(age?`（${age}）`:'')
     return {id,name:title,code,group,doc,row,trip,english,cells:{
-      中文姓名:title,'家族／家園':group,護照:passport(doc),護照英文姓:parts?.surname??'',護照英文名:parts?.givenNames??'',
+      人員:title,'家族／家園':group,護照:passport(doc),護照英文姓:parts?.surname??'',護照英文名:parts?.givenNames??'',
       護照英文姓名:english,住宿:table.stays?.[code]?.room??'',費用:balances?.get(code)??'',...ticketCells(trip,payers,tr),
     }}
   }
@@ -120,7 +120,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
     return participant(ref?keyOf(ref):code,code,row[1],affiliation(table.affiliations?.[code]),docs.lookup(code),row)
   })
   for(const [id,p] of docs.groups)people.push(participant(id,p.Code,p.Name,p.GroupLabel,p))
-  const headings=['中文姓名',...tickets?columns.filter(k=>!hidden.includes(k)):['家族／家園','護照英文姓','護照英文名','訂票方式','航班','機票','護照',...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
+  const headings=['人員',...tickets?columns.filter(k=>!hidden.includes(k)):['家族／家園','護照英文姓','護照英文名','訂票方式','航班','機票','護照',...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
   const term=query.trim().normalize('NFKC').toLowerCase()
   const matches=people.filter(p=>{
     if(p.row&&['已取消','已退回'].includes(p.row[2])!==!!filters['非有效報名']||!p.row&&filters['非有效報名'])return false
@@ -265,7 +265,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
           return <tbody key={p.id} data-selected={checked.includes(p.id)}><tr>
             {tickets&&<td><Checkbox aria-label={p.name} checked={checked.includes(p.id)} onChange={e=>select(e.target.checked?[...checked,p.id]:checked.filter(id=>id!==p.id))}/></td>}
             {headings.map(k=><td key={k} data-label={tr(k)} data-empty={tickets&&columns.indexOf(k)>=3&&!p.cells[k].replace(/[—\s]/g,'')||undefined}>
-              {k==='中文姓名'?<button className="annual-name" disabled={busy} onClick={e=>{
+              {k==='人員'?<button className="annual-name" disabled={busy} onClick={e=>{
                 anchor.current=e.currentTarget;choose(tickets?'機票':'個人');inspect(p.id)
               }}>{p.name}<small>{p.code}</small></button>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
