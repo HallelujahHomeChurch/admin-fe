@@ -13,7 +13,16 @@ const event = { eventId: uuid(), eventVersion: uuid(), endsAt: '2090-06-01T00:00
   archiveAt: '2090-07-01T00:00:00Z', purgeAt: '2090-08-01T00:00:00Z', published: false, open: false, archived: false }
 const person = { canReview: true, personId: uuid(), label: '甲', revision: uuid(), pending: 'group' }
 const program = { eventVersion: event.eventVersion, reviewed: false }
-const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
+const moreTabs = new Set(['申請審核', '取消待審', '活動設定', '分房與分組', '交通審核', '同行與室友', '報表與統計', '表單與年度複製', '公開資訊'])
+const click = async (name: string) => {
+  if (moreTabs.has(name) && !screen.queryByRole('button', { name })) {
+    const triggers = await screen.findAllByRole('button', { name: '更多' })
+    await userEvent.click(triggers[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name }))
+    return
+  }
+  await userEvent.click(await screen.findByRole('button', { name }))
+}
 function setup(permissions: string[], days = 180, rows = [event]) {
   vi.stubEnv('MODE', 'registration-pilot')
   vi.stubEnv('DEV', true)
@@ -173,7 +182,7 @@ it('copies only selected pages from the exact reviewed source into an empty draf
     form: { ID: uuid(), Pages: [first, { ...first, ID: uuid(), Title: '住宿' }] } }
   api.manageRegistrationProgram.mockImplementation(async id => id === event.eventId ? program :
     { eventVersion: source.eventVersion, revision, reviewed: true, draft })
-  await userEvent.click((await screen.findAllByText('表單與年度複製'))[0])
+  await click('表單與年度複製')
   await click('從其他活動複製')
   await click('選取來源')
   await userEvent.click(await screen.findByLabelText('表單及條件邏輯'))
@@ -294,7 +303,7 @@ it('blocks copy when the selected notice depends on an omitted group', async () 
       annual: true, modules: ['groups', 'notices'], settings: { Groups: [{ ID: id, Kind: 'group', Label: '分組' }],
         Notices: [{ ID: uuid(), Group: id, Body: '上車' }] },
     } })
-  await userEvent.click((await screen.findAllByText('表單與年度複製'))[0])
+  await click('表單與年度複製')
   await click('從其他活動複製')
   await click('選取來源')
   await userEvent.click(await screen.findByLabelText('通知範本'))

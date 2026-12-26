@@ -3,7 +3,7 @@ import { createTicketDraftStore, DraftContext } from './ticket-draft'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
-import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Modal, PaginationBar, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
@@ -17,7 +17,7 @@ import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
 import { WindowMemory } from './window-draft'
 import { denied, directoryMessage } from './window-names'
-import { AnnualLoading } from './AnnualControls'
+import { AnnualLoading, AnnualMore } from './AnnualControls'
 import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
@@ -177,6 +177,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   const [data, setData] = useState<Events>()
   const [error, setError] = useState('')
   const [selection, select] = useState<{event: Events['rows'][number]; tab: Tab}>()
+  const [detailEvent, setDetailEvent] = useState<Events['rows'][number]>()
   const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
@@ -332,37 +333,116 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title={tr("活動報名")} countLabel={(windows ? tr("一般活動") + ' ' : '') + data.total + ' ' + tr("場")}
-      description={windows ? tr("宣教年會、指定會員提前報名與審查請進入「報名排程與名單」。下方列出一般活動。")
-        : tr("依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。")}
       actions={<>
         {windows && <Button variant="primary" onPress={() => schedule(true)}>{tr("報名排程與名單")}</Button>}
         {windows && <AnnualFeeLink api={windows} legacy={grants.finance}/>}
+        {family && <Button variant="secondary" onPress={() => review(true)}>{tr("家屬核實")}</Button>}
         {!blocked && data.maxRetentionDays > 0 && <Button onPress={() => setCreating(true)}>{tr("建立草稿")}</Button>}
       </>} />
-    {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>{tr("家屬核實")}</Button></div>}
     {discarded && <p role="alert">{tr("活動版本已變更或無法重新核對，未還原暫存的編輯內容。")}</p>}
     {!data.intakeEnabled && <p role="status">{windows ? tr("一般活動尚未開放收件。") : tr("系統尚未開放收件。")}</p>}
     {blocked ? <p role="alert">{tr(pilotRetentionWarning)}</p> : data.maxRetentionDays === 0 && <p>{tr("保存期限尚未核准，目前無法建立活動。")}</p>}
-    {!data.total && <p>{windows ? tr("尚無一般活動。") : tr("尚無報名活動。")}</p>}
-    {data.rows.map(event => {
-      const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
-      if (!event.archived && grants.logistics) tabs.push('分房與分組')
-      if (pilot && !event.archived) {
-        tabs.splice(1, 0, '申請審核')
-        if (grants.logistics) tabs.push('交通審核', '同行與室友')
-        tabs.push('報表與統計', '表單與年度複製')
-        if (canShowSurface) tabs.push('公開資訊')
-      }
-      return <AdminSectionCard key={event.eventId} title={eventTitle(event,tr)}
-        description={tr("活動代碼") + ' ' + event.eventId}>
-        <p>{event.archived ? tr("已封存") : event.published ? tr("已發布") : tr("未發布")} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? tr("收件中") : tr("未收件")} · {event.capacity ? tr("名額") + ' ' + event.capacity + ' ' + tr("人") : tr("不限名額")}</p>
-        <p>{tr("預定封存 {0}", taipei(event.archiveAt,tr.locale))}</p>
-        <p>{tr("預定清除 {0}", taipei(event.purgeAt,tr.locale))}</p>
-        <div className="toolbar-actions">{tabs.map(tab =>
-          <Button key={tab} variant="secondary" onPress={() => select({ event, tab })}>{tr(tab)}</Button>
-        )}</div>
-      </AdminSectionCard>
-    })}
+    {!data.total && <p className="schedule-empty">{windows ? tr("尚無一般活動。") : tr("尚無報名活動。")}</p>}
+    {data.rows.length > 0 && <DataTableFrame className="schedule-table-frame">
+      <table className="data-table schedule-table">
+        <thead>
+          <tr>
+            <th>{tr('活動名稱')}</th>
+            <th>{tr('狀態')}</th>
+            <th className="schedule-col-num">{tr('名額')}</th>
+            <th data-sort-excluded="action">{tr('操作')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map(event => {
+            const accepting = data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now()
+            const primaryTabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '現場報到']
+            const secondaryTabs: Tab[] = event.archived ? [] : ['取消待審', '活動設定']
+            if (!event.archived && grants.logistics) secondaryTabs.push('分房與分組')
+            if (pilot && !event.archived) {
+              secondaryTabs.unshift('申請審核')
+              if (grants.logistics) secondaryTabs.push('交通審核', '同行與室友')
+              secondaryTabs.push('報表與統計', '表單與年度複製')
+              if (canShowSurface) secondaryTabs.push('公開資訊')
+            }
+            const moreItems = [
+              ...secondaryTabs.map(tab => ({ id: tab, label: tr(tab), run: () => select({ event, tab }) })),
+              { id: 'details', label: tr('活動詳情'), run: () => setDetailEvent(event) },
+            ]
+            return <tr key={event.eventId}>
+              <td data-column-kind="primary" data-label={tr('活動名稱')}>
+                <button
+                  type="button"
+                  className="schedule-title-btn"
+                  onClick={() => select({ event, tab: primaryTabs[0] })}
+                >
+                  {eventTitle(event, tr)}
+                </button>
+              </td>
+              <td data-label={tr('狀態')}>
+                <div className="schedule-status-group">
+                  <StatusBadge tone={event.archived ? 'neutral' : event.published ? 'success' : 'warning'}>
+                    {event.archived ? tr("已封存") : event.published ? tr("已發布") : tr("未發布")}
+                  </StatusBadge>
+                  {!event.archived && (
+                    <StatusBadge tone={accepting ? 'success' : 'neutral'}>
+                      {accepting ? tr("收件中") : tr("未收件")}
+                    </StatusBadge>
+                  )}
+                </div>
+              </td>
+              <td className="schedule-col-num" data-label={tr('名額')}>
+                {event.capacity ? tr('{0} 人', event.capacity) : tr("不限")}
+              </td>
+              <td className="schedule-col-actions" data-label={tr('操作')}>
+                <div className="schedule-row-actions">
+                  {primaryTabs.map((tab, i) => (
+                    <Button key={tab} size="sm" variant={i === 0 ? 'secondary' : 'ghost'} onPress={() => select({ event, tab })}>
+                      {tr(tab)}
+                    </Button>
+                  ))}
+                  <AnnualMore items={moreItems} />
+                </div>
+              </td>
+            </tr>
+          })}
+        </tbody>
+      </table>
+    </DataTableFrame>}
+    {detailEvent && <Modal
+      isOpen
+      onOpenChange={open => { if (!open) setDetailEvent(undefined) }}
+    >
+      <Modal.Backdrop className="modal-backdrop">
+        <Modal.Container>
+          <Modal.Dialog>
+            <Modal.Header>
+              <Modal.Heading>{tr('活動詳情')}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body>
+              <p className="schedule-modal-subtitle">{eventTitle(detailEvent, tr)}</p>
+              <dl className="schedule-binding-list">
+                <div>
+                  <dt>{tr('活動代碼')}</dt>
+                  <dd><code>{detailEvent.eventId}</code></dd>
+                </div>
+                <div>
+                  <dt>{tr("預定封存 {0}", '')}</dt>
+                  <dd>{taipei(detailEvent.archiveAt, tr.locale)}</dd>
+                </div>
+                <div>
+                  <dt>{tr("預定清除 {0}", '')}</dt>
+                  <dd>{taipei(detailEvent.purgeAt, tr.locale)}</dd>
+                </div>
+              </dl>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="primary" onPress={() => setDetailEvent(undefined)}>{tr('關閉')}</Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>}
     {data.total > pageSize && <PaginationBar page={page} totalPages={Math.ceil(data.total / pageSize)}
       labels={{ previous: tr("上一頁"), next: tr("下一頁") }} onPageChange={go} countLabel={(windows ? tr("一般活動") + ' ' : '') + data.total + ' ' + tr("場")} />}
   </section>
