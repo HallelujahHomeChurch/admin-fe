@@ -1434,7 +1434,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   }
 })
 
-it('starts fresh ticket and passport reads together and waits for the authorized overseas identity',async()=>{
+it('waits for the fresh passport roster before requesting tickets for overseas identities',async()=>{
   const active={...event,ticketRegistrationEnabled:true}
   const table=roster([])
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
@@ -1448,7 +1448,8 @@ it('starts fresh ticket and passport reads together and waits for the authorized
   render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
     passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
-  await waitFor(()=>expect(officeView).toHaveBeenCalledOnce())
+  await waitFor(()=>expect(overseas).toHaveBeenCalledOnce())
+  expect(officeView).not.toHaveBeenCalled()
   expect(screen.queryByRole('table')).toBeNull()
   finish([{Entry:id.entryId,Subject:id.subjectId,Group:crypto.randomUUID(),GroupLabel:'測試團',Code:code,Name:'合成旅客'}])
   const grid=within(await screen.findByRole('table'))

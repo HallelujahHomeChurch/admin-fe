@@ -80,16 +80,10 @@ function summaries(result: unknown): Person[] {
   })
 }
 
-function guestIdentities(rows: Person[]) {
-  return rows.filter(p => p.Group !== member).map(({Entry, Subject, Code, Name, GroupLabel}) =>
-    ({Entry, Subject, Code, Name, GroupLabel}))
-}
-
 export function useAnnualRoster(access: PassportAccess | undefined, table: OfficeTable) {
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
   const [loaded, show] = useState<Person[]>()
-  const [attempt, retry] = useState(0)
   const [notice, tell] = useState('')
   const rows = usePassportRows(access ? (loaded ?? []) : [])
   const active = useRef<AbortController | null>(null)
@@ -109,7 +103,6 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
       if (request.signal.aborted || !visible()) return
       show(next)
       if (saved) tell('已更新個人護照期限。')
-      return guestIdentities(next)
     } catch {
       if (!request.signal.aborted)
         fail(saved ? '已儲存，請重新載入清單。' : '無法讀取護照資料，請重新載入清單。')
@@ -121,11 +114,8 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
     show(undefined)
     tell(message)
   }
-  const initial = useRef<ReturnType<typeof load> | null>(null)
   const start = useEffectEvent(() => {
-    const pending = load()
-    initial.current = pending
-    void pending.finally(() => { if (initial.current === pending) initial.current = null })
+    void load()
   })
   const enabled = !!access
   // Silent renewals replace the table without remounting the annual desk.
@@ -136,9 +126,8 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
     return () => {
       active.current?.abort()
       active.current = null
-      initial.current = null
     }
-  }, [enabled,table,attempt])
+  }, [enabled,table])
   const members = new Map(rows.filter((p) => p.Group === member).map((p) => [passportKey(p), p]))
   const groups = new Map(rows.filter((p) => p.Group !== member).map((p) => [passportKey(p), p]))
   function lookup(code: string) {
@@ -149,7 +138,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
     <p role="status">
       {tr(notice)}{' '}
       {!loaded && (
-        <Button variant="ghost" onPress={() => retry(n => n + 1)}>
+        <Button variant="ghost" onPress={() => void load()}>
           {tr('重新載入')}
         </Button>
       )}
@@ -168,7 +157,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
               p={p}
               busy={busy}
               fail={fail}
-              reload={async () => { await load(true) }}
+              reload={() => load(true)}
             />
           )}
         </>
@@ -177,7 +166,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   }
   // The same authorized response supplies roster identities. Trip edits do
   // not depend on the presence, validity or deadline of a passport.
-  const identities = guestIdentities(rows)
-  const readIdentities = () => initial.current ?? Promise.resolve(identities)
-  return {groups, identities, readIdentities, attempt, lookup, detail, message, reload:()=>load(), loading: !!access && !loaded && !notice}
+  const identities = Array.from(groups.values(), ({Entry, Subject, Code, Name, GroupLabel}) =>
+    ({Entry, Subject, Code, Name, GroupLabel}))
+  return {groups, identities, lookup, detail, message, reload:()=>load(), loading: !!access && !loaded && !notice}
 }
