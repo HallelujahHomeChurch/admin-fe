@@ -120,7 +120,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
     return participant(ref?keyOf(ref):code,code,row[1],affiliation(table.affiliations?.[code]),docs.lookup(code),row)
   })
   for(const [id,p] of docs.groups)people.push(participant(id,p.Code,p.Name,p.GroupLabel,p))
-  const headings=['中文姓名',...tickets?columns.filter(k=>!hidden.includes(k)):['家族／家園','護照英文姓名','訂票方式','航班','機票','護照',...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
+  const headings=['中文姓名',...tickets?columns.filter(k=>!hidden.includes(k)):['家族／家園','護照英文姓','護照英文名','訂票方式','航班','機票','護照',...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
   const term=query.trim().normalize('NFKC').toLowerCase()
   const matches=people.filter(p=>{
     if(p.row&&['已取消','已退回'].includes(p.row[2])!==!!filters['非有效報名']||!p.row&&filters['非有效報名'])return false
