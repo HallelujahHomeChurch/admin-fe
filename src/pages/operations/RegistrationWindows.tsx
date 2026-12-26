@@ -7,7 +7,8 @@ import {useEffectEvent} from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
-import { Button, DataTableFrame, Modal, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { FeeEntry } from './fees/entry'
 import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -76,6 +77,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const annualFees=feeMode==='office'
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [sort, setSort] = useState<{ key: 'title' | 'dates' | 'window' | 'liveCount' | 'status'; direction: SortDirection } | null>(null)
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<{ item: Summary; copy: boolean }>()
   const [editor, open] = useState<Editor>()
@@ -227,9 +229,27 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     ...phases.map(id => ({ id, label: tr(phaseLabel[id]), count: counts[id] ?? 0 })),
     ...(counts.intake ? [{ id: 'intake', label: tr('暫停新報名'), count: counts.intake }] : []),
   ]
-  const matches = list?.filter(item => pending || (
+  const filtered = list?.filter(item => pending || (
     (!status || state(item) === status) && item.title.toLowerCase().includes(search.trim().toLowerCase())
   )).sort((a, b) => phases.indexOf(a.phase) - phases.indexOf(b.phase) || Date.parse(a.opensAt) - Date.parse(b.opensAt))
+  const matches = filtered && sort
+    ? sortTableRows(filtered, item => ({
+        title: item.title,
+        dates: Date.parse(('startsAt' in item && typeof item.startsAt === 'string' ? item.startsAt : undefined) ?? item.endsAt) || 0,
+        window: Date.parse(item.opensAt) || 0,
+        liveCount: typeof item.liveCount === 'number' ? item.liveCount : -1,
+        status: phases.indexOf(item.phase),
+      })[sort.key], sort.direction, tr.locale)
+    : filtered
+  const sortHeader = (key: 'title' | 'dates' | 'window' | 'liveCount' | 'status', label: string, className?: string, firstDirection: SortDirection = 'asc') => (
+    <SortableColumnHeader
+      className={className}
+      direction={sort?.key === key ? sort.direction : undefined}
+      onSort={() => setSort(current => nextSort(current, key, firstDirection))}
+    >
+      {label}
+    </SortableColumnHeader>
+  )
   return <AdminEditorPageLayout className="registration-roster registration-windows-page" title={tr("報名排程與名單")}
     actions={<>
       {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
@@ -290,11 +310,11 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           <table className="data-table schedule-table">
             <thead>
               <tr>
-                <th>{tr('活動名稱')}</th>
-                <th>{tr('活動日期')}</th>
-                <th>{tr('報名期間')}</th>
-                <th className="schedule-col-num">{tr('已報名')}</th>
-                <th>{tr('狀態')}</th>
+                {sortHeader('title', tr('活動名稱'))}
+                {sortHeader('dates', tr('活動日期'))}
+                {sortHeader('window', tr('報名期間'))}
+                {sortHeader('liveCount', tr('已報名'), 'schedule-col-num', 'desc')}
+                {sortHeader('status', tr('狀態'))}
                 <th data-sort-excluded="action">{tr('操作')}</th>
               </tr>
             </thead>

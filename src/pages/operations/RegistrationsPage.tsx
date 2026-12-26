@@ -3,7 +3,8 @@ import { createTicketDraftStore, DraftContext } from './ticket-draft'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
-import { Button, DataTableFrame, Modal, PaginationBar, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Modal, PaginationBar, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
@@ -178,6 +179,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   const [error, setError] = useState('')
   const [selection, select] = useState<{event: Events['rows'][number]; tab: Tab}>()
   const [detailEvent, setDetailEvent] = useState<Events['rows'][number]>()
+  const [eventSort, setEventSort] = useState<{ key: 'title' | 'status' | 'capacity'; direction: SortDirection } | null>(null)
   const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
@@ -331,6 +333,22 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
     </>
   }
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
+  const sortedRows = eventSort
+    ? sortTableRows(data.rows, event => ({
+        title: eventTitle(event, tr),
+        status: event.archived ? 2 : event.published ? 0 : 1,
+        capacity: event.capacity ?? Number.MAX_SAFE_INTEGER,
+      })[eventSort.key], eventSort.direction, tr.locale)
+    : data.rows
+  const eventSortHeader = (key: 'title' | 'status' | 'capacity', label: string, className?: string) => (
+    <SortableColumnHeader
+      className={className}
+      direction={eventSort?.key === key ? eventSort.direction : undefined}
+      onSort={() => setEventSort(current => nextSort(current, key, 'asc'))}
+    >
+      {label}
+    </SortableColumnHeader>
+  )
   return <section className="page-stack registration-roster">
     <AdminPageHeader title={tr("活動報名")} countLabel={(windows ? tr("一般活動") + ' ' : '') + data.total + ' ' + tr("場")}
       actions={<>
@@ -347,14 +365,14 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
       <table className="data-table schedule-table">
         <thead>
           <tr>
-            <th>{tr('活動名稱')}</th>
-            <th>{tr('狀態')}</th>
-            <th className="schedule-col-num">{tr('名額')}</th>
+            {eventSortHeader('title', tr('活動名稱'))}
+            {eventSortHeader('status', tr('狀態'))}
+            {eventSortHeader('capacity', tr('名額'), 'schedule-col-num')}
             <th data-sort-excluded="action">{tr('操作')}</th>
           </tr>
         </thead>
         <tbody>
-          {data.rows.map(event => {
+          {sortedRows.map(event => {
             const accepting = data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now()
             const primaryTabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '現場報到']
             const secondaryTabs: Tab[] = event.archived ? [] : ['取消待審', '活動設定']
