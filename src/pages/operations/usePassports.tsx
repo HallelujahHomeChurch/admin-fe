@@ -9,6 +9,7 @@ import {useStaffCopy} from '../../preferences/staff-copy'
 import {registrationId} from './registration-receipts'
 import {passportStatus, usePassportRows, type PassportStatus} from './passport-status'
 import {useVisibleOffice} from './office-session'
+import {passportNameParts, type PassportNameParts} from './passport-name'
 
 export function overseasManagement(api: ReturnType<typeof useAuth>['api'], event: AnnualEvent) {
   if (!api || !('overseas' in api) || typeof api.overseas !== 'function' || !registrationId(event.authorityId) ||
@@ -26,6 +27,7 @@ export type Person = {
   Code: string
   Name: string
   EnglishName?: string
+  NameParts?: PassportNameParts
   GroupLabel: string
   Status: PassportStatus
   Missing?: string[]
@@ -65,11 +67,13 @@ function summaries(result: unknown): Person[] {
     const status = supported && Date.parse(row.PassportUntil) > 0 ? passportStatus(row.Status) : 'unverified'
     const verified =
       status !== 'unverified' && registrationId(row.Revision) && Number.isFinite(Date.parse(row.PassportUntil))
+    const canRead = verified && row.CanRead === true
     return {
       ...row,
       Status: status,
-      EnglishName: verified && row.CanRead === true && typeof row.EnglishName === 'string' ? row.EnglishName : undefined,
-      CanRead: verified && row.CanRead === true,
+      EnglishName: canRead && typeof row.EnglishName === 'string' ? row.EnglishName : undefined,
+      NameParts: canRead ? passportNameParts(row.NameParts) : undefined,
+      CanRead: canRead,
       CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
     }

@@ -16,7 +16,6 @@ import {useRosterBalancesState} from './fees/useRosterBalances'
 import {affiliation,minor} from './Affiliation'
 import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
-import {passengerPassportParts,type Passenger} from './ticket-tools'
 import {keyOf,exportTrips} from './itinerary'
 import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
 import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
@@ -91,7 +90,6 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     change(emptyNote)
   })
   const {statuses:balances,loading:balancesLoading}=useRosterBalancesState(table,tab==='名單')
-  const [passengers,publish]=useState<Passenger[]>([])
   const [ticketDeskLoading,setTicketDeskLoading]=useState(false)
   const [hidden,hideColumns]=useState(readColumns)
   const [columnsOpen,configure]=useState(false)
@@ -120,16 +118,16 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   const anchor=useRef<HTMLElement|null>(null)
   const grid=useRef<HTMLTableElement|null>(null)
   const trips=new Map((service.data?.rows as Registration[]|undefined)?.map(p=>[keyOf(p),p]))
-  const names=new Map(passengers.map(p=>[p.code,p]))
   function participant(id:string,code:string,name:string,group:string,doc?:Person,row?:string[]):Participant{
     const trip=trips.get(id)
-    const passenger=names.get(code)
-    const parts=passenger&&passengerPassportParts(passenger)
-    const english=[parts?.surname,parts?.givenNames].filter(Boolean).join(' ')||doc?.EnglishName||''
+    const parts=doc?.NameParts
+    const english=doc?.EnglishName||''
     const age=minor(table.ages?.[code])
     const title=name+(age?`（${age}）`:'')
     return {id,name:title,code,group,doc,row,trip,english,cells:{
-      人員:title,'家族／家園':group,護照:passport(doc),護照英文姓:parts?.surname??'',護照英文名:parts?.givenNames??'',
+      人員:title,'家族／家園':group,護照:passport(doc),
+      護照英文姓:parts?.blank==='family'?tr('已確認留空'):parts?.surname??'',
+      護照英文名:parts?.blank==='given'?tr('已確認留空'):parts?.givenNames??'',
       護照英文姓名:english,住宿:table.stays?.[code]?.room??'',費用:balances?.get(code)??'',...ticketCells(trip,payers,tr),
     }}
   }
@@ -311,7 +309,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       </div>
       <AppliedFilters items={appliedItems} clear={()=>{filter({});go(1)}}/>
     </div>
-    <RegistrationTools.Provider value={{show:publish,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
+    <RegistrationTools.Provider value={{setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
           {ticketDesk(hide)}
