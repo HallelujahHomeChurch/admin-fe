@@ -18,7 +18,7 @@ import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
 import { WindowMemory } from './window-draft'
 import { denied, directoryMessage } from './window-names'
-import { AnnualLoading, AnnualMore } from './AnnualControls'
+import { AnnualLoading, AnnualMore, AnnualReturn } from './AnnualControls'
 import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
@@ -115,6 +115,7 @@ function RegistrationSession(props: Session) {
     // A single restoration can dispatch both visibilitychange and pageshow.
     let suspended = document.hidden
     function suspend() {
+      if (suspended) return
       memory.suspend()
       suspended = true
       setHidden(true)
@@ -142,7 +143,8 @@ function RegistrationSession(props: Session) {
       document.removeEventListener('visibilitychange', resume)
     }
   }, [memory,feeMemory,draftStore])
-  if (hidden) return null
+  if (hidden) return state !== 'locked' && typeof route.current === 'object' && clock.navigation && !feeMemory.location
+    ? <OfficeClock.Provider value={clock}><AnnualReturn/></OfficeClock.Provider> : null
   if(state==='locked')return <AdminSectionCard title={tr('閒置已滿 15 分鐘，已隱藏資料並清除暫存。')}>
     <Button onPress={()=>{clock.restart();setRevision(n=>n+1)}}>{tr('重新確認權限')}</Button>
   </AdminSectionCard>
@@ -279,7 +281,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
     : <p role="alert">{tr("此環境未啟用單場工作台。")}</p>
   if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route} memory={memory} directory={api} directoryAllowed={directoryAllowed} verify={verify}
     grants={grants} api={windows} client={client} events={data?.rows??[]} loadImports={data ? undefined : loadImports} back={() => { route.current = 'overview'; reload() }} />
-  if (!data) return <AnnualLoading/>
+  if (!data) return typeof route.current === 'object' ? <AnnualReturn/> : <AnnualLoading/>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
     try { return await request }

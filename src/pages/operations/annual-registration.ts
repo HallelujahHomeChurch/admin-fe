@@ -1,7 +1,8 @@
 import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
-import {keyOf,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
+import {keyOf,travelers,type Leg,type Traveler,type Change} from './itinerary'
 import type {ItineraryAccess} from './ItineraryDesk'
+import type {useAnnualRoster} from './usePassports'
 import type {OfficeTable} from './office-rows'
 import {useVisibleOffice} from './office-session'
 import {useDeskAccess} from './useOfficeAccess'
@@ -37,7 +38,7 @@ export function ticketRestriction(p?:Registration){
   }
 }
 
-export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void){
+export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,{readIdentities,attempt}:ReturnType<typeof useAnnualRoster>,discard:()=>void){
   const {api:account}=useAuth()
   const visible=useVisibleOffice()
   const {waiting,stop}=useOfficeCooldown()
@@ -63,15 +64,17 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
     try{
       const binding={authorityId,eventId,eventVersion,assignmentId}
+      // Fetch independently, but never join tickets to an unverified or previous roster.
+      const identities=readIdentities()
       const proofId=await issuer.challenge({...binding,action:'roster'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
       const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form}}
-      const result=await api.officeView(body,signal)
+      const [result,guests]=await Promise.all([api.officeView(body,signal),identities])
       signal.throwIfAborted()
-      if(!visible())throw Error()
-      const next=travelers(result,table,guests,person)
+      if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
+      const next=travelers(result,table,guests??[],person)
       for(const row of next.rows as Registration[]){
         if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
@@ -87,20 +90,20 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(active.current===controller)active.current=null
     }
   }
-  async function reload(){
+  async function reload(current=()=>true){
     fail('')
-    try{show(await request('tickets'))}catch{fail('無法載入機票資料，請重新查詢。')}
+    try{
+      const next=await request('tickets')
+      if(current())show(next)
+    }catch{if(current())fail('無法載入機票資料，請重新查詢。')}
   }
   const load=useEffectEvent(reload)
-  const ready=!loading
-  const {eventId,eventVersion}=table
-  useLayoutEffect(()=>{
-    if(ready&&!active.current)void load()
-  },[ready,eventId,eventVersion,event.authorityId,event.assignmentId])
   useLayoutEffect(()=>{
     show(undefined)
-    return ()=>{active.current?.abort();active.current=null;batchRetry.current=undefined}
-  },[eventId,eventVersion,event.authorityId,event.assignmentId])
+    let current=true
+    void load(()=>current)
+    return ()=>{current=false;active.current?.abort();active.current=null;batchRetry.current=undefined}
+  },[table,attempt,event.authorityId,event.assignmentId])
   const expire=useEffectEvent(clear)
   useEffect(()=>{
     if(!data)return
@@ -119,5 +122,5 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     show(await request('batch',undefined,undefined,batchRetry.current.id,people))
     batchRetry.current=undefined
   }
-  return {data,error,reload,save,registerBatch,exportAll:()=>request('export')}
+  return {data,error,reload:()=>reload(),save,registerBatch,exportAll:()=>request('export')}
 }

@@ -72,7 +72,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const [expanded, expand] = useState<Row>()
   const [stay, setStay] = useState(false)
   const [page, go] = useState(1)
-  const [data, load] = useState<Awaited<ReturnType<typeof api.desk>>>()
+  const [basicData, load] = useState<Awaited<ReturnType<typeof api.desk>>>()
   const [error, fail] = useState('')
   const [message, notify] = useState('')
   const [action, confirm] = useState<Action>()
@@ -112,6 +112,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   } as const
   const canChange = event.controlVersion && (!assigned || !event.paused) && typeof api.pause === 'function'
   const officeEnabled = !basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
+  // On return the fresh authorized summary already tells us to open the protected roster.
+  const resumeRoster = modern && restored && officeEnabled && !version && event.liveCount > 0
+  const data = resumeRoster ? {total: event.liveCount, rows: []} : basicData
   const office = officeEnabled && !!data?.total
   function discard(hidden: boolean) {
     request.current?.abort()
@@ -131,7 +134,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   useEffect(() => {
     const c = new AbortController()
     request.current = c
-    if (event.paused || stay || error || document.hidden) return () => c.abort()
+    if (resumeRoster || event.paused || stay || error || document.hidden) return () => c.abort()
     api.desk({ authorityId:event.authorityId, assignmentId:event.assignmentId, eventId, mode, page, size }, c.signal).then(result => {
       if (c.signal.aborted) return
       if (result.rows.some(row => row.mode !== mode || !registrationId(row.entryId) || !registrationId(row.entryVersion))) throw Error()
@@ -141,7 +144,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       else load(officeEnabled ? { ...result, rows: [] } : result)
     }).catch(() => { if (!c.signal.aborted) fail("無法核對名單，請返回排程後重新載入。") })
     return () => c.abort()
-  }, [api, eventId, event.authorityId,event.assignmentId, event.paused, page, version, stay, error, officeEnabled])
+  }, [api, eventId, event.authorityId,event.assignmentId, event.paused, page, version, stay, error, officeEnabled, resumeRoster])
 
   async function submit() {
     const signal = request.current?.signal
