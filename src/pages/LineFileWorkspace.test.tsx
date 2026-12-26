@@ -447,15 +447,15 @@ it('labels UUID photos with Taiwan receipt time and a searchable suffix while re
 })
 
 it.each(['download_failed', 'download_window_closed'])(
-  'explains how to recover unsupported slides instead of suggesting the same upload (%s)',
+  'explains recovery for a failed supported PPTX download (%s)',
   async (reason) => {
     const slides = { ...file, name: 'Slides.PPTX', status: 'failed', itemId: null, reason, canRemove: false }
     server(() => Response.json({ files: [slides], hasMore: false }))
     render(page())
-    const advice = /請改傳 PDF/
+    const advice = /PPTX.*25 MiB.*原群組/
     await screen.findByText(advice)
     fireEvent.click(screen.getByRole('button', { name: slides.name }))
     expect(screen.getByText(advice)).toBeTruthy()
-    expect(screen.queryByText(/請群組成員重新上傳/)).toBeNull()
+    expect(screen.queryByText(/不支援此簡報格式/)).toBeNull()
   },
 )
