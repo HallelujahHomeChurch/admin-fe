@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {Image as ImageIcon} from 'lucide-react'
+import {PassportPhoto} from './PassportPhoto'
 import {Button} from '@hallelujahhomechurch/ui'
 import {registrationId} from './registration-receipts'
 import {passportDocumentParts, passportName} from './passport-name'
@@ -45,53 +45,9 @@ export function PassportDetail({
   const [selected, select] = useState<Action>()
   const [doc, reveal] = useState<DocumentFields>()
   const [until, change] = useState('')
-  const [photoVersion, setPhotoVersion] = useState<string>()
-  const [photoStatus, photoState] = useState<'loading'|'missing'|'available'|'failed'>('loading')
-  const [image, showImage] = useState<string>()
-  const [photoBusy, setPhotoBusy] = useState(false)
-  const photoRequest = useRef<AbortController | null>(null)
   const active = useRef<AbortController | null>(null)
   const expires = Date.parse(until + '+08:00')
   const later = expires > Math.max(Date.now(), Date.parse(p.PassportUntil)) && expires <= Date.parse(endsAt)
-
-  useEffect(() => {
-    showImage(undefined)
-    setPhotoVersion(undefined)
-    photoState('loading')
-    if (!p.CanReadPhoto) return
-    const controller = new AbortController()
-    const request = {Action:'passportPhotoStatus',Event:event,Version:version,Assignment:assignment,Entry:p.Entry,Subject:p.Subject,Expected:p.Revision}
-    void api.overseas(request,controller.signal).then(value => {
-      if(controller.signal.aborted)return
-      const state=value as {present?:boolean;version?:string}
-      if(state.present===false){photoState('missing');return}
-      if(!state.present || !registrationId(state.version))throw Error()
-      setPhotoVersion(state.version)
-      photoState('available')
-    }).catch(()=>{if(!controller.signal.aborted)photoState('failed')})
-    return () => {controller.abort();photoRequest.current?.abort();photoRequest.current=null}
-  },[api,event,version,assignment,p.Entry,p.Subject,p.Revision,p.CanReadPhoto])
-
-  async function openPhoto() {
-    if(!photoVersion || photoRequest.current || !visible())return
-    const controller=new AbortController()
-    photoRequest.current=controller
-    setPhotoBusy(true)
-    try {
-      const state=await api.overseas({Action:'passportPhotoRead',Event:event,Version:version,Assignment:assignment,Entry:p.Entry,Subject:p.Subject,Expected:p.Revision,AttachmentVersion:photoVersion},controller.signal) as {version?:string;imageBase64?:string}
-      if(controller.signal.aborted || !visible())return
-      if(state.version!==photoVersion || !state.imageBase64 || !/^[A-Za-z0-9_-]+$/.test(state.imageBase64))throw Error()
-      showImage('data:image/jpeg;base64,'+state.imageBase64.replace(/-/g,'+').replace(/_/g,'/'))
-    }catch{if(!controller.signal.aborted){photoState('failed');showImage(undefined)}}
-    finally{if(photoRequest.current===controller){photoRequest.current=null;setPhotoBusy(false)}}
-  }
-  useEffect(()=>{
-    if(!image)return
-    const clear=()=>showImage(undefined)
-    const timeout=setTimeout(clear,Math.max(0,Math.min(60000,Date.parse(endsAt)-Date.now())))
-    document.addEventListener('visibilitychange',clear)
-    return()=>{clearTimeout(timeout);document.removeEventListener('visibilitychange',clear)}
-  },[image,endsAt])
 
   function reset() {
     select(undefined)
@@ -170,12 +126,13 @@ export function PassportDetail({
     <section className="sentry-block" data-sentry-block="" aria-busy={working}>
       <div className="toolbar-actions">
         <h4 className="annual-block-title">{tr('護照')}</h4>
-        {photoVersion && <Button variant="ghost" aria-label={tr('預覽護照照片')} isDisabled={photoBusy}
-          className="min-h-11 min-w-11 rounded-full" onPress={()=>void openPhoto()}><ImageIcon size={20} aria-hidden="true"/></Button>}
+        {p.CanReadPhoto && (
+          <PassportPhoto
+            key={[event, version, assignment, p.Entry, p.Subject, p.Revision, endsAt].join('/')}
+            api={api} event={event} version={version} assignment={assignment} endsAt={endsAt} p={p}
+          />
+        )}
       </div>
-      {p.CanReadPhoto && photoStatus==='missing' && <p>{tr('未附照片')}</p>}
-      {p.CanReadPhoto && photoStatus==='failed' && <p role="alert">{tr('無法讀取護照照片')}</p>}
-      {image && <div className="passport-detail"><img src={image} alt={tr('護照照片')} style={{maxWidth:'100%'}}/><Button variant="ghost" onPress={()=>showImage(undefined)}>{tr('關閉')}</Button></div>}
       <p>
         {tr(passportLabels[p.Status])}
         {p.Status!=='provided'&&Array.isArray(p.Missing)&&p.Missing.map(key=>{
