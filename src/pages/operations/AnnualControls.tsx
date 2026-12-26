@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { createPortal } from 'react-dom'
 import { useAdminHeader } from '../../components/admin-header-context'
 import { OfficeClock } from './office-session'
+import { FeeReturn } from './fees/entry'
 import { AnnualWorkspace } from './annual-context'
 import { AnnualTabs } from './AnnualTabs'
 import { Button, Menu, Skeleton } from '@hallelujahhomechurch/ui'
@@ -31,7 +32,7 @@ export function AnnualReturn() {
   const header = useAdminHeader()
   const workspace = useContext(AnnualWorkspace)
   const tab = useContext(OfficeClock)?.navigation?.position.tab
-  if (!tab || tab === '報名表單') return <AnnualLoading/>
+  if (useContext(FeeReturn) || !tab || tab === '報名表單') return <AnnualLoading/>
   const nav = <AnnualTabs tab={tab} disabled/>
   const tabs = <div className="annual-header-tabs">{nav}</div>
   return <>

@@ -113,7 +113,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const canChange = event.controlVersion && (!assigned || !event.paused) && typeof api.pause === 'function'
   const officeEnabled = !basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
   // On return the fresh authorized summary already tells us to open the protected roster.
-  const resumeRoster = modern && restored && officeEnabled && !version && event.liveCount > 0
+  const resumeRoster = modern && restored && !sameDesk && officeEnabled && !version && event.liveCount > 0
   const data = resumeRoster ? {total: event.liveCount, rows: []} : basicData
   const office = officeEnabled && !!data?.total
   function discard(hidden: boolean) {
