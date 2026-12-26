@@ -853,6 +853,15 @@ body {
   color: var(--color-danger);
 }
 
+/* The search control already draws the focus ring around the entire field. */
+.hhc-search-input__control input:focus {
+  box-shadow: none;
+}
+
+.hhc-search-input__control button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Header Expandable Searchbar (compact 38px console density) */
 
 .hhc-expandable-search {

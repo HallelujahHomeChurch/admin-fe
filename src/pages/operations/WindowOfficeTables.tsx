@@ -1,6 +1,5 @@
 import { overseasManagement } from './usePassports'
 import { AnnualLoading } from './AnnualControls'
-import { OperationsSearch } from './OperationsSearch'
 import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
 import { PassportNameRows } from './PassportNameRows'
 import {OfficeClock,useVisibleOffice} from './office-session'
@@ -19,7 +18,7 @@ import './office-sort.css'
 import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
+import { SearchInput, Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
 import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { TicketDesk } from './TicketDesk'
@@ -591,7 +590,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         {table.view==='roster' && task==='待核對' && grants.documents && <Button isDisabled={disabled} onPress={()=>run('missing')}>{tr("前往逐人核對")}</Button>}
         {table.view==='roster' && table.rows.length>=9000 && <p role="alert">{tr("名冊接近一萬人，請先確認全場匯出與逐人核對方式。報名名額不受影響。")}</p>}
         {!!changed.size && <p role="alert">{tr("已交付資料異動，請停用舊檔。已購票者請人工核對。")}</p>}
-        <OperationsSearch label={tr("搜尋本表")} placeholder={tr("搜尋本表")} value={query} disabled={busy} onChange={value=>{
+        <SearchInput hideLabel clearLabel={tr('清除搜尋')} label={tr("搜尋本表")} placeholder={tr("搜尋本表")} value={query} isDisabled={busy} onChange={value=>{
           typeQuery(value)
           filter(undefined)
           expand(undefined)

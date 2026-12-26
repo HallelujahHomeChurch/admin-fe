@@ -250,6 +250,10 @@ it('keeps focus in search when a page request is superseded', async () => {
   await screen.findByRole('button', { name: '核對通知對象（1 人）' })
   expect(query.mock.lastCall?.[0].page).toBe(1)
   expect(screen.getByLabelText('搜尋姓名')).toHaveFocus()
+  await user.click(screen.getByRole('button', { name: '清除搜尋' }))
+  await screen.findByRole('button', { name: '下一頁' })
+  expect(query.mock.lastCall?.[0]).toMatchObject({ page: 1, search: '' })
+  expect(screen.getByLabelText('搜尋姓名')).toHaveFocus()
 })
 
 it('refreshes the selected page after collection and never offers settled or read-only rows', async () => {

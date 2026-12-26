@@ -31,6 +31,12 @@ function setup(filter:string,target?:typeof person){
 it('only shows overseas passengers, opens a full-key detail and never sends a ticket purchase',async()=>{
   const api=setup('overseas')
   expect(await screen.findByText('Sam')).toBeVisible()
+  const filter=screen.getByRole('searchbox')
+  fireEvent.change(filter,{target:{value:'其他團'}})
+  expect(screen.queryByText('Sam')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'清除搜尋'}))
+  expect(filter).toHaveFocus()
+  expect(screen.getByText('Sam')).toBeVisible()
   expect(screen.queryByText('王小美')).toBeNull()
   fireEvent.click(screen.getByText('登記機票'))
   await screen.findByRole('dialog')

@@ -1,6 +1,5 @@
-import { OperationsSearch } from '../OperationsSearch'
 import { useMemo, useState } from 'react'
-import { Button } from '@hallelujahhomechurch/ui'
+import { SearchInput, Button } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../../preferences/staff-copy'
 import { ticketPosting, actions, legs, mayWrite, totalKeys, totalsLabels, type Action, type Command, type FeeGrants, type View } from './ledger'
 import { method, money, originals, reasons } from './statement'
@@ -38,7 +37,7 @@ export function FeeHistory({allowTicketPosting,view,person,code,grants,disabled,
   const visible=needle?entries.filter(e=>[e.id,...e.related].some(f=>f?.toLowerCase().includes(needle))):entries
   return <details className="fee-history" onToggle={event=>show(event.currentTarget.open)}>
     <summary>{tr(code?'此人歷次登記':'歷次登記')} · {entries.length}</summary>
-    {!code&&<OperationsSearch label={tr('查詢紀錄')} placeholder={tr('搜尋交易碼、訂單碼、人員代號或操作編號')} value={query} onChange={search}/>}
+    {!code&&<SearchInput hideLabel clearLabel={tr('清除搜尋')} label={tr('查詢紀錄')} placeholder={tr('搜尋交易碼、訂單碼、人員代號或操作編號')} value={query} onChange={search}/>}
     <div className="fee-scroll">
       {visible.map(({item:e,id,order,payer,voided})=>{
         const passengers=[...new Set(e.lines?.map(line=>line.code))]

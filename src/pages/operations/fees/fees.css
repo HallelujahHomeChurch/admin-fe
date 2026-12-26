@@ -24,7 +24,7 @@
   flex-wrap: wrap;
   gap: .5rem;
 }
-.annual-fees :is(input,select):where(:not(.resource-directory-search input)), .fee-form :is(input:not([type="checkbox"]),select):where(:not(.resource-directory-search input)) {
+.annual-fees :is(input,select):where(:not(.hhc-search-input input)), .fee-form :is(input:not([type="checkbox"]),select):where(:not(.hhc-search-input input)) {
   box-sizing: border-box;
   min-width: 0;
   min-height: 40px;
@@ -36,7 +36,7 @@
   background: var(--admin-surface-raised);
   font: inherit;
 }
-.annual-fees :is(button,input,select,summary):focus-visible, .fee-form :is(button,input,select):focus-visible {
+:is(.annual-fees, .fee-form) :is(button,input,select,summary):focus-visible:where(:not(.hhc-search-input *)) {
   outline: 2px solid var(--hhc-primary);
   outline-offset: 2px;
 }
@@ -73,7 +73,7 @@
 .annual-fees :is(.fee-message,.fee-exceptions), .fee-form [role="alert"] { padding:.65rem .9rem; border-radius:var(--admin-radius-md); }
 .annual-fees summary { cursor:pointer; padding:.4rem 0; }
 .annual-fees .fee-scroll { max-height:16rem; overflow:auto; }
-.annual-fees .fee-history input { width:100%; margin-block:.6rem; }
+.annual-fees .fee-history .hhc-search-input { width:100%; margin-block:.6rem; }
 .fee-history details { border-top:1px solid var(--admin-border); padding:.4rem; }
 .fee-find input { flex:1 1 12rem; max-width:26rem; }
 .fee-table { border-collapse:collapse; width:100%; font-size:.88rem; }
