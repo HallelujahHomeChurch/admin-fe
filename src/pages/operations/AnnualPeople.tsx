@@ -67,7 +67,7 @@ function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:st
 const emptyNote={text:'',correction:'new'}
 export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,verify,download,hide}:Props){
   const tr=useStaffCopy()
-  const {initialTab,onTab,fees}=useContext(AnnualWorkspace)
+  const {initialTab,onTab,fees,openSettings}=useContext(AnnualWorkspace)
   const [tab,setTab]=useState<'名單'|'訂票'|'護照'>(initialTab==='訂票'?'訂票':'名單')
   const tickets=tab==='訂票'
   const docs=useAnnualRoster(passports,table)
@@ -236,7 +236,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
         {tickets&&<div className="annual-ticket-tools-slot" ref={setTicketOpsSlot}/>}
         {tickets&&<Button variant="secondary" onPress={()=>configure(true)}><Columns3 size={16} aria-hidden/>{tr('欄位')}</Button>}
         {!tickets&&download&&<Button variant="secondary" onPress={download}><Download size={16} aria-hidden/>{tr('匯出名單')}</Button>}
-        <AnnualMore items={[{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
+        <AnnualMore items={[...(openSettings?[{id:'settings',label:tr('設定'),run:openSettings}]:[]),{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
       </div>
       <AppliedFilters items={appliedItems} clear={()=>{filter({});go(1)}}/>
     </div>

@@ -226,7 +226,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,tabs,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
+      <AnnualWorkspace.Provider value={{target,tabs,edit,openSettings:modern&&!action&&!error&&!studio?()=>setSettings(true):undefined,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {!modern && studio ? <>
         <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>leaveStudio(()=>setEditing(false))}>返回名單</Button><strong>報名表單</strong></nav>
         <Studio guard={studioGuard} api={api} event={event}/>
@@ -293,13 +293,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {createPortal(<>
         {backButton}
         <h1 className="admin-header-workspace-title" title={event.title}>{event.title}</h1>
-        <div className="annual-header-tabs" ref={setTabs}/>
       </>, header.leading!)}
-      {header.actions && createPortal(<>
-        {showFees && (!office && !!data) && !studio && !action && <Button isDisabled={busy} onPress={()=>showFees(event,undefined,annualFees)}>{tr("費用")}</Button>}
-        <div className="annual-export" ref={setTarget}/>
-        {settingsButton}
-      </>, header.actions)}
+      {header.center && createPortal(<div className="annual-header-tabs" ref={setTabs}/>, header.center)}
       <section className="page-stack admin-editor-page registration-roster registration-window-desk annual-window annual-window--header-integrated">
         <div className="admin-editor-page__body">{workspaceBody}</div>
       </section>

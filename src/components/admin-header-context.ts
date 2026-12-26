@@ -2,12 +2,13 @@ import { createContext, useContext } from 'react'
 
 export type AdminHeaderSlots = {
   leading: HTMLElement | null
+  center: HTMLElement | null
   search: HTMLElement | null
-  actions: HTMLElement | null
 }
 
-// Allows workspaces such as Annual Registration to place their contextual
-// title, tabs, actions, and in-memory search inside the global AppLayout topbar.
+// Allows workspaces such as Annual Registration to reuse the global AppLayout
+// topbar (leading title, centered tabs, and shared in-memory search alongside
+// the native account avatar).
 export const AdminHeaderContext = createContext<AdminHeaderSlots | null>(null)
 
 export function useAdminHeader() {

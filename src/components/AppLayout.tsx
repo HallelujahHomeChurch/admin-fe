@@ -101,8 +101,8 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
+  const [centerSlot, setCenterSlot] = useState<HTMLDivElement | null>(null)
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null)
-  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!drawerOpen || !window.matchMedia) return
     const query = window.matchMedia('(max-width: 960px)')
@@ -162,6 +162,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             )}
           </Drawer>
           <div className="admin-header-leading" ref={setLeadingSlot} />
+          <div className="admin-header-center" ref={setCenterSlot} />
           {mobileTitle ? (
             <div className="mobile-shell-brand mobile-shell-brand--context"><strong>{mobileTitle}</strong></div>
           ) : (
@@ -173,7 +174,6 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           <div className="admin-header-trailing">
             <div className="admin-header-search" ref={setSearchSlot} />
             <HeaderSearch />
-            <div className="admin-header-actions" ref={setActionsSlot} />
             {verifiedProfile ? (
               <ProductAccountMenu
                 key={verifiedProfile.id}
@@ -202,7 +202,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
 					{logoutError ? <div className="auth-error-toast"><Toast tone="danger">{logoutError}</Toast></div> : null}
         </header>
         <main className="workspace">
-          <AdminHeaderContext.Provider value={{ leading: leadingSlot, search: searchSlot, actions: actionsSlot }}>
+          <AdminHeaderContext.Provider value={{ leading: leadingSlot, center: centerSlot, search: searchSlot }}>
             {children ?? <Outlet />}
           </AdminHeaderContext.Provider>
         </main>

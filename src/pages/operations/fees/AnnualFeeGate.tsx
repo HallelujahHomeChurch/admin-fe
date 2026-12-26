@@ -153,8 +153,8 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
       {createPortal(<>
         {loadingBack}
         <h1 className="admin-header-workspace-title" title={selected.deskEvent.title}>{selected.deskEvent.title}</h1>
-        <div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>
       </>,header.leading)}
+      {header.center&&createPortal(<div className="annual-header-tabs"><AnnualTabs tab="費用" disabled studio={selected.studio}/></div>,header.center)}
       <section className="page-stack admin-editor-page annual-fees annual-window annual-window--header-integrated">
         <div className="admin-editor-page__body"><AnnualLoading/></div>
       </section>
@@ -379,11 +379,13 @@ function LedgerSession({deskEvent,client,api,scope,grants,memory,back,aliases,re
       {createPortal(<>
         {backButton}
         <h1 className="admin-header-workspace-title" title={scope.title}>{scope.title}</h1>
-        <div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>
       </>,header.leading)}
-      {header.actions&&createPortal(feeActions,header.actions)}
+      {header.center&&createPortal(<div className="annual-header-tabs"><AnnualTabs tab="費用" choose={jump} disabled={busy} edit={studio?()=>jump('報名表單'):undefined}/></div>,header.center)}
       <section className="page-stack admin-editor-page annual-fees sentry-block annual-window annual-window--header-integrated">
-        <div className="admin-editor-page__body">{feeBody}</div>
+        <div className="admin-editor-page__body">
+          <div className="toolbar-actions annual-fee-header-actions">{feeActions}</div>
+          {feeBody}
+        </div>
       </section>
     </>
   }
