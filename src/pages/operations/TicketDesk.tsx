@@ -83,6 +83,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
   const rosterContext=useContext(TicketRoster)
   const registrationTools=useContext(RegistrationTools)
   const publish=registrationTools?.show
+  const setToolsLoading=registrationTools?.setLoading
   const panel=useContext(PersonPanel)
   const embedded=!!rosterContext&&!person
   const [opening,setOpening]=useState(embedded)
@@ -156,6 +157,12 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     publish(desk?.rows??[])
     return ()=>publish([])
   },[publish,desk])
+  const toolsInitialLoading=!!registrationTools&&!desk&&!message&&!delay&&(opening||busy)
+  useLayoutEffect(()=>{
+    if(!setToolsLoading)return
+    setToolsLoading(toolsInitialLoading)
+    return ()=>setToolsLoading(false)
+  },[setToolsLoading,toolsInitialLoading])
   const renew=useEffectEvent(()=>{
     if(!desk||pending||desk.details?.length||desk.preview||reconciled)return
     void run(selectedCodes.length?{action:'charges',codes:selectedCodes}:{action:'list'},undefined,undefined,false,undefined,true)
