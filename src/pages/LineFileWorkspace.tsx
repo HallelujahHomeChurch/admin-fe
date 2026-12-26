@@ -187,6 +187,7 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
       />
       <LineWorkspaceNav active={inbox ? 'inbox' : 'all'} />
       <div className="line-file-workspace">
+        {!denied && !inbox && <LineSetupGuide />}
         {folderError && !denied && <p role="status">{t.unavailable}</p>}
         {denied ? (
           <p role="alert">{t.forbidden}</p>
@@ -222,7 +223,6 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
             onDeny={deny}
           />
         )}
-        {!denied && <LineSetupGuide />}
       </div>
     </section>
   )

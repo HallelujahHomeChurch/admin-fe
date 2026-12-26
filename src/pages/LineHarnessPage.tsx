@@ -9,6 +9,7 @@ import {
 } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AdminPageHeader } from '../components/patterns'
 import { useAuth } from '../auth/auth-context'
 import { ApiError } from '../lib/api'
 import { useLineHarnessApi } from '../lib/use-line-harness-api'
@@ -27,6 +28,11 @@ import { useLocale } from '../preferences/locale-context'
 const copy = {
   zh: {
     title: 'LINE 群組',
+    folderHint: '只列出本群可用的資料夾。找不到舊資料夾時，請先核對來源群組。建立同名資料夾不會搬移舊檔。',
+    mismatch: '資料夾已變更或無法核對。請重新整理群組後再查看權限。',
+    emptySearch: '找不到符合的讀者，請核對電子郵件或切換授權對象。',
+    email: '輸入使用者電子郵件',
+    handoff: '回原群組確認並公告後，全群新訊息和附件會保存 90 天，現有與未來群員都可查詢。',
     reload: '重新整理',
     loading: '正在確認…',
     binding: '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。',
@@ -49,7 +55,7 @@ const copy = {
     checkLater: '儲存草稿後核對',
     unknownReaders: '目前無法核對讀者',
     noAudience: '尚未指定讀者，沒有人可在 Presenter 加入。請在下方新增使用者或角色。',
-    syncHint: '設定生效後，讀者須登入 Presenter，在檔案首頁選「新增 → LINE 群組資料夾」加入。',
+    syncHint: '讀者登入 Presenter，在「多媒體 → 文件 → 首頁」按右下角「＋ → LINE 群組資料夾」，選取後按「加入並同步」。',
     share: '分享媒體到 Presenter',
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
@@ -106,6 +112,11 @@ const copy = {
   },
   en: {
     title: 'LINE groups',
+    folderHint: 'Only eligible folders appear here. Check the source group first. Reusing a name does not move older files.',
+    mismatch: 'The folder changed or could not be verified. Refresh groups before reviewing access.',
+    emptySearch: 'No matching readers. Check the email or change the reader type.',
+    email: 'Enter a user email address',
+    handoff: 'After confirmation in LINE, new group messages and attachments are kept for 90 days and searchable by current and future members.',
     reload: 'Refresh',
     loading: 'Checking…',
     binding:
@@ -130,7 +141,7 @@ const copy = {
     unknownReaders: 'Unable to verify readers',
     noAudience: 'No readers yet. Add a user or role below so they can join in Presenter.',
     syncHint:
-      'After activation, readers sign in to Presenter and choose New → LINE group folders at the file root.',
+      'Readers sign in to Presenter, open Media → Files at the root, select + → LINE group folders, then Join and sync.',
     share: 'Share media with Presenter',
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
@@ -293,9 +304,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [notice, setNotice] = useState<'savedDraft' | 'changedSetup' | 'completed' | null>(null),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
-  const [readerType, setReaderType] = useState<'user' | 'role'>('role'),
+  const [readerType, setReaderType] = useState<'user' | 'role'>('user'),
     [readerQuery, setReaderQuery] = useState(''),
-    [readers, setReaders] = useState<HarnessSubject[]>([]),
+    [readers, setReaders] = useState<HarnessSubject[] | null>(null),
     [reader, setReader] = useState<HarnessSubject | null>(null),
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
@@ -332,7 +343,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setGroups([])
       setPreview((current) => (current?.attempted ? current : null))
       setCollections([])
-      setReaders([])
+      setReaders(null)
       setReader(null)
       setCurrentReaders(null)
     }
@@ -365,7 +376,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setHasMore(false)
     setGroups([])
     setCurrentReaders(null)
-    setReaders([])
+    setReaders(null)
     setReader(null)
     let denied = false
     const authorityFailure = (e: unknown) =>
@@ -395,6 +406,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           setSharing(!s.bookingOnly && Boolean(s.sharing))
           setCollection(s.bookingOnly ? '' : s.collectionId ?? '')
           setReader(s.bookingOnly ? null : s.addReader ?? null)
+          setReaderType(s.addReader?.type ?? 'user')
+          setReaderQuery('')
+          setMoreReaders(false)
           if (s.groupId) {
             api.groups({ groupId: s.groupId }).then(page => {
               if (current && !denied) setSetupGroupName(page.groups.find(g => g.id === s.groupId)?.display_name)
@@ -461,7 +475,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setCollection(id)
     setReader(null)
     setReaderQuery('')
-    setReaders([])
+    setReaders(null)
     setMoreReaders(false)
   }
   async function save() {
@@ -487,7 +501,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         if (updated.state === 'binding_required') {
           setSetupGroupName(undefined)
           setCollections([])
-          setReaders([])
+          setReaders(null)
           setCurrentReaders(null)
         }
         if (awaitingGroupConfirmation(updated.state)) {
@@ -504,7 +518,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   async function searchReaders(page = 1) {
     await run(async () => {
       const r = await api.subjects(readerType, readerQuery, page)
-      setReaders(page === 1 ? r.subjects : [...readers, ...r.subjects])
+      setReaders(page === 1 ? r.subjects : [...(readers ?? []), ...r.subjects])
       setReaderPage(r.page)
       setMoreReaders(r.hasMore)
     })
@@ -598,21 +612,20 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   )
   return (
     <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
-      {intent && <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>}
-      <header className="page-header">
-        <div>
-          <h1>{t.title}</h1>
-        </div>
-        <Button
+      <AdminPageHeader
+        title={setup ? t.setup : t.title}
+        backLink={intent ? { to: '/line-harness', label: locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files' } : undefined}
+        actions={<Button
           variant="outline"
           isDisabled={busy}
           onPress={() => { setNotice(null); setReload((x) => x + 1) }}
         >
           {t.reload}
-        </Button>
-      </header>
+        </Button>}
+      />
       {!intent && <LineWorkspaceNav active={pendingOnly ? 'pending' : 'groups'} />}
-      {!intent && !pendingOnly && !groupId && <LineSetupGuide />}
+      {!intent && !pendingOnly && !groupId && <LineSetupGuide expanded />}
+      {setup && !setup.bookingOnly && setup.state !== 'binding_required' && <LineSetupGuide />}
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice === 'completed' && <p role="status">{t.saved}</p>}
@@ -643,13 +656,12 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       {setup ? (
         <div className="line-setup-columns">
         <Card className="line-group-panel">
-          <Button variant="ghost" onPress={() => navigate('/line-harness?view=groups')}>
-            {t.list}
-          </Button>
-          <h2>
-            {setupGroupName ?? groups.find((g) => g.id === setup.groupId)?.display_name ??
-              t.setup}
-          </h2>
+          <div className="line-group-heading">
+            <h2>{setupGroupName ?? groups.find((g) => g.id === setup.groupId)?.display_name ?? t.setup}</h2>
+            <Button variant="ghost" onPress={() => navigate('/line-harness?view=groups')}>
+              {t.list}
+            </Button>
+          </div>
           {setup.state === 'binding_required' ? (
             <p>{bindingInstruction(setup.bookingOnly)}</p>
           ) : (
@@ -680,6 +692,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   )}
                   {!setup.bookingOnly && sharing ? (
                     <>
+                      <p className="line-setup-note">{t.folderHint}</p>
                       {collections.length ? (
                         <Select
                           label={t.dataset}
@@ -711,23 +724,46 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           {t.more}
                         </Button>
                       ) : null}
+                      {!creation.current ? (
+                        <details
+                          className="line-group-details"
+                          open={collections.length === 0}
+                        >
+                          <summary>{t.create}</summary>
+                          <div className="line-group-fields">
+                            <TextField
+                              value={name}
+                              onChange={setName}
+                              isDisabled={busy || creation.current !== null}
+                            >
+                              <Label>{t.name}</Label>
+                              <Input maxLength={120} />
+                            </TextField>
+                            <Button
+                              variant="outline"
+                              isDisabled={busy || !name.trim()}
+                              onPress={() => void create()}
+                            >
+                              {t.create}
+                            </Button>
+                          </div>
+                        </details>
+                      ) : null}
                       {collection ? (
                         <>
-                          {audienceKnown && setup.audience?.length === 0 && !reader
-                            ? <p role="status">{t.noAudience}</p>
-                            : audienceKnown && <p className="line-group-hint">{t.syncHint}</p>}
+                          {audienceKnown && setup.audience?.length === 0 && !reader &&
+                            <p role="status">{t.noAudience}</p>}
                           {!loadingFolders && !selectedFolder && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
-                          <p>{locale.startsWith('zh') ? '新增讀者也能讀取仍在分享的舊檔。更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回原資料夾時，未到期且未撤銷的舊檔可能恢復提供給所有讀者，包含新增讀者。' : 'New readers can also access previously shared files that are still available. Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>
                           <p>
                             {!audienceKnown
                               ? selectedFolder && t.pendingAudience
-                              : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
+                              : setup.audience?.length !== 0 && `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
                           </p>
                         </>
                       ) : null}
                       <details
                         className="line-group-details"
-                        hidden={!collection}
+                        hidden={!selectedFolder}
                         open={showAccess || Boolean(reader)}
                         onToggle={(e) => setShowAccess(e.currentTarget.open)}
                       >
@@ -737,13 +773,15 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                             label={t.readerType}
                             selectedKey={readerType}
                             items={[
-                              { id: 'role', label: t.role },
                               { id: 'user', label: t.user },
+                              { id: 'role', label: t.role },
                             ]}
                             isDisabled={busy}
                             onSelectionChange={(key) => {
                               setReaderType(key === 'user' ? 'user' : 'role')
-                              setReaders([])
+                              setReader(null)
+                              setReaderQuery('')
+                              setReaders(null)
                               setMoreReaders(false)
                             }}
                           />
@@ -751,22 +789,24 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                             value={readerQuery}
                             onChange={(value) => {
                               setReaderQuery(value)
-                              setReaders([])
+                              setReader(null)
+                              setReaders(null)
                               setMoreReaders(false)
                             }}
                             isDisabled={busy}
                           >
                             <Label>{t.readerQuery}</Label>
-                            <Input maxLength={120} />
+                            <Input maxLength={120} placeholder={readerType === 'user' ? t.email : t.role} />
                           </TextField>
                           <Button
                             variant="outline"
-                            isDisabled={busy || !collection}
+                            isDisabled={busy || !selectedFolder}
                             onPress={() => void searchReaders()}
                           >
                             {t.search}
                           </Button>
-                          {readers.length ? (
+                          {readers?.length === 0 && !moreReaders && <p role="status">{t.emptySearch}</p>}
+                          {readers?.length ? (
                             <Select
                               label={t.reader}
                               placeholder={t.chooseReader}
@@ -806,33 +846,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           ) : null}
                         </div>
                       </details>
-                      {!creation.current ? (
-                        <details
-                          className="line-group-details"
-                          open={collections.length === 0}
-                        >
-                          <summary>{t.create}</summary>
-                          <div className="line-group-fields">
-                            <TextField
-                              value={name}
-                              onChange={setName}
-                              isDisabled={busy || creation.current !== null}
-                            >
-                              <Label>{t.name}</Label>
-                              <Input maxLength={120} />
-                            </TextField>
-                            <Button
-                              variant="outline"
-                              isDisabled={busy || !name.trim()}
-                              onPress={() => void create()}
-                            >
-                              {t.create}
-                            </Button>
-                          </div>
-                        </details>
-                      ) : null}
+                      {collection && <p className="line-setup-note">{locale.startsWith('zh') ? '新增讀者也能讀取仍在分享的舊檔。更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回時，所有讀者可能重新看到未到期且未撤銷的舊檔。' : 'New readers can also access previously shared files that are still available. Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>}
                     </>
                   ) : null}
+                  {!setup.bookingOnly && <p className="line-group-hint">{t.handoff}</p>}
                   <Button
                     isDisabled={
                       busy ||
@@ -858,6 +875,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
             <dt>{locale.startsWith('zh') ? '收錄期限' : 'Retention'}</dt><dd>{locale.startsWith('zh') ? '90 天' : '90 days'}</dd>
           </dl>
+          {audienceKnown && setup.state === 'active' && (setup.audience?.length || reader) ?
+            <p className="line-setup-note">{t.syncHint}</p> : null}
         </Card>}
         </div>
       ) : null}
@@ -897,13 +916,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           {!busy && !error && !groups.length ? <p>{groupId ? (locale.startsWith('zh') ? '找不到指定的群組。' : 'Group unavailable.') : pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
           {groups.map((g) => (
             <Card key={g.id} className="line-group-panel">
-              <h3>{g.display_name ?? t.title}</h3>
-              <p>
-                {t.states[g.state as keyof typeof t.states] ?? g.state}
-                {!g.bookingOnly && <> · {t.sources} {g.source_count}
-                  · {t.failures} {g.failed_count}
-                </>}
-              </p>
+              <div className="line-group-heading">
+                <h3>{g.display_name ?? t.title}</h3>
+                <span>{t.states[g.state as keyof typeof t.states] ?? g.state}</span>
+              </div>
+              {!g.bookingOnly && <p className="line-group-hint">
+                {t.sources} {g.source_count} · {t.failures} {g.failed_count}
+              </p>}
               {!g.bookingOnly && <div className="line-group-links">
                 {g.collection_id && g.sharing_enabled && g.state === 'active' && (
                   <Link to={`/line-harness?folder=${encodeURIComponent(g.collection_id)}`}>{locale.startsWith('zh') ? '查看分享資料夾' : 'View shared folder'}</Link>
@@ -935,7 +954,12 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                         isDisabled={busy}
                         onPress={() =>
                           void run(async () => {
+                            setCurrentReaders(null)
                             const r = await api.readers(g.id)
+                            if (r.collectionId !== g.collection_id) {
+                              setError(t.mismatch)
+                              return
+                            }
                             setCurrentReaders({
                               group: g.id,
                               readers: r.readers,

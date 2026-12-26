@@ -309,6 +309,7 @@ it('an uncertain ACL confirmation survives status refresh and retries beyond pre
         })
       if (url.endsWith('/readers'))
         return Response.json({
+          collectionId: 'a'.repeat(32),
           readers: [{ id: 'b'.repeat(32), type: 'role', subjectId: 'reader' }],
         })
       if (url.endsWith('/revoke-preview'))
@@ -1077,6 +1078,7 @@ it('explains how to resume a saved draft without readers and hides the handoff d
   render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   expect(await screen.findByText(/核對草稿後/)).toBeVisible()
   expect(screen.getByText(/尚未指定讀者/)).toBeVisible()
+  expect(screen.queryByText(/^讀者登入 Presenter/)).toBeNull()
   fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
   expect(screen.queryByText(/核對草稿後/)).toBeNull()
   expect(screen.getByText(/設定生效後會停止提供本群附件/)).toBeVisible()
@@ -1135,4 +1137,47 @@ it.each([409, 503])('checks a collection-only draft before suggesting confirmati
     expect(await screen.findByText(/資料夾暫時無法載入/)).toBeVisible()
     expect(screen.getByText(/核對草稿後/)).toBeVisible()
   }
+})
+
+it('rejects a reader list from a changed destination before offering revoke', async () => {
+  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/readers')
+    ? Response.json({ collectionId: 'other', readers: [{ id, type: 'user', label: '其他讀者' }] })
+    : Response.json({ groups: [{ id, state: 'active', collection_id: 'original', revision: '1' }] }))
+  render(<MemoryRouter initialEntries={['/line-harness?view=groups']}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '資料夾權限' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('資料夾已變更')
+  expect(screen.queryByText(/其他讀者/)).toBeNull()
+  expect(screen.queryByRole('button', { name: '預覽撤銷讀者' })).toBeNull()
+})
+
+it('starts with a direct user search and explains empty results until the query changes', async () => {
+  const searches: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id, name: '影音' }] })
+    if (url.endsWith('/subjects/search')) {
+      searches.push(JSON.parse(String(init.body)))
+      return Response.json({ subjects: [], page: 1, hasMore: false })
+    }
+    return Response.json({ id, state: 'draft', sharing: true, collectionId: id, audience: [] })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  const query = await screen.findByRole('textbox', { name: '搜尋使用者或角色' })
+  fireEvent.change(query, { target: { value: 'media@example.org' } })
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  expect(searches).toEqual([{ type: 'user', query: 'media@example.org', page: 1 }])
+  await screen.findByText(/找不到符合的讀者/)
+  fireEvent.change(query, { target: { value: 'media' } })
+  expect(screen.queryByText(/找不到符合的讀者/)).toBeNull()
+})
+
+it('shows the Presenter device path for an activated folder with readers', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id, name: '影音' }] })
+    return Response.json({ id, state: 'active', sharing: true, collectionId: id, audience: ['user:demo'] })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText(/^讀者登入 Presenter/)).toHaveTextContent('多媒體 → 文件 → 首頁')
+  expect(screen.getByText(/^讀者登入 Presenter/)).toHaveTextContent('加入並同步')
 })
