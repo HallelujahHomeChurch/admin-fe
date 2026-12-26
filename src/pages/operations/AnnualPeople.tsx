@@ -84,7 +84,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   const tickets=tab==='訂票'
   const [draft,change]=useState(emptyNote)
   const docs=useAnnualRoster(passports,table)
-  const service=useRegistrations(itinerary,table,docs,()=>{
+  const service=useRegistrations(itinerary,table,docs.identities,docs.loading,()=>{
     if(position)delete position.people
     setResume(undefined)
     change(emptyNote)
