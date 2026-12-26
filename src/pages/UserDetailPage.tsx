@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission, hasPresenterCloudAccess } from '../lib/access-control'
 import { ApiError, type AdminUserDetail, type Permission, type Role } from '../lib/api'
-import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
+import { legacyWebUIAdmin, permissionLabel, roleDescription, roleLabel, webUIBindings, webUIUse } from '../lib/rbac-catalog'
 import { PresenterCloudApi, type PresenterCloudQuota } from '../lib/presenter-cloud-api'
 import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
@@ -23,10 +23,8 @@ function providerLabel(provider: string) {
   return provider
 }
 
-const explicitAI = new Set(['ai:webui:admin', 'ai:webui:use'])
-
 function explicitAIRoleIDs(roles: readonly Role[]) {
-  return new Set(roles.filter(role => role.permissions?.some(p => explicitAI.has(p.code))).map(role => role.id))
+  return new Set(roles.filter(role => role.name === 'admin' || role.permissions?.some(p => webUIBindings.has(p.code))).map(role => role.id))
 }
 
 // On partial failure, display persisted AI grants without discarding unrelated edits.
@@ -40,7 +38,11 @@ function reconcileGrants(draft: Set<string>, saved: Set<string>, protectedKeys: 
 }
 
 export function UserDetailPage() {
-  const { userId } = useParams()
+  const { userId = '' } = useParams()
+  return <UserAccessEditor key={userId} userId={userId} />
+}
+
+function UserAccessEditor({ userId }: { userId: string }) {
   const { api, operationsApi, profile, getAccessToken, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
   const errorMessages = useRef(messages)
@@ -81,11 +83,11 @@ export function UserDetailPage() {
     signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
-    setPermissions(nextPermissions.filter(p => p.code !== 'cms:staff-assistant:use'))
+    setPermissions(nextPermissions.filter(p => p.code !== 'cms:staff-assistant:use' && p.code !== legacyWebUIAdmin))
     const savedPermissions = new Set(nextDetail.direct_permissions ?? [])
     const savedRoles = new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id))
     const aiRoles = explicitAIRoleIDs(nextRoles)
-    setSelectedPermissions(draft => preserveAccessDraft ? reconcileGrants(draft, savedPermissions, explicitAI) : savedPermissions)
+    setSelectedPermissions(draft => preserveAccessDraft ? reconcileGrants(draft, savedPermissions, webUIBindings) : savedPermissions)
     setSelectedRoleIDs(draft => preserveAccessDraft ? reconcileGrants(draft, savedRoles, aiRoles) : savedRoles)
     setAccessSaveUncertain(false)
     setCloudQuota(nextQuota)
@@ -131,13 +133,14 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const originalPermissions = new Set(detail?.direct_permissions ?? [])
-  const effectivePermissions = detail?.effective_permissions?.filter(code => code !== 'cms:staff-assistant:use') ?? []
+  const effectivePermissions = detail?.effective_permissions?.filter(code => code !== 'cms:staff-assistant:use' && code !== legacyWebUIAdmin) ?? []
   const inheritedPermissions = new Set(roles.filter((role) => detail?.roles.includes(role.name)).flatMap((role) => role.permissions?.map(({ code }) => code) ?? []))
   const addedPermissions = [...selectedPermissions].filter((code) => !originalPermissions.has(code))
   const removedPermissions = [...originalPermissions].filter((code) => !selectedPermissions.has(code))
   const accessChanged = rolesChanged || addedPermissions.length > 0 || removedPermissions.length > 0
   const quotaChanged = cloudQuota !== null && quotaGiB !== String((cloudQuota.overrideBytes ?? cloudQuota.quotaBytes) / 1024 ** 3)
   const { dialog, confirmDiscard } = useUnsavedChanges(accessChanged || quotaChanged || accessSaveUncertain)
+  const canGrantPermission = (code: string) => code !== legacyWebUIAdmin && hasPermission(profile, code)
   const canGrantRole = (role: Role) => hasPermission(profile, '*') || (role.permissions !== undefined && role.permissions.every(({ code }) => hasPermission(profile, code)))
   const displayName = displayAccountName(detail, messages.memberFallback)
   const canManageUsers = hasPermission(profile, 'users:manage')
@@ -171,13 +174,13 @@ export function UserDetailPage() {
   async function saveAccess() {
     if (!detail || !accessChanged || accessSaveUncertain || !canManageUsers || deletionReserved) return
     await mutate(async () => {
-      if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !hasPermission(profile, code))) throw new Error('permission-denied')
+      if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !canGrantPermission(code))) throw new Error('permission-denied')
       // Revoke explicit AI access first, but preserve ordinary roles until assignment succeeds.
       const aiRoles = explicitAIRoleIDs(roles)
       const removedAIRoleIDs = removedRoleIDs.filter(id => aiRoles.has(id))
       const removedOtherRoleIDs = removedRoleIDs.filter(id => !aiRoles.has(id))
-      const aiRevocations = removedPermissions.filter(code => explicitAI.has(code))
-      const otherRevocations = removedPermissions.filter(code => !explicitAI.has(code))
+      const aiRevocations = removedPermissions.filter(code => webUIBindings.has(code))
+      const otherRevocations = removedPermissions.filter(code => !webUIBindings.has(code))
       if (aiRevocations.length) await api.removeDirectPermissionsFromUser(detail.id, aiRevocations)
       if (removedAIRoleIDs.length) await api.removeRolesFromUser(detail.id, removedAIRoleIDs)
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
@@ -204,15 +207,11 @@ export function UserDetailPage() {
   }
 
   function togglePermission(code: string) {
-    if (!canManageUsers || deletionReserved || isMutating || (!originalPermissions.has(code) && !hasPermission(profile, code))) return
+    if (!canManageUsers || deletionReserved || isMutating || (!originalPermissions.has(code) && !canGrantPermission(code))) return
     setSelectedPermissions((current) => {
       const next = new Set(current)
       if (next.has(code)) next.delete(code)
-      else {
-        if (code === 'ai:webui:use') next.delete('ai:webui:admin')
-        if (code === 'ai:webui:admin') next.delete('ai:webui:use')
-        next.add(code)
-      }
+      else next.add(code)
       return next
     })
   }
@@ -305,13 +304,18 @@ export function UserDetailPage() {
                 >{tab === 'roles' ? messages.roles : messages.directPermissions}</button>)}
               </div>
             </header>
+            <p className="muted-copy">{messages.privateChatAdminHelp} {messages.privateChatShareHelp}</p>
             <div role="tabpanel" id="user-access-roles-panel" aria-labelledby="user-access-roles" hidden={accessTab !== 'roles'}>
               <div className="role-options">
                 {roles.map((role) => {
                   const description = roleDescription(messages, role.name, role.description)
                   return <label key={role.id} className="role-option">
                     <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalRoleIDs.has(role.id) && !canGrantRole(role))} onChange={() => toggleRole(role.id)} />
-                    <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}</span>
+                    <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}
+                      {role.name === 'admin' ? <small>{messages.privateChatGlobalAdmin}</small> :
+                        role.permissions?.some(p => p.code === webUIUse) ? <small>{messages.permissionPrivateChat}</small> : null}
+                      {role.permissions?.some(p => p.code === legacyWebUIAdmin) ? <small>{messages.permissionPrivateChatAdmin}</small> : null}
+                    </span>
                   </label>
                 })}
               </div>
@@ -319,7 +323,7 @@ export function UserDetailPage() {
             <div role="tabpanel" id="user-access-permissions-panel" aria-labelledby="user-access-permissions" hidden={accessTab !== 'permissions'}>
               <div className="role-options">
                 {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].filter(code => code !== 'cms:staff-assistant:use').map((code) => <label key={code} className="role-option">
-                  <input type="checkbox" checked={selectedPermissions.has(code)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalPermissions.has(code) && !hasPermission(profile, code))} onChange={() => togglePermission(code)} />
+                  <input type="checkbox" checked={selectedPermissions.has(code)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalPermissions.has(code) && !canGrantPermission(code))} onChange={() => togglePermission(code)} />
                   <span><strong>{permissionLabel(messages, code)}</strong></span>
                 </label>)}
               </div>
@@ -328,7 +332,8 @@ export function UserDetailPage() {
 
           <section className="user-settings-section user-settings-section--wide" aria-labelledby="effective-permissions-title">
             <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2></div></header>
-            <div className="permission-list">{effectivePermissions.length ? effectivePermissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || (!explicitAI.has(code) && inheritedPermissions.has('*')) ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
+            {detail.roles.includes('admin') ? <p>{messages.privateChatGlobalAdmin}</p> : null}
+            <div className="permission-list">{effectivePermissions.length ? effectivePermissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || (!webUIBindings.has(code) && inheritedPermissions.has('*')) ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
           </section>
 
           {hasPresenterCloudAccess(detail.effective_permissions ?? []) ? <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">

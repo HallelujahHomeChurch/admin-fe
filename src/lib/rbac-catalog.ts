@@ -1,5 +1,9 @@
 import type { AdminMessages } from '../preferences/locale-context'
 
+export const legacyWebUIAdmin = 'ai:webui:admin'
+export const webUIUse = 'ai:webui:use'
+export const webUIBindings = new Set([webUIUse, legacyWebUIAdmin])
+
 export const canonicalRoleCodes = [
   'admin',
   'recording_investigator',
@@ -47,8 +51,8 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
-  'ai:webui:use': 'permissionPrivateChat',
-  'ai:webui:admin': 'permissionPrivateChatAdmin',
+  [webUIUse]: 'permissionPrivateChat',
+  [legacyWebUIAdmin]: 'permissionPrivateChatAdmin',
   'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
   'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
@@ -77,7 +81,7 @@ const permissionMessageKeys = {
 } as const
 
 export const capabilityLevels = {
-  webui: { none: [], use: ['ai:webui:use'], manage: ['ai:webui:admin'] },
+  webui: { none: [], use: [webUIUse] },
   recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
   servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
   pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },
