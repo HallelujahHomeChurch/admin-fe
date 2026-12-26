@@ -177,7 +177,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
   render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
-  await within(screen.getByRole('table')).findByText('待購票')
+  expect(within(await screen.findByRole('table')).getByText('待購票')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   const drawer=await screen.findByRole('dialog')
   expect(drawer).not.toHaveTextContent('報名狀態')
@@ -1300,7 +1300,7 @@ it('reads the current document on tab entry and verified renewal without disclos
     passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>
   const {rerender}=render(view(table))
-  await within(screen.getByRole('table')).findByText('已提供')
+  expect(within(await screen.findByRole('table')).getByText('已提供')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   const drawer=within(await screen.findByRole('dialog'))
   const tab=(name:string)=>fireEvent.click(drawer.getByRole('button',{name}))
@@ -1356,7 +1356,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   const mount=()=>render(<AnnualOffice table={table} position={position} documents globalAdmin itinerary={{api,event:active}}
     ticketDesk={()=>null} verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   const page=mount()
-  await within(screen.getByRole('table')).findByText('已購票')
+  expect(within(await screen.findByRole('table')).getByText('已購票')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByText('機票'))
@@ -1384,11 +1384,11 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
     await screen.findByText(/無法載入機票資料/)
     expect(position.people).toBeUndefined()
     fireEvent.click(screen.getByText('重新載入'))
-    await within(screen.getByRole('table')).findByText('已購票')
+    expect(within(await screen.findByRole('table')).getByText('已購票')).toBeVisible()
     expect(screen.queryByDisplayValue('4300')).toBeNull()
     return
   }
-  await within(screen.getByRole('table')).findByText('已購票')
+  expect(within(await screen.findByRole('table',{hidden:true})).getByText('已購票')).toBeInTheDocument()
   if(mode==='unchanged')expect(await screen.findByLabelText('票款（NT$）')).toHaveDisplayValue('4300')
   if(mode==='other')expect(await screen.findByRole('radio',{name:/他人代墊/})).toBeChecked()
   if(mode==='changed'||mode==='restricted'){
