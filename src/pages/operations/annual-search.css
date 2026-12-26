@@ -58,19 +58,43 @@
  .annual-window .annual-fee-matrix tbody td:last-child{width:auto}
  .annual-window .annual-fee-state{font-size:13px}
 }
-.registration-schedules{padding:0;margin:0;list-style:none;background:var(--admin-surface);border-radius:12px}
-.registration-schedules>li{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto 44px;gap:12px;padding:14px 16px;border-top:1px solid var(--admin-border-subtle);overflow-wrap:anywhere}
-.registration-schedules h3{font-size:1rem;font-weight:600}
-.registration-schedules p{font-size:.875rem;color:var(--hhc-text-muted);font-variant-numeric:tabular-nums}
-.registration-schedules summary{cursor:pointer;min-height:44px;padding:10px}
-.registration-schedules>li>details>summary{list-style:none;text-align:center}
-.registration-schedules>li>details{display:contents}
-.registration-schedules>li>details>div{grid-column:1/-1;display:flex;align-items:center;justify-content:end;gap:8px;flex-wrap:wrap}
+.registration-windows-page{--admin-editor-max-width:100%}
+.schedule-cleanup-banner{display:grid;gap:6px;padding:12px 16px;border-radius:10px;background:var(--admin-surface-well);border:1px solid var(--admin-border-subtle);font-size:13px;color:var(--hhc-text-muted)}
+.schedule-cleanup-banner p{margin:0}
+.schedule-cleanup-banner strong{color:var(--hhc-text)}
+.schedule-empty{padding:32px 16px;text-align:center;color:var(--hhc-text-muted);font-size:14px}
+.schedule-filter-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.schedule-filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid var(--admin-border-subtle);border-radius:999px;background:var(--admin-surface);color:var(--hhc-text-muted);font-size:13px;font-weight:500;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.schedule-filter-chip:hover{background:var(--admin-surface-well);color:var(--hhc-text)}
+.schedule-filter-chip[aria-pressed=true]{background:var(--admin-primary-soft);border-color:var(--admin-primary-text);color:var(--admin-primary-text);font-weight:600}
+.schedule-filter-count{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.8}
+.schedule-table-frame{width:100%}
+.schedule-table td{vertical-align:middle}
+.schedule-title-btn{padding:0;border:none;background:none;color:var(--hhc-text);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.schedule-title-btn:hover{color:var(--admin-primary-text);text-decoration:underline}
+.schedule-pending-meta{margin-top:4px;font-size:12px;color:var(--hhc-text-muted);font-variant-numeric:tabular-nums}
+.schedule-col-date,.schedule-col-range,.schedule-col-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.schedule-col-date,.schedule-col-range{color:var(--hhc-text-muted);font-size:13px}
+.schedule-col-num{text-align:right}
+.schedule-status-group{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.schedule-col-actions{width:1%;white-space:nowrap}
+.schedule-row-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
+.schedule-modal-subtitle{margin:0 0 12px;font-size:13px;color:var(--hhc-text-muted)}
+.schedule-binding-list{display:grid;gap:12px;margin:0}
+.schedule-binding-list dt{font-size:12px;color:var(--hhc-text-muted);margin-bottom:4px}
+.schedule-binding-list dd{margin:0;font-size:14px;overflow-wrap:anywhere}
+.schedule-binding-list code{display:inline-block;padding:4px 8px;border-radius:6px;background:var(--admin-surface-well);font-size:13px}
 .annual-fees.annual-window{--admin-editor-max-width:100%}
-@media(max-width:640px){
- .registration-schedules>li{grid-template-columns:minmax(0,1fr) auto 44px;gap:8px}
- .registration-schedules>li>div{grid-column:1/-1}
- .registration-schedules>li>details>div{justify-content:start}
+@media(max-width:768px){
+ .schedule-table thead{display:none}
+ .schedule-table tbody{display:grid;gap:10px}
+ .schedule-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--admin-border-subtle);border-radius:12px;background:var(--admin-surface)}
+ .schedule-table tbody td{display:block;padding:0;border:none;white-space:normal;text-align:left}
+ .schedule-table tbody td[data-column-kind=primary]{grid-column:1/-1;font-size:15px}
+ .schedule-table tbody td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--hhc-text-muted);margin-bottom:2px}
+ .schedule-table tbody td[data-column-kind=primary]::before,.schedule-table tbody td.schedule-col-actions::before{display:none}
+ .schedule-table tbody td.schedule-col-actions{grid-column:1/-1;width:auto;padding-top:8px;margin-top:4px;border-top:1px solid var(--admin-border-subtle)}
+ .schedule-row-actions{width:100%;justify-content:flex-start}
 }
 
 @media(max-width:520px){
@@ -79,10 +103,9 @@
  .annual-window .annual-ops>button{padding:0}
  .annual-window .annual-query:has(>.annual-find),.annual-window .fee-find:has(>.annual-find){padding-inline:0;gap:4px}
 }
-.registration-roster .admin-editor-page__body:has(>.schedule-query){row-gap:0}
-.registration-roster .schedule-query>.annual-find{flex:1 1 8rem}
-.registration-roster .schedule-query>select{width:auto;max-width:100%}
-.registration-schedules:not(:empty){border-top-left-radius:0;border-top-right-radius:0}
+.registration-roster .admin-editor-page__body:has(>.schedule-query){row-gap:12px}
+.registration-roster .schedule-query>.annual-find:empty{display:none}
+.registration-roster .schedule-query>.annual-find{flex:1 1 12rem}
 @media(max-width:960px){.annual-window .admin-page-header button,.annual-window .fee-find>button{min-height:44px}}
 .annual-window .annual-find .resource-directory-search{width:clamp(18rem,24cqw,25rem);max-width:100%;min-width:0}
 .annual-window .annual-find .resource-directory-search input{width:100%;min-width:0}

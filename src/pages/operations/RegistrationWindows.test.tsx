@@ -48,9 +48,11 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
   return windows
 }
 async function click(name: string | RegExp) {
-  if(name==='更改排程與人員'||name==='另建新場次'){
-    const menu=(await screen.findByText(name)).closest('details')!
-    if(!menu.open)fireEvent.click(menu.querySelector('summary')!)
+  if (name === '更改排程與人員' || name === '另建新場次' || name === '場次綁定資訊') {
+    const triggers = await screen.findAllByRole('button', { name: '更多' })
+    fireEvent.click(triggers[0])
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+    return
   }
   fireEvent.click(await screen.findByRole('button', { name }))
 }
@@ -162,16 +164,16 @@ it.each(['draft','preview'])('restores the unsent %s to editing without replayin
   expect(api.save).not.toHaveBeenCalled()
   await click('返回排程')
   await click('Discard changes')
-  await screen.findByText('更改排程與人員')
+  await screen.findByRole('button', { name: '更多' })
   fireEvent(window, new Event('pagehide'))
   fireEvent(window, new Event('pageshow'))
-  await screen.findByText('更改排程與人員')
+  await screen.findByRole('button', { name: '更多' })
   expect(screen.queryByLabelText('暫停收件')).toBeNull()
 })
 
 it('preserves the immutable event and requires a fresh preview after pausing', async () => {
   const api = await setup()
-  await screen.findByText('更改排程與人員')
+  await screen.findByRole('button', { name: '更多' })
   expect(screen.queryByRole('link', {name:'單場同工入口'})).toBeNull()
   await click('更改排程與人員')
   expect(await screen.findByLabelText('活動結束時間')).toBeDisabled()
@@ -975,7 +977,7 @@ async function openSource() {
   Object.assign(vi.mocked(useAuth)().api,{getMembershipDirectoryUser:vi.fn(async (id:string) =>
     [...earlyUsers,...users].find(u=>u.id===id))})
   await click('返回排程')
-  await screen.findByText('另建新場次')
+  await screen.findByRole('button', { name: '更多' })
   return api
 }
 
@@ -1010,11 +1012,15 @@ it('previews a fresh paused annual event with four early members, no legacy revi
   await screen.findByText(/已另建/)
   expect(api.save.mock.calls[0][0]).toEqual(body)
   expect(api.save).toHaveBeenCalledTimes(1)
-  expect(await screen.findAllByText(/最後可報名時間/)).toHaveLength(2)
-  const [original, created] = screen.getAllByText(/最後可報名時間/)
-  expect(original).toHaveTextContent('2026/12/31 23:59:59')
-  expect(created).toHaveTextContent('2026/12/30 23:59:59')
-  expect(screen.getByText(body.eventId)).toBeInTheDocument()
+  const ranges = await screen.findAllByTitle(/最後可報名時間/)
+  expect(ranges).toHaveLength(2)
+  const [original, created] = ranges
+  expect(original.getAttribute('title')).toMatch(/2026\/12\/31\s+23:59:59/)
+  expect(created.getAttribute('title')).toMatch(/2026\/12\/30\s+23:59:59/)
+  const moreButtons = screen.getAllByRole('button', { name: '更多' })
+  fireEvent.click(moreButtons[1])
+  fireEvent.click(await screen.findByRole('menuitem', { name: '場次綁定資訊' }))
+  expect(await screen.findByText(body.eventId)).toBeInTheDocument()
   expect(screen.getByText(eventVersion)).toBeInTheDocument()
   expect(api.reset).not.toHaveBeenCalled()
 })
@@ -1514,7 +1520,7 @@ it('treats even an existing new target as uncertain until the operator reviews i
   expect(screen.queryByText(event.title)).toBeNull()
   await click('查看全部排程')
   await screen.findByText(event.title)
-  expect(screen.getAllByText('更改排程與人員')).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: '更多' })).toHaveLength(1)
   expect(api.save).toHaveBeenCalledTimes(1)
 })
 
@@ -1846,8 +1852,7 @@ it('filters schedules without exposing registration counts or hiding the clearin
   fireEvent.change(screen.getByLabelText('搜尋場次'),{target:{value:'不存在'}})
   expect(screen.queryByText(event.title)).toBeNull()
   await click('清除條件')
-  fireEvent.click(screen.getByRole('button',{name:/場次狀態/}))
-  fireEvent.click(await screen.findByRole('option',{name:'已截止'}))
+  fireEvent.click(screen.getByRole('button',{name:/已截止/}))
   expect(screen.queryByText(event.title)).toBeNull()
   await click('清除條件')
   expect(screen.getByText(event.title)).toBeVisible()

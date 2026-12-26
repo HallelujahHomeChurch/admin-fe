@@ -2364,4 +2364,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料。": "I discarded outdated files, checked the order for duplicates and verified the latest details.",
   "住宿異動待審": "Lodging change pending review",
   "購票方式異動待審": "Purchase method change pending review",
+  "報名期間": "Registration window",
+  "活動詳情": "Event details",
+  "{0} 筆": "{0} entries",
 }
