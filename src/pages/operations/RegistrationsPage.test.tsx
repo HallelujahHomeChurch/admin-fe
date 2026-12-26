@@ -1,7 +1,7 @@
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { OperationsApi } from '../../lib/operations-api'
 import { createOperationsClient, OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
@@ -631,3 +631,47 @@ it.each([{ id: 'a', permissions: [] }, { id: 'other', permissions: ['operations:
     expect(api.windows.query).toHaveBeenCalledTimes(1)
     expect(api.challenge).toHaveBeenCalledTimes(1)
   })
+
+it('resumes a verified annual desk without fetching basic answers or showing the old roster', async () => {
+  const api = annualWorkspace()
+  api.windows.query.mockResolvedValue({rows: [{...api.annual, annual: true, roomsEnabled: true, stayLocked: false}]})
+  renderWorkspace()
+  await screen.findByText('合成人員')
+  fireEvent(window, new Event('focus'))
+  expect(api.challenge).toHaveBeenCalledOnce()
+  api.windows.desk.mockClear()
+  fireEvent(window, new Event('pagehide'))
+  expect(screen.queryByText('合成人員')).toBeNull()
+  expect(screen.getByRole('button',{name:'總覽'})).toBeDisabled()
+  expect(screen.queryByText('合成年會')).toBeNull()
+  let finish!: (result: ReturnType<typeof api.roster>) => void
+  api.windows.officeView.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  fireEvent(window, new Event('pageshow'))
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(api.challenge).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText('合成人員')).toBeNull()
+  finish(api.roster('核對後人員'))
+  expect(await screen.findByText('核對後人員')).toBeVisible()
+  expect(api.windows.desk).not.toHaveBeenCalled()
+  expect(api.windows.query).toHaveBeenCalledTimes(2)
+  expect(api.auth.refreshProfile).toHaveBeenCalledTimes(2)
+})
+
+it('ignores a delayed annual roster after a second return loses its grant', async () => {
+  const api = annualWorkspace()
+  api.windows.query.mockResolvedValue({rows: [{...api.annual, annual: true, roomsEnabled: true, stayLocked: false}]})
+  renderWorkspace()
+  await screen.findByText('合成人員')
+  let finish!: (result: ReturnType<typeof api.roster>) => void
+  api.windows.officeView.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  fireEvent(window, new Event('pagehide'))
+  fireEvent(window, new Event('pageshow'))
+  await waitFor(() => expect(api.windows.officeView).toHaveBeenCalledTimes(2))
+  fireEvent(window, new Event('pagehide'))
+  api.windows.query.mockResolvedValue({rows: []})
+  fireEvent(window, new Event('pageshow'))
+  await waitFor(() => expect(api.windows.query).toHaveBeenCalledTimes(3))
+  await act(async () => finish(api.roster('過期回應')))
+  expect(screen.queryByText(/合成人員|過期回應/)).toBeNull()
+  expect(api.challenge).toHaveBeenCalledTimes(2)
+})

@@ -1,4 +1,4 @@
-import { AnnualLoading, AnnualMore } from './AnnualControls'
+import { AnnualLoading, AnnualMore, AnnualReturn } from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
@@ -209,7 +209,8 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
-  if(!list&&!error&&!delay&&!notice&&!pending&&!memory?.pending.size&&!memory?.draft)return <AnnualLoading/>
+  if(!list&&!error&&!delay&&!notice&&!pending&&!memory?.pending.size&&!memory?.draft)
+    return typeof route?.current === 'object' ? <AnnualReturn/> : <AnnualLoading/>
   const phases = ['open', 'scheduled', 'paused', 'closed'] as const
   const state = (item: Summary) => (item.intakePaused && !item.paused ? 'intake' : item.phase)
   const phaseTone: Record<ReturnType<typeof state>, 'success' | 'warning' | 'neutral'> = {

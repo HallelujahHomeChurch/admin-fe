@@ -84,7 +84,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   const tickets=tab==='訂票'
   const [draft,change]=useState(emptyNote)
   const docs=useAnnualRoster(passports,table)
-  const service=useRegistrations(itinerary,table,docs.identities,docs.loading,()=>{
+  const service=useRegistrations(itinerary,table,docs,()=>{
     if(position)delete position.people
     setResume(undefined)
     change(emptyNote)
@@ -206,7 +206,8 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       if(saved.top)window.scrollTo(0,saved.top)
     })
   })
-  useLayoutEffect(()=>{if(!docs.loading && service.data)recover()},[docs.loading,service.data])
+  const loadingTable=docs.loading||(!service.data&&!service.error)||ticketDeskLoading||(!tickets&&balancesLoading)
+  useLayoutEffect(()=>{if(!loadingTable && service.data)recover()},[loadingTable,service.data])
   function switchTab(next:typeof tab){
     setTab(next);onTab?.(next==='訂票'?'訂票':'名單');go(1);search('');filter({});select([]);order({field:'',asc:true})
   }
@@ -283,7 +284,6 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     [filters['非有效報名']?tr('已取消或已退回'):'',()=>apply('非有效報名','')],
   ]
   const filterKeys=['家族／家園','訂票方式','機票','護照'] as const
-  const loadingTable=docs.loading||(!service.data&&!service.error)||ticketDeskLoading||(!tickets&&balancesLoading)
   return <div className="annual-desk annual-people">
     <AnnualTabs tab={tickets?'訂票':'名單'} disabled={busy} choose={key=>{if(key!=='住宿')switchTab(key)}}
       fees={fees?()=>verify(()=>fees(table)):undefined}/>
