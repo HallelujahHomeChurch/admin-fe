@@ -71,7 +71,7 @@ const copy = {
     save: '儲存設定草稿',
     back: '已儲存草稿。回原 LINE 群組點原訊息的「查看最新設定」，核對後按「確認並公告」。也可回原群組 @小哈 設定。',
     audience: '資料夾授權對象',
-    pendingAudience: '沿用資料夾現有讀取權限。儲存草稿後可查看實際讀者，再回 LINE 確認。',
+    pendingAudience: '沿用資料夾現有讀取權限。請先儲存草稿，核對既有讀者後才能新增讀者。',
     readerType: '授權對象',
     user: '使用者',
     role: '角色',
@@ -166,7 +166,7 @@ const copy = {
     back: 'Draft saved. Return to the original LINE message, select 查看最新設定, review the audience and confirm the announcement. You can also mention the Bot with 設定.',
     audience: 'Selected audience',
     pendingAudience:
-      'Save to confirm this collection’s audience, then review the notice in the original group.',
+      'Save the draft first to verify existing readers before adding anyone.',
     readerType: 'New reader type',
     user: 'User',
     role: 'Role',
@@ -331,6 +331,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [selected, setSelected] = useState<HarnessSubject[]>([]),
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
+  const [destinationReaders, setDestinationReaders] = useState<{
+    collectionId: string
+    audience: string[]
+    audienceLabels: string[]
+  } | null>(null)
   const [showAccess, setShowAccess] = useState(true)
   const [groupCursor, setGroupCursor] = useState('')
   const groupFilters = { ...(pendingOnly ? { pendingOnly: true } : {}), ...(groupId ? { groupId } : {}) }
@@ -392,6 +397,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setLoadingFolders(false)
     setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
+    setDestinationReaders(null)
     setCollections([])
     setCursor('')
     setHasMore(false)
@@ -492,8 +498,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setBusy(false)
     }
   }
-  function selectDestination(id: string) {
+  function selectDestination(id: string, fresh = false) {
     setCollection(id)
+    setDestinationReaders(fresh ? { collectionId: id, audience: [], audienceLabels: [] } : null)
     setSelected([])
     setReaderQuery('')
     setReaders(null)
@@ -518,6 +525,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             : {}),
         })
         setSetup(updated)
+        setDestinationReaders(null)
         setupBindingScope.current = { bookingOnly: updated.bookingOnly }
         setSharing(!updated.bookingOnly && Boolean(updated.sharing))
         setCollection(updated.bookingOnly ? '' : updated.collectionId ?? '')
@@ -563,6 +571,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       return
     }
     await run(async () => {
+      const fresh = !creation.current
       const op = creation.current ?? {
         id: crypto.randomUUID(),
         name: name.trim(),
@@ -597,7 +606,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         /* Storage may be unavailable. */
       }
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
-      selectDestination(c.id)
+      selectDestination(c.id, fresh)
       setName('')
       setShowAccess(true)
       setNotice('completed')
@@ -628,13 +637,35 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   }
   const selectedFolder = collections.find(folder => folder.id === collection)
   const destinationReady = !loadingFolders && (!sharing || Boolean(selectedFolder))
-  const audienceKnown = Boolean(
-    sharing && selectedFolder && setup?.sharing && collection === setup.collectionId &&
-    (setup.audience || setup.audienceLabels),
-  )
+  const destination = !sharing || !selectedFolder ? null :
+    setup?.sharing && setup.collectionId === collection ? setup :
+    destinationReaders?.collectionId === collection ? destinationReaders : null
+  const audience = destination?.audience
+  const labels = destination?.audienceLabels ?? audience
+  const audienceKnown = Array.isArray(audience)
+  const lookupGroup = setup && editableSetup(setup.state) && sharing && selectedFolder &&
+    !destination && setup.groupId
+  useEffect(() => {
+    if (!lookupGroup) return
+    let current = true
+    // The group reader endpoint only describes its live folder, never an arbitrary draft.
+    api.readers(lookupGroup).then(page => {
+      if (!current || page.collectionId !== collection ||
+        !Array.isArray(page.readers) || page.readers.some(r =>
+          !['user', 'role'].includes(r.type) || !r.subjectId?.trim())) return
+      setDestinationReaders({
+        collectionId: collection,
+        audience: page.readers.map(r => `${r.type}:${r.subjectId}`),
+        audienceLabels: page.readers.map(r => r.label || r.subjectId),
+      })
+    }).catch(e => {
+      if (current && e instanceof ApiError && [401, 403].includes(e.status)) failed(e)
+    })
+    return () => { current = false }
+  }, [api, lookupGroup, collection])
   const savedReaders = setup ? pendingReaders(setup) : []
   const maxReaders = readerType === 'user' && setup?.maxUserReaders === 5 ? 5 : 1
-  const limit = audienceKnown ? Math.max(0, Math.min(maxReaders, 128 - (setup?.audience?.length ?? 0))) : maxReaders
+  const limit = audienceKnown ? Math.max(0, Math.min(maxReaders, 128 - audience.length)) : maxReaders
   const unsaved = setup && editableSetup(setup.state) && !setup.bookingOnly && (
     sharing !== Boolean(setup.sharing) || (sharing && (
       collection !== (setup.collectionId ?? '') ||
@@ -726,6 +757,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     onChange={(value) => {
                       setSharing(value)
                       setSelected([])
+                      setReaders(null)
+                      setMoreReaders(false)
                     }}
                     isDisabled={busy}
                   />}
@@ -795,19 +828,19 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                       ) : null}
                       {collection ? (
                         <>
-                          {audienceKnown && setup.audience?.length === 0 && !selected.length &&
+                          {audienceKnown && audience.length === 0 && !selected.length &&
                             <p role="status">{t.noAudience}</p>}
                           {!loadingFolders && !selectedFolder && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
                           <p>
                             {!audienceKnown
                               ? selectedFolder && t.pendingAudience
-                              : setup.audience?.length !== 0 && `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
+                              : audience.length !== 0 && `${t.audience}：${labels?.join('、') || t.none}`}
                           </p>
                         </>
                       ) : null}
                       <details
                         className="line-group-details"
-                        hidden={!selectedFolder}
+                        hidden={!selectedFolder || (!audienceKnown && !selected.length)}
                         open={showAccess || selected.length > 0}
                         onToggle={(e) => setShowAccess(e.currentTarget.open)}
                       >
@@ -847,7 +880,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           </TextField>
                           <Button
                             variant="outline"
-                            isDisabled={busy || !selectedFolder}
+                            isDisabled={busy || !selectedFolder || !audienceKnown}
                             onPress={() => void searchReaders()}
                           >
                             {t.search}
@@ -856,7 +889,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           {readers?.length ? (
                             <ul className="line-reader-list">
                               {readers.map((item) => {
-                                const existing = audienceKnown && setup.audience?.includes(`${item.type}:${item.id}`)
+                                const existing = audienceKnown && audience.includes(`${item.type}:${item.id}`)
                                 const picked = selected.some(r => r.id === item.id)
                                 const action = existing ? t.existing : picked ? t.selected : t.add
                                 return <li key={item.id}>
@@ -864,7 +897,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                                   <Button
                                     variant="outline"
                                     aria-label={`${action} ${item.label} #${item.id.slice(-6)}`}
-                                    isDisabled={busy || existing || picked || selected.length >= limit}
+                                    isDisabled={busy || !audienceKnown || existing || picked || selected.length >= limit}
                                     onPress={() => setSelected([...selected, item])}
                                   >{action}</Button>
                                 </li>
@@ -913,7 +946,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
             {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{selectedFolder?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
               <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{audienceKnown
-                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : editableSetup(setup.state) ? t.checkLater : t.unknownReaders}</dd>
+                ? labels?.join('、') || t.none : editableSetup(setup.state) ? t.checkLater : t.unknownReaders}</dd>
               {(editableSetup(setup.state) || setup.state === 'announcing' || setup.state === 'unknown') &&
                 <><dt>{editableSetup(setup.state) ? t.reader : t.pendingReaders}</dt><dd>{selected.length
                 ? selected.map(item => <div key={item.id}>{item.type === 'role' ? t.role : t.user} · {item.label} <code>#{item.id.slice(-6)}</code></div>)

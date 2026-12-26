@@ -228,7 +228,7 @@ it('changing destination never presents the old collection audience as the new a
     target: { value: '資料集 B' },
   })
   fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
-  await screen.findByText(/沿用資料夾現有讀取權限/)
+  await screen.findByText(/尚未指定讀者/)
   expect(
     screen.queryByText('資料夾授權對象：角色：影音同工'),
   ).not.toBeInTheDocument()
@@ -1270,4 +1270,84 @@ it('shows active readers once without pending requests', async () => {
   expect(await screen.findByText('角色 · 同工0')).toBeVisible()
   expect(screen.getAllByText(/同工0/)).toHaveLength(1)
   expect(screen.queryByText('申請讀者（結果待核對）')).toBeNull()
+})
+
+function destinationSetup(readers: () => Promise<Response>) {
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups') || url.endsWith('/groups/search')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({
+      collections: [{ id: 'first', name: '原目的地' }, { id: 'next', name: '其他目的地' }],
+    })
+    if (url.endsWith('/readers')) return readers()
+    if (url.endsWith('/subjects/search')) return Response.json({ subjects: people, page: 1, hasMore: false })
+    if (url.endsWith('/collections')) return Response.json({ id: 'new', name: '新目的地' })
+    const saved = init.method === 'PUT'
+    if (saved) writes.push(JSON.parse(String(init.body)))
+    return Response.json({
+      id, groupId: id, state: 'draft', revision: 1, sharing: true, maxUserReaders: 5,
+      collectionId: saved ? 'next' : 'first', audience: [`user:${people[6].id}`],
+      audienceLabels: [saved ? '新名單' : '原名單'],
+    })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  return writes
+}
+
+async function chooseOtherFolder() {
+  await screen.findByText('原名單')
+  const select = screen.getByRole('option', { name: '其他目的地', hidden: true }).closest('select')!
+  fireEvent.change(select, { target: { value: 'next' } })
+  return select
+}
+
+it('checks duplicates and available slots against the verified destination only', async () => {
+  destinationSetup(async () => Response.json({
+    collectionId: 'next',
+    readers: Array.from({ length: 127 }, (_, i) => ({
+      type: 'user', subjectId: i ? `reader-${i}` : people[0].id, label: `現有${i}`,
+    })),
+  }))
+  await chooseOtherFolder()
+  fireEvent.click(await screen.findByRole('button', { name: '搜尋' }))
+  expect(await screen.findByRole('button', { name: /已有權限 同工0/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: /加入 同工6/ }))
+  expect(screen.getByRole('button', { name: /加入 同工1/ })).toBeDisabled()
+})
+
+it('requires a draft before adding readers to an unverified destination', async () => {
+  const writes = destinationSetup(async () => Response.json({ collectionId: 'first', readers: [] }))
+  await chooseOtherFolder()
+  expect(await screen.findByText(/請先儲存草稿/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '搜尋' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByText('新名單')).toBeVisible()
+  expect(screen.getByRole('button', { name: '搜尋' })).toBeEnabled()
+  expect(writes).toEqual([{ sharing: true, expectedRevision: 1, collectionId: 'next', maxUserReaders: 5 }])
+})
+
+it('ignores late readers after switching back to the original folder', async () => {
+  let finish!: (response: Response) => void
+  destinationSetup(() => new Promise(resolve => { finish = resolve }))
+  const select = await chooseOtherFolder()
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  fireEvent.change(select, { target: { value: 'first' } })
+  await act(async () => finish(Response.json({ collectionId: 'next', readers: [] })))
+  expect(screen.getByText('原名單')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  expect(await screen.findByRole('button', { name: /已有權限 同工6/ })).toBeDisabled()
+})
+
+it('allows adding readers in the first save of a newly created folder', async () => {
+  const writes = destinationSetup(async () => new Response('', { status: 503 }))
+  fireEvent.change(await screen.findByRole('textbox', { name: '資料夾名稱' }), { target: { value: '新目的地' } })
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  await screen.findByText(/尚未指定讀者/)
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  fireEvent.click(await screen.findByRole('button', { name: /加入 同工6/ }))
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(writes).toEqual([{
+    sharing: true, expectedRevision: 1, collectionId: 'new', maxUserReaders: 5,
+    addReader: { type: 'user', id: people[6].id },
+  }]))
 })
