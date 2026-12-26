@@ -8,8 +8,8 @@
 .annual-nav details button{display:block;width:100%;text-align:left;padding:.62rem}
 .annual-desk button:focus-visible,.annual-desk summary:focus-visible{outline:2px solid var(--admin-primary-text);outline-offset:2px}
 .annual-query{margin:1rem 0 .35rem;gap:.5rem}
-.annual-query input:where(:not(.resource-directory-search input)),.annual-query select,.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input)),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
-.annual-query input:where(:not(.resource-directory-search input)){flex:1}
+.annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-query select,.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
+.annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)){flex:1}
 .annual-shortcuts{gap:.25rem;flex-wrap:wrap;margin-bottom:.75rem}
 .annual-shortcuts button,.annual-action,.annual-nav summary,.annual-settings summary{font-size:.93rem;padding:.45rem .65rem;min-height:42px;border-radius:var(--admin-radius-md)}
 .annual-shortcuts b{font-variant-numeric:tabular-nums;margin-left:.16rem}
@@ -31,7 +31,7 @@
 .annual-sheet dd{font-weight:550}
 .annual-sheet label,.annual-sheet section{display:block;margin:.75rem 0}
 .annual-sheet details{padding:.75rem 0}
-.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input)),.annual-sheet select{display:block;width:100%}
+.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{display:block;width:100%}
 .annual-edit-deadline{display:grid;gap:.75rem;max-width:36rem;padding:.25rem 0 1rem;margin-bottom:.75rem;border-bottom:1px solid var(--admin-border)}
 .annual-edit-deadline>*{min-width:0}
 .annual-edit-deadline>button{justify-self:start}
@@ -39,7 +39,7 @@
  .annual-nav nav{gap:.25rem}
  .annual-nav nav button{white-space:nowrap;flex:none;min-width:44px}
  .annual-query{flex-wrap:wrap}
- .annual-query input:where(:not(.resource-directory-search input)){flex-basis:100%}
+ .annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)){flex-basis:100%}
  .annual-query select{flex:auto}
  .annual-shortcuts{gap:.1rem}
  .annual-shortcuts button{padding:.34rem .42rem}
@@ -294,7 +294,7 @@
 .annual-plan .room-lookup{align-items:end;gap:.55rem;margin-bottom:.85rem}
 .annual-plan .room-lookup label{margin:0;flex:1;min-width:min(100%,10rem);font-size:.91rem}
 .annual-plan .room-lookup button{min-height:44px}
-.annual-plan :is(input:not([type=checkbox]),select){font:inherit;border:1px solid var(--admin-control-border);background:var(--admin-surface);border-radius:var(--admin-radius-md);min-height:44px;padding:.5rem}
+.annual-plan :is(input:not([type=checkbox]),select):where(:not(.hhc-search-input input)){font:inherit;border:1px solid var(--admin-control-border);background:var(--admin-surface);border-radius:var(--admin-radius-md);min-height:44px;padding:.5rem}
 .annual-plan .room-stats{padding:.8rem;background:var(--admin-surface-well);border-radius:var(--admin-radius-md);font-size:.92rem;gap:.25rem 1rem}
 .annual-plan .room-stats p{margin:0}
 .annual-plan .annual-night-list{border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-surface)}
@@ -346,7 +346,7 @@
   overflow-wrap: anywhere;
 }
 .overseas-links label { display: grid; gap: .35rem; max-width: 32rem; }
-.overseas-links input { font: inherit; color: inherit; background: transparent; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; }
+.overseas-links input:where(:not(.hhc-search-input input)) { font: inherit; color: inherit; background: transparent; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; }
 @media(min-width: 48rem) {
   .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
   .overseas-links article > div { flex-basis:100%; }

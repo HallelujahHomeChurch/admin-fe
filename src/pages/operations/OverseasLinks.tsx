@@ -1,7 +1,7 @@
 import {passportLabels, passportStatus, usePassportRows} from './passport-status'
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
-import {Button} from '@hallelujahhomechurch/ui'
+import {SearchInput, Button} from '@hallelujahhomechurch/ui'
 import {Link2} from 'lucide-react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import type {AdminApi} from '../../lib/api'
@@ -138,15 +138,7 @@ export function OverseasLinks({
                 {tr('建立連結')}
               </Button>
               {links.length > 1 && (
-                <label>
-                  {tr('搜尋團體')}
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => query(e.target.value)}
-                    autoComplete="off"
-                  />
-                </label>
+                <SearchInput label={tr('搜尋團體')} clearLabel={tr('清除搜尋')} value={search} onChange={query} />
               )}
               {links
                 .filter((l) => l.Label.toLowerCase().includes(search.trim().toLowerCase()))

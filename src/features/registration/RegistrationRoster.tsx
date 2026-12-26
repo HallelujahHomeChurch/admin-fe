@@ -4,9 +4,7 @@ import { RegistrationPayment, type PaymentSource } from './RegistrationPayment'
 import {
   Button,
   DataTableFrame,
-  Label,
-  Input,
-  TextField,
+  SearchInput,
   PaginationBar,
 } from '@hallelujahhomechurch/ui'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -446,13 +444,13 @@ function Roster({
       countLabel={result ? result.total + ' ' + tr("人") : undefined}
       toolbarLeft={
         <>
-          <TextField
+          <SearchInput
+            label={tr("搜尋{0}", tr(personLabel))}
+            clearLabel={tr("清除搜尋")}
+            maxLength={100}
             value={filters.search}
             onChange={(search) => update({ ...filters, search, page: 1 })}
-          >
-            <Label>{tr("搜尋{0}", tr(personLabel))}</Label>
-            <Input autoComplete="off" maxLength={100} />
-          </TextField>
+          />
           {reminderChannel && notify && finance && filters.status === 'outstanding' && (
             <label>{tr("通知方式")}
               <select value={reminderChannel.channel} disabled={stage !== 'list'} onChange={e => {

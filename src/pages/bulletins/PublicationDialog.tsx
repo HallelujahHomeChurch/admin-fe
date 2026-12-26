@@ -1,10 +1,12 @@
+import {useLocale} from '../../preferences/locale-context'
 import {useEffect,useMemo,useState} from 'react'
-import {Button,Modal,bulletinBlocks} from '@hallelujahhomechurch/ui'
+import {SearchInput, Button,Modal,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinState,OnlineBulletinPublishInput,OnlineBulletinSelector,HhcWebClient,components} from '@hallelujahhomechurch/hhc-web-client'
 import {resolvePublicationMappings,type MappingChoice} from './publication-mappings'
 import {useOnlineCopy} from './online-copy'
 
 export function PublicationDialog({takeover=false,state,edition,api,busy,error,onClose,onPublish}:{takeover?:boolean;state:OnlineBulletinState;edition:OnlineBulletinSelector;api:HhcWebClient;busy:boolean;error?:string;onClose:()=>void;onPublish:(mappings:NonNullable<OnlineBulletinPublishInput['mappings']>)=>Promise<unknown>}) {
+  const {messages}=useLocale()
   const c=useOnlineCopy(),[previous,setPrevious]=useState<components['schemas']['OnlineBulletinDocument']|null>(null)
   const [loading,setLoading]=useState(state.publishedRevision!==null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0)
   const [choices,setChoices]=useState<Record<string,MappingChoice>>({}),[query,setQuery]=useState(''),[targetQuery,setTargetQuery]=useState(''),[showAll,setShowAll]=useState(false),[page,setPage]=useState(0)
@@ -29,8 +31,12 @@ export function PublicationDialog({takeover=false,state,edition,api,busy,error,o
     {error&&<p role="alert">{error}</p>}
     {loading&&<p role="status">{c.loading}</p>}
     {failed&&<div role="alert">{c.loadError}<Button variant="outline" onPress={()=>setRetry(n=>n+1)}>{c.retry}</Button></div>}
-    {previous&&<section><h2>{c.mapping}</h2><p>{c.mappingHint}</p><label className="content-field"><span>{c.searchSentences}</span><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label><label><input type="checkbox" checked={showAll} onChange={e=>{setShowAll(e.target.checked);setPage(0)}}/>{c.showAll}</label>
-      <label className="content-field"><span>{c.targets} — {c.searchSentences}</span><input type="search" value={targetQuery} onChange={e=>setTargetQuery(e.target.value)}/></label>
+    {previous&&<section><h2>{c.mapping}</h2><p>{c.mappingHint}</p>
+      <SearchInput label={c.searchSentences} clearLabel={messages.clearSearch+' — '+c.searchSentences}
+        value={query} onChange={value=>{setQuery(value);setPage(0)}}/>
+      <label><input type="checkbox" checked={showAll} onChange={e=>{setShowAll(e.target.checked);setPage(0)}}/>{c.showAll}</label>
+      <SearchInput label={c.targets+' — '+c.searchSentences} clearLabel={messages.clearSearch+' — '+c.targets}
+        value={targetQuery} onChange={setTargetQuery}/>
       {rows.slice(page*20,page*20+20).map(sentence=>{
         const choice=choices[sentence.id]??{kind:'auto' as const,targets:targetMap.has(sentence.id)?[sentence.id]:[]}
         const required=resolved.invalidIds.includes(sentence.id)

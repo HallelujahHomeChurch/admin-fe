@@ -15,7 +15,7 @@ import { ReservationListPage } from './ReservationListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 let locale = 'en'
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale, messages:{loading:'Loading', retry:'Retry', previous:'Previous', next:'Next', back:'Back', reservations:'Booking management'} }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale, messages:{clearSearch:'Clear search', loading:'Loading', retry:'Retry', previous:'Previous', next:'Next', back:'Back', reservations:'Booking management'} }) }))
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
@@ -312,6 +312,11 @@ it('filters the queue by resource type and requester or purpose without changing
   await userEvent.type(search, 'missing')
   expect(screen.getByText('No matching reservations.')).toBeVisible()
   expect(screen.getByRole('radio', {name:'Reviews and vehicle issues'}).parentElement).toHaveTextContent('2')
+  await userEvent.click(screen.getByRole('button', {name:'Clear search'}))
+  expect(search).toHaveFocus()
+  expect(search).toHaveValue('')
+  expect(screen.getByText('Van ride')).toBeVisible()
+  expect(screen.queryByText('Choir practice')).toBeNull()
 })
 
 it.each(['approve', 'reject'] as const)('lets a reviewer %s in the drawer using the detail version', async decision => {

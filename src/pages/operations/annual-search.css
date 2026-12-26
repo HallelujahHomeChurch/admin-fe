@@ -116,8 +116,7 @@
 .registration-roster .schedule-query>.annual-find:empty{display:none}
 .registration-roster .schedule-query>.annual-find{flex:1 1 12rem}
 @media(max-width:960px){.annual-window .admin-page-header button,.annual-window .fee-find>button{min-height:44px}}
-.annual-window .annual-find .resource-directory-search{width:clamp(18rem,24cqw,25rem);max-width:100%;min-width:0}
-.annual-window .annual-find .resource-directory-search input{width:100%;min-width:0}
+.annual-window .annual-find .hhc-search-input{width:clamp(18rem,24cqw,25rem);max-width:100%;min-width:0}
 .annual-window .annual-ops>button{min-height:40px;height:40px;gap:6px}
 .annual-progress{display:flex;gap:2px;order:1;flex-wrap:wrap}
 .annual-window .annual-ops{order:2}
@@ -130,7 +129,7 @@
 @container(max-width:40rem){
  .annual-progress{justify-content:space-between}
  .annual-progress button{padding-inline:3px;font-size:13px;min-height:40px}
- .annual-window .annual-find .resource-directory-search{width:100%}
+ .annual-window .annual-find .hhc-search-input{width:100%}
 }
 .annual-window .annual-fee-toolbar .fee-find{min-height:68px}
 .annual-window .annual-fee-matrix .fee-table tbody th button{min-height:40px}
