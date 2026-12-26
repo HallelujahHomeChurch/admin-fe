@@ -16,7 +16,10 @@
 .annual-bulk-bar strong{font-size:.875rem;margin-inline-end:4px}
 .annual-bulk-hint{font-size:.8125rem;color:var(--hhc-text-muted)}
 .annual-copy-cell{display:inline-flex;align-items:center;gap:4px}
-.ticket-cell-legs{display:grid;gap:4px}
+.ticket-cell-legs,.ticket-cell-payers{display:grid;gap:4px}
+.ticket-cell-payer{display:grid;line-height:1.35}
+.ticket-cell-payer strong{font-weight:600}
+.ticket-cell-payer small{font-family:var(--admin-font-mono);font-size:.8125rem;font-weight:400;color:var(--hhc-text-muted)}
 .ticket-cell-leg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .leg-tag{display:inline-grid;place-items:center;min-width:20px;height:20px;padding-inline:4px;border-radius:4px;background:var(--admin-surface-well);color:var(--hhc-text-muted);font-size:.75rem;font-weight:600}
 .hhc-modal.studio-modal{width:min(1120px,calc(100vw - 32px));max-width:100%;max-height:calc(100dvh - 32px);overflow:hidden}

@@ -178,6 +178,21 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
       exportTrips({...data,rows:data.rows.filter(p=>checked.includes(keyOf(p)))})
     }catch{tell('無法匯出行程。')}
   }
+  function renderPayerCell(p:Participant){
+    const lines=p.trip?.legs??[]
+    const purchases=p.trip?.sharedPurchase?lines.slice(0,1):lines
+    if(!purchases.length)return '—'
+    const unique=Array.from(new Set(purchases.map(l=>l.payer||'')))
+    if(unique.every(v=>!v))return '—'
+    return <div className="ticket-cell-payers">{unique.map((code,idx)=>{
+      if(!code)return <span key={idx}>—</span>
+      if(code==='office')return <span key={code} className="ticket-cell-payer"><strong>{tr('辦公室')}</strong></span>
+      const name=payers.get(code)
+      return <span key={code} className="ticket-cell-payer">
+        {name?<><strong>{name}</strong><small>{code}</small></>:<small>{code}</small>}
+      </span>
+    })}</div>
+  }
   function renderLegCell(p:Participant,k:'航班'|'訂位代號（PNR）'|'電子機票號碼'){
     const legs=p.trip?.legs??[]
     if(!legs.length)return '—'
@@ -258,6 +273,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
               }}>{p.name}<small>{p.code}</small></button>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
               k==='護照英文姓名'?<span className="annual-copy-cell">{p.english||'—'}{p.english&&<CopyField value={p.english} label="複製護照英文姓名"/>}</span>:
+              tickets&&k==='付款人'?renderPayerCell(p):
               tickets&&(k==='航班'||k==='訂位代號（PNR）'||k==='電子機票號碼')?renderLegCell(p,k):
               p.cells[k]||'—'}
             </td>)}
@@ -319,7 +335,7 @@ export function AnnualPeople({table,passports,overseas,itinerary,ticketDesk,veri
               <dl><div><dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||'—'}</dd></div><div><dt>{tr('電子機票號碼')}</dt><dd>{l.ticketNumber||'—'}</dd></div>
                 {(!person.trip?.sharedPurchase||index===0)&&<>
                   <div><dt>{tr('購票日期')}</dt><dd>{l.purchaseDate||'—'}</dd></div><div><dt>{tr(person.trip?.sharedPurchase?'來回合計（NT$）':'票款（NT$）')}</dt><dd>{l.amount?.toLocaleString('zh-TW')||'—'}</dd></div>
-                  <div><dt>{tr('購票平台／訂單')}</dt><dd>{[l.platform,l.order].filter(Boolean).join('／')||'—'}</dd></div><div><dt>{tr('付款人')}</dt><dd>{formatPayerLabel(l.payer,payers,tr)}</dd></div>
+                  <div><dt>{tr('購票平台／訂單')}</dt><dd>{[l.platform,l.order].filter(Boolean).join('／')||'—'}</dd></div><div><dt>{tr('付款人')}</dt><dd>{!l.payer?'—':l.payer==='office'?tr('辦公室'):payers.has(l.payer)?<span className="ticket-cell-payer"><strong>{payers.get(l.payer)}</strong><small>{l.payer}</small></span>:l.payer}</dd></div>
                 </>}
               </dl>
             </section>)}
