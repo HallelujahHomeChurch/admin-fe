@@ -6,6 +6,7 @@ import type { Passenger } from './ticket-tools'
 export const RegistrationTools=createContext<{
   show:(rows:Passenger[])=>void
   tickets:boolean
+  toolbarSlot?:HTMLElement|null
 }|undefined>(undefined)
 
 type Extra=Passenger&{tasks:string[];status:string;open:(section?:string,records?:boolean)=>void;blockedReason?:string}

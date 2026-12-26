@@ -7,6 +7,7 @@ import { BookOpen, Building2, CalendarClock, ChevronDown, ClipboardList, FileTex
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
+import { AdminHeaderContext } from './admin-header-context'
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig, recordingTraceEnabled } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
@@ -99,6 +100,9 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
   }, [])
 
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
+  const [centerSlot, setCenterSlot] = useState<HTMLDivElement | null>(null)
+  const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!drawerOpen || !window.matchMedia) return
     const query = window.matchMedia('(max-width: 960px)')
@@ -157,6 +161,8 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
               </div>
             )}
           </Drawer>
+          <div className="admin-header-leading" ref={setLeadingSlot} />
+          <div className="admin-header-center" ref={setCenterSlot} />
           {mobileTitle ? (
             <div className="mobile-shell-brand mobile-shell-brand--context"><strong>{mobileTitle}</strong></div>
           ) : (
@@ -165,35 +171,40 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
               <strong>{messages.brand}</strong>
             </a>
           )}
-          <HeaderSearch />
-          {verifiedProfile ? (
-            <ProductAccountMenu
-              key={verifiedProfile.id}
-              labels={{
-                menu: messages.accountMenu,
-                greeting: displayName,
-                signOut: messages.signOut,
-              }}
-              destinations={{
-                website: { label: messages.officialSite, href: `${publicSiteUrl}/${locale}` },
-                account: { label: messages.menuAccount, href: `${accountSiteUrl}/profile` },
-                booking: bookingSiteUrl ? { label: messages.menuBooking, href: `${bookingSiteUrl}/` } : undefined,
-                secureTransfer: canSendTransfer ? { label: messages.secureTransfer, href: `${publicSiteUrl}/${locale}/secure` } : undefined,
-                admin: authorizationStatus === 'available' && hasConsoleAccess(verifiedProfile, operationsAccess)
-                  ? { label: messages.menuAdmin, href: '/' } : undefined,
-              }}
-              onSignOut={() => void logout()}
-              user={{
-                name: displayName,
-                email: verifiedProfile.email,
-                avatarUrl: verifiedProfile.avatar_url,
-              }}
-            />
-          ) : null}
+          <div className="admin-header-trailing">
+            <div className="admin-header-search" ref={setSearchSlot} />
+            <HeaderSearch />
+            {verifiedProfile ? (
+              <ProductAccountMenu
+                key={verifiedProfile.id}
+                labels={{
+                  menu: messages.accountMenu,
+                  greeting: displayName,
+                  signOut: messages.signOut,
+                }}
+                destinations={{
+                  website: { label: messages.officialSite, href: `${publicSiteUrl}/${locale}` },
+                  account: { label: messages.menuAccount, href: `${accountSiteUrl}/profile` },
+                  booking: bookingSiteUrl ? { label: messages.menuBooking, href: `${bookingSiteUrl}/` } : undefined,
+                  secureTransfer: canSendTransfer ? { label: messages.secureTransfer, href: `${publicSiteUrl}/${locale}/secure` } : undefined,
+                  admin: authorizationStatus === 'available' && hasConsoleAccess(verifiedProfile, operationsAccess)
+                    ? { label: messages.menuAdmin, href: '/' } : undefined,
+                }}
+                onSignOut={() => void logout()}
+                user={{
+                  name: displayName,
+                  email: verifiedProfile.email,
+                  avatarUrl: verifiedProfile.avatar_url,
+                }}
+              />
+            ) : null}
+          </div>
 					{logoutError ? <div className="auth-error-toast"><Toast tone="danger">{logoutError}</Toast></div> : null}
         </header>
         <main className="workspace">
-          {children ?? <Outlet />}
+          <AdminHeaderContext.Provider value={{ leading: leadingSlot, center: centerSlot, search: searchSlot }}>
+            {children ?? <Outlet />}
+          </AdminHeaderContext.Provider>
         </main>
       </div>
     </div>

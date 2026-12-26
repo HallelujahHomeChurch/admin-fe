@@ -4,7 +4,9 @@ import { overseasManagement } from './usePassports'
 import type { AnnualEvent } from './annual-deadlines'
 import {useAnnualSession} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
-import { ArrowLeft, Settings } from 'lucide-react'
+import { ArrowLeft, FileText, Settings, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { useAdminHeader } from '../../components/admin-header-context'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { DeskSettings } from './AnnualWorkspace'
 import { Studio, type StudioGuard } from './Studio'
@@ -13,9 +15,8 @@ import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
-import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Button, Modal, PaginationBar } from '@hallelujahhomechurch/ui'
 import { AnnualLoading } from './AnnualControls'
-import { AnnualTabs } from './AnnualTabs'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -49,6 +50,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const tr = useStaffCopy()
 
   const fees = useContext(FeeEntry)
+  const header = useAdminHeader()
   const studioGuard=useRef<StudioGuard>(null)
   function leaveStudio(next:()=>void){
     if(studioGuard.current)studioGuard.current.leave(next)
@@ -200,20 +202,12 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
           <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
-  return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
-    beforeTitle={modern&&<Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>}
-    badges={modern&&<div className="annual-header-tabs" ref={setTabs}/>}
-    description={modern?eventDates(event,tr.locale):[eventDates(event,tr.locale),tr(phaseLabel[event.phase]),windowTimes(event,tr)].filter(Boolean).join(' · ')}
-    actions={<>
-      {!modern&&controlButtons}
-      {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}
-      {showFees && (!modern || (!office && !!data)) && !studio && !action && <Button isDisabled={busy} onPress={()=>showFees(event,undefined,annualFees)}>{tr("費用")}</Button>}
-      {modern&&<div className="annual-export" ref={setTarget}/>}
-      {!action&&!error&&!studio&&edit&&(!modern||!office)&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
-      {modern&&!action&&!error&&!studio&&<Button aria-label={tr("場次設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
-        <Settings size={17} aria-hidden/><span className="annual-settings-label">{tr("場次設定")}</span>
-      </Button>}
-    </>}>
+  const backButton = <Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>
+  const settingsButton = modern&&!action&&!error&&!studio&&<Button variant="secondary" aria-label={tr("設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
+    <Settings size={17} aria-hidden/><span className="annual-settings-label">{tr("設定")}</span>
+  </Button>
+  const useGlobalHeader = !!(modern && header?.leading)
+  const workspaceBody = <>
     {error ? <p role="alert">{tr(error)}</p> : typeof action==='string' ? <AdminSectionCard title={tr('{0}「{1}」？',tr(controls[action][0]),event.title)}>
       <p>{tr(controls[action][1])}</p>
       {action==='stay'&&assigned&&<p>{tr('鎖定後僅全域管理員可解除同房鎖定。')}</p>}
@@ -232,15 +226,19 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,tabs,edit,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
-      {studio ? <>
-        {modern && annualFees ? <div className="annual-nav"><AnnualTabs tab="報名表單" choose={next=>leaveStudio(()=>{choose(next);setEditing(false)})}
-          fees={showFees?()=>leaveStudio(()=>showFees(event,undefined,true)):undefined}/></div> :
-        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>leaveStudio(()=>setEditing(false))}>返回名單</Button><strong>報名表單</strong></nav>}
+      <AnnualWorkspace.Provider value={{target,tabs,edit,openSettings:modern&&!action&&!error&&!studio?()=>setSettings(true):undefined,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
+      {!modern && studio ? <>
+        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>leaveStudio(()=>setEditing(false))}>返回名單</Button><strong>報名表單</strong></nav>
         <Studio guard={studioGuard} api={api} event={event}/>
       </> : <>
       <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
       {event.authorityId && <p>{[event.globalAdmin && tr('全域管理員'),event.eventAdmin && tr('單場管理員')].filter(Boolean).join(' · ')}</p>}
+      {modern && edit && !action && !error && <>
+        <h3>{tr("報名表單")}</h3>
+        <Button variant="secondary" onPress={()=>{setSettings(false);edit()}}>
+          <FileText size={16} aria-hidden/>{tr("報名表單")}
+        </Button>
+      </>}
       {modern&&<h3>{tr("報名設定")}</h3>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
@@ -257,6 +255,19 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           {controlButtons[2]&&<><h3>{event.paused?tr("恢復作業"):tr("危險操作")}</h3>{controlButtons[2]}</>}
         </>}
       </DeskSettings>
+      {modern && studio && <Modal isOpen onOpenChange={open=>{if(!open)leaveStudio(()=>setEditing(false))}}>
+        <Modal.Backdrop className="modal-backdrop"><Modal.Container className="studio-modal sentry-block">
+          <Modal.Dialog>
+            <Modal.Header>
+              <Modal.Heading>{tr("報名表單")}</Modal.Heading>
+              <Button variant="ghost" aria-label={tr("關閉")} onPress={()=>leaveStudio(()=>setEditing(false))}><X size={18} aria-hidden/></Button>
+            </Modal.Header>
+            <Modal.Body>
+              <Studio guard={studioGuard} api={api} event={event}/>
+            </Modal.Body>
+          </Modal.Dialog>
+        </Modal.Container></Modal.Backdrop>
+      </Modal>}
       {event.paused ? <p role="status">{tr("本場已全面暫停，名單與補件暫不開放。")}</p> : <>
       {roomEnabled && (!modern||stay||basicOnly||!officeEnabled||data?.total===0) && <div className="toolbar-actions">
         <Button isDisabled={!stay} onPress={() => { setStay(false); switchDesk(false); notify('') }}>{tr("正式名單")}</Button>
@@ -276,5 +287,31 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </>}
       </AnnualWorkspace.Provider>
     </>}
+  </>
+  if (useGlobalHeader) {
+    return <>
+      {createPortal(<>
+        {backButton}
+        <h1 className="admin-header-workspace-title" title={event.title}>{event.title}</h1>
+      </>, header.leading!)}
+      {header.center && createPortal(<div className="annual-header-tabs" ref={setTabs}/>, header.center)}
+      <section className="page-stack admin-editor-page registration-roster registration-window-desk annual-window annual-window--header-integrated">
+        <div className="admin-editor-page__body">{workspaceBody}</div>
+      </section>
+    </>
+  }
+  return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' ' + tr("· 正式名單")}
+    beforeTitle={modern&&backButton}
+    badges={modern&&<div className="annual-header-tabs" ref={setTabs}/>}
+    description={modern?undefined:[eventDates(event,tr.locale),tr(phaseLabel[event.phase]),windowTimes(event,tr)].filter(Boolean).join(' · ')}
+    actions={<>
+      {!modern&&controlButtons}
+      {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => leaveStudio(()=>back())}>{tr("返回排程")}</Button>}
+      {showFees && (!modern || (!office && !!data)) && !studio && !action && <Button isDisabled={busy} onPress={()=>showFees(event,undefined,annualFees)}>{tr("費用")}</Button>}
+      {modern&&<div className="annual-export" ref={setTarget}/>}
+      {!action&&!error&&!studio&&edit&&!modern&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
+      {settingsButton}
+    </>}>
+    {workspaceBody}
   </AdminEditorPageLayout>
 }

@@ -23,6 +23,7 @@ export const AnnualWorkspace = createContext<{
   initialTab?: AnnualTab
   onTab?: (tab:AnnualTab)=>void
   edit?: () => void
+  openSettings?: () => void
   fees?: (table?:OfficeTable) => void
   billingEvent?: RegistrationWindowSummary
   position?: AnnualPosition

@@ -126,7 +126,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
   const keys=(Object.keys(columns) as Column[]).filter(k=>!toolbar||k!=='due'&&k!=='refund')
   const postings=compact&&draft?(['fee','deposit','withdraw','payer','void'] as const).filter(k=>mayWrite(k,grants)):[]
   const find=<div className="list-toolbar fee-find">
-    <AnnualSearch filtered={toolbar?filter!=='全部':undefined} label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onValueChange={v=>{search(v);go(1)}}>
+    <AnnualSearch sharedSearch={!!toolbar} filtered={toolbar?filter!=='全部':undefined} label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onValueChange={v=>{search(v);go(1)}}>
     <Select hideLabel label={tr('篩選費用狀態')} selectedKey={filter} onSelectionChange={key=>{select(key as typeof filter);go(1)}}
       items={available.map(id=>({id,label:tr(id)}))}/></AnnualSearch>
     {toolbar?<span className="annual-fee-state">{tr(statuses[status])}</span>:<small role="status">{list.length} / {rows.length}</small>}

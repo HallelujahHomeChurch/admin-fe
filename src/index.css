@@ -262,6 +262,74 @@ textarea:focus-visible {
   padding: 14px 24px;
 }
 
+.admin-header-leading:empty,
+.admin-header-center:empty,
+.admin-header-search:empty {
+  display: none;
+}
+
+.account-header:has(.admin-header-leading:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--admin-border-subtle);
+  padding-block: 0;
+}
+
+.admin-header-leading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  justify-self: start;
+}
+
+.admin-header-workspace-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: clamp(9rem, 16vw, 18rem);
+}
+
+.admin-header-center {
+  min-width: 0;
+  justify-self: center;
+}
+
+.admin-header-center .annual-header-tabs {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.admin-header-center .annual-tabs {
+  margin-top: 0;
+  border-bottom: 0;
+  flex-wrap: nowrap;
+  gap: clamp(.65rem, 1.4vw, 1.35rem);
+}
+
+.admin-header-center .annual-tabs button {
+  min-height: 72px;
+  white-space: nowrap;
+}
+
+.admin-header-trailing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: end;
+}
+
+.account-header:has(.admin-header-leading:not(:empty)) .mobile-shell-brand {
+  display: none;
+}
+
 .line-browser-handoff { display: grid; min-height: 100dvh; place-items: center; background: var(--color-paper); padding: 48px 24px; }
 .line-browser-handoff > section { width: min(100%, 390px); text-align: center; }
 .line-browser-handoff__logo { display: block; width: 80px; height: 80px; object-fit: contain; margin: 0 auto 20px; }
@@ -3263,6 +3331,37 @@ textarea:focus-visible {
     min-height: 60px;
     justify-content: space-between;
     padding: 10px 16px;
+  }
+
+  .account-header:has(.admin-header-leading:not(:empty)) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 0;
+    padding-top: 10px;
+    padding-bottom: 0;
+  }
+
+  .account-header:has(.admin-header-leading:not(:empty)) .admin-header-leading {
+    display: contents;
+  }
+
+  .account-header:has(.admin-header-leading:not(:empty)) .admin-header-workspace-title {
+    flex: 1 1 0;
+    max-width: none;
+    font-size: 1rem;
+  }
+
+  .account-header:has(.admin-header-leading:not(:empty)) .admin-header-center {
+    order: 10;
+    flex: 1 0 100%;
+    border-top: 1px solid var(--admin-border-subtle);
+    margin: 8px -16px 0;
+    padding-inline: 16px;
+  }
+
+  .account-header:has(.admin-header-leading:not(:empty)) .annual-tabs button {
+    min-height: 44px;
   }
 
   .mobile-navigation-trigger {

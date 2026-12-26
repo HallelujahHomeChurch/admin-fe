@@ -2,8 +2,10 @@ import {passportLabels, passportStatus, usePassportRows} from './passport-status
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
+import {Link2} from 'lucide-react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import type {AdminApi} from '../../lib/api'
+import {Sheet} from './AnnualGrid'
 import {localTime} from './annual-deadlines'
 import {taipei} from './registration-time'
 import {registrationId} from './registration-receipts'
@@ -31,6 +33,7 @@ export function OverseasLinks({
   deadline?: string
 }) {
   const tr = useStaffCopy()
+  const [open, setOpen] = useState(false)
   const [links, setLinks] = useState<Link[]>()
   const [edit, setEdit] = useState<Link | null>()
   const [staff, show] = useState<{id: string; people: Person[]}>()
@@ -47,6 +50,7 @@ export function OverseasLinks({
     current.current = null
     query('')
     warn(false)
+    setOpen(false)
     setLinks(undefined)
     setEdit(undefined)
     show(undefined)
@@ -97,17 +101,32 @@ export function OverseasLinks({
     }
   }
   return (
-    <section data-sentry-block="" aria-label={tr('海外團體')} className="overseas-links">
-      <Button variant="ghost" isDisabled={busy} onPress={() => (links ? close() : void run('links'))}>
-        {tr(links ? '收合海外團體' : '海外團體連結')}
+    <>
+      <Button
+        variant="secondary"
+        isDisabled={busy}
+        onPress={() => {
+          if (open) close()
+          else {
+            setOpen(true)
+            void run('links')
+          }
+        }}
+      >
+        <Link2 size={16} aria-hidden />
+        {tr('海外連結')}
       </Button>
-      {notice && <p role="status">{tr(notice)}</p>}
-      {links && (
-        <fieldset disabled={busy}>
-          <legend>
-            {tr('海外團體')} · {links.length}
-          </legend>
-          <p>{tr('僅交給團體負責人。請分開傳送連結與密碼。變更設定會登出負責人。')}</p>
+      {open && (
+        <Sheet title={tr('海外連結')} busy={busy} close={close}>
+          <section data-sentry-block="" aria-label={tr('海外連結')} className="overseas-links">
+            {notice && <p role="status">{tr(notice)}</p>}
+            {!links && busy && <p role="status">{tr('讀取中…')}</p>}
+            {links && (
+              <fieldset disabled={busy}>
+                <legend>
+                  {tr('海外團體')} · {links.length}
+                </legend>
+                <p>{tr('僅交給團體負責人。請分開傳送連結與密碼。變更設定會登出負責人。')}</p>
           {edit === undefined ? (
             <>
               <Button
@@ -274,6 +293,9 @@ export function OverseasLinks({
           )}
         </fieldset>
       )}
-    </section>
+          </section>
+        </Sheet>
+      )}
+    </>
   )
 }

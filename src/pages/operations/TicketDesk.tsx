@@ -81,7 +81,8 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
   const {waiting,stop}=useOfficeCooldown()
   const delay=Math.max(waiting('ticketDesk'),waiting('summary'))
   const rosterContext=useContext(TicketRoster)
-  const publish=useContext(RegistrationTools)?.show
+  const registrationTools=useContext(RegistrationTools)
+  const publish=registrationTools?.show
   const panel=useContext(PersonPanel)
   const embedded=!!rosterContext&&!person
   const [opening,setOpening]=useState(embedded)
@@ -379,6 +380,10 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       <Button isDisabled={busy||!!delay} onPress={()=>run({action:'charges',codes:resume.codes},undefined,resume)}>{tr('繼續未完成的登記')}</Button>
       <Button variant="ghost" isDisabled={busy} onPress={()=>{drafts?.clear();offer(undefined)}}>{tr('捨棄草稿')}</Button>
     </div>
+  if(registrationTools){
+    if(!desk)return null
+    return <Queue compact={compact} refreshList={!pending&&!event.paused?()=>run({action:'list'}):undefined} clearList={()=>{active.current?.abort();remember(undefined);load(undefined)}} readDetail={detail=>run({action:'detail',codes:[detail.person.code]},undefined,undefined,false,undefined,false,detail)} busy={busy} renewing={renewing} notice={message} capture={capture} recheckRow={recheckRow} preview={desk.preview} resumeActions={resumeActions} start={desk.start} position={position} remember={remember} restore={desk.restore} operationScope={scope} draftKey={draftKey} focusCode={focusCode} initialEdit={desk.initialEdit} reconciled={reconciled} selectedCodes={selectedCodes} key={sequence} desk={desk} manager={manager} person={person} run={(c,shortcut,rejected)=>run(c,shortcut,undefined,false,rejected)} verify={access.verify} allowExport={manager&&allowExport}/>
+  }
   if(embedded&&!desk&&!resume&&!pending&&!message&&!delay&&(opening||busy))return <AnnualLoading/>
   const content=<section className="annual-desk ticket-desk sentry-block" data-sentry-block="">
     <div className="ticket-tools" data-embedded={!!embedded && !!desk && !pending}>
@@ -742,14 +747,21 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   }
   const flightActionLabel=tr(groups.length?'管理航班':'新增航班')
   const flightButton=<Button variant="secondary" isDisabled={busy} onPress={openFlights}><Plane size={16} aria-hidden/>{flightActionLabel}</Button>
-  if(tools)return <div className="toolbar-actions" ref={flightPanel}>
-    {panel?.target&&createPortal(editor,panel.target)}
-    {tools.tickets&&changeEnabled&&flightButton}
-    {tools.tickets&&allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
-    {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
-      <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
-    </Sheet>}
-  </div>
+  if(tools){
+    const actions=<>
+      {tools.tickets&&changeEnabled&&flightButton}
+      {tools.tickets&&allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
+    </>
+    return <>
+      {panel?.target&&createPortal(editor,panel.target)}
+      <div className="annual-flight-anchor" ref={flightPanel}>
+        {tools.toolbarSlot?createPortal(actions,tools.toolbarSlot):<div className="toolbar-actions">{actions}</div>}
+      </div>
+      {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
+        <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
+      </Sheet>}
+    </>
+  }
   const more=[
     ...(compact&&changeEnabled?[{id:'flights',label:flightActionLabel,run:openFlights}]:[]),
     ...(compact?[{id:'columns',label:tr('欄位'),run:showColumns}]:[]),

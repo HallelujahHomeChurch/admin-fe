@@ -20,7 +20,7 @@ it('only shares the common missing direction and keeps each passenger ticket sep
   const save=vi.fn()
   const {container}=render(<ItineraryForm people={[person,{...person,entryId:'two',subjectId:'b',name:'Ben',code:'B',back:false,legs:[]}]} groups={[]} busy={false} cancel={vi.fn()} save={save}/>)
   expect(screen.queryByLabelText('回程')).toBeNull()
-  for(const [k,value] of Object.entries({Date:'2027-04-01',Time:'10:00',Zone:'Asia/Taipei',Route:'TPE-KUL',Flight:'CI721',ticket0:'001',ticket1:'002'}))
+  for(const [k,value] of Object.entries({Date:'2027-04-01',Time:'10:00',Route:'TPE-KUL',Flight:'CI721',ticket0:'001',ticket1:'002'}))
     fireEvent.change(container.querySelector('[name="out'+k+'"]')!,{target:{value}})
   expect(screen.queryByLabelText('已核對所有乘客與航班')).toBeNull()
   fireEvent.click(screen.getByText('儲存'))
