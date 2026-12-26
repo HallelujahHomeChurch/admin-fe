@@ -22,9 +22,9 @@ function inputLeg(l:RecordedLeg):Leg{
 }
 function initialForm(person:Registration,direction?:Leg['direction']):TicketForm{
   if(!direction&&person.draft?.legs?.length)return person.draft
-  if(person.canEdit){
+  if(person.canEdit&&(!person.canAddLeg||direction&&person[direction])){
     const first=person.legs.find(l=>l.direction===direction)??person.legs[0]
-    return {legs:(person.sharedPurchase?person.legs:[first]).map(inputLeg),amount:first.amount,order:first.order,payer:first.payer,oneWay:person.legs.length===1}
+    return {legs:(person.sharedPurchase?person.legs:[first]).map(inputLeg),amount:first.amount,order:first.order,payer:first.payer,oneWay:!person.canAddLeg&&person.legs.length===1}
   }
   return {legs:directions.filter(d=>!person[d]).map(blank)}
 }
@@ -43,7 +43,8 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
   const retry=useRef<{id:string;form:TicketForm}|undefined>(undefined)
   const finishId=useRef<string|undefined>(undefined)
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
-  const editing=person.canEdit
+  const editing=person.canEdit||!!person.canAddLeg
+  const fixedDirections=editing&&person.legs.length>0
   const single=form.legs.length===1
   const partial=single&&!form.oneWay&&!person.legs.length
   useSettingsRequest(busy||status==='dirty'||status==='error'||status==='conflict')
@@ -108,13 +109,15 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
   const first=form.legs[0]
   const prior=person.legs.find(l=>l.direction===first.direction)
   const other=person.legs.find(l=>l.direction!==first.direction)
-  const costChanged=editing&&!!prior&&(prior.amount!==form.amount||prior.payer!==form.payer)
+  const newAdvance=!!person.canAddLeg&&!prior&&!!form.payer
+  const costChanged=newAdvance||!!prior&&(prior.amount!==form.amount||prior.payer!==form.payer)
   const payerOptions=[{id:'self',label:tr('自行付款（不入帳）')},{id:'office',label:tr('辦公室')},
     ...Array.from(payers??[]).filter(([code])=>code!=='office').map(([id,name])=>({id,label:`${name} · ${id}`}))]
   function submit(){
     if(!costChanged)return void leave('finish')
     const describe=(value:Pick<TicketForm,'payer'|'amount'>)=>`NT$ ${value.amount?.toLocaleString()??'—'} · ${payerOptions.find(o=>o.id===(value.payer||'self'))?.label??value.payer}`
-    ask({message:'確認更正此人的票款與付款人？',detail:`${title} · ${person.code}：${describe(prior)} → ${describe(form)}`,run:()=>void leave('finish')})
+    ask({message:newAdvance?'確認新增此人的代墊款？':'確認更正此人的票款與付款人？',
+      detail:`${title} · ${person.code}：${prior?describe(prior)+' → ':''}${describe(form)}`,run:()=>void leave('finish')})
   }
   return <Modal isOpen onOpenChange={open=>{if(!open)void leave('close')}}>
     <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
@@ -126,7 +129,7 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
           <fieldset disabled={busy||status==='conflict'}>
             <strong>{title} · {person.code}</strong>
             <p>{tr(methods[person.mode])} · {english||'—'}</p>
-            {editing&&!person.sharedPurchase&&person.legs.length===2&&<Select label={tr('編輯航段')} selectedKey={first.direction} isDisabled={disabled}
+            {fixedDirections&&!person.sharedPurchase&&(person.legs.length===2||person.canAddLeg)&&<Select label={tr('編輯航段')} selectedKey={first.direction} isDisabled={disabled}
               items={directions.map(id=>({id,label:tr(labels[id])}))} onSelectionChange={id=>{
                 if(id!==first.direction)ask({message:'切換航段會捨棄目前的編輯，確定切換？',run:()=>change(initialForm(person,id as Leg['direction']))})
               }}/>}
@@ -134,9 +137,9 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
               {directions.map(d=>{
                 const l=form.legs.find(v=>v.direction===d)
                 if(!editing&&person[d])return <p key={d}>{tr(labels[d])} · {person.legs.find(v=>v.direction===d)?.flight}</p>
-                if(editing&&!l)return null
+                if(fixedDirections&&!l)return null
                 return <section key={d}>
-                  <h3><label><Checkbox checked={!!l} disabled={editing||!!l&&single}
+                  <h3><label><Checkbox checked={!!l} disabled={fixedDirections||!!l&&single}
                     onChange={()=>change({...form,oneWay:false,legs:l?form.legs.filter(v=>v!==l):[...form.legs,{...blank(d),purchaseDate:first.purchaseDate,platform:first.platform}]})}/> {tr(labels[d])}</label></h3>
                   {l&&<>
                     {!!groups.length&&<TicketPicker label={tr(labels[d])+' · '+tr('套用既有航班')} disabled={disabled}
@@ -154,7 +157,7 @@ export function TicketRegistrationDialog({person,groups,title,english,save,close
                 </section>
               })}
             </div>
-            {!editing&&single&&!person.legs.length&&<label><Checkbox checked={!!form.oneWay} onChange={e=>change({...form,oneWay:e.target.checked})}/> {tr('只需要單程')}</label>}
+            {single&&!person.legs.length&&<label><Checkbox checked={!!form.oneWay} onChange={e=>change({...form,oneWay:e.target.checked})}/> {tr('只需要單程')}</label>}
             <h3>{tr('購票資訊')}</h3>
             {single&&other&&<p>{tr('來回合計（NT$）')} {((form.amount??0)+(other.amount??0)).toLocaleString()} · {tr(labels[other.direction])} {other.amount?.toLocaleString()??'—'} · {payerOptions.find(o=>o.id===other.payer)?.label??other.payer??'—'}</p>}
             <div className="journey-fields">

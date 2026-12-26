@@ -36,6 +36,54 @@ function roster(rows=[person(code)]):OfficeTable {
   return {...event,until:new Date(Date.now()+60000).toISOString(),view:'roster',headers,rows,batchId:crypto.randomUUID()}
 }
 
+it('opens a purchased ticket without legs in the same editor and confirms a new advance',async()=>{
+  const person:Registration={
+    code,entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),name:'測試',
+    mode:'office',editable:false,progress:'purchased',canRegister:false,canEdit:false,canAddLeg:true,out:false,back:false,legs:[]
+  }
+  expect(actionLabel(person)).toBe('編輯機票')
+  const save=vi.fn().mockResolvedValue(person)
+  render(<TicketRegistrationDialog person={person} title={person.name} english="" groups={[]} save={save} close={vi.fn()} reload={vi.fn()}/>)
+  expect(screen.getByRole('heading',{name:'編輯機票'})).toBeVisible()
+  expect(screen.getAllByLabelText(/航班號碼/)).toHaveLength(2)
+  expect(save).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('checkbox',{name:'回程'}))
+  await userEvent.click(screen.getByRole('checkbox',{name:'只需要單程'}))
+  fireEvent.change(screen.getByLabelText(/航班號碼/),{target:{value:'CI721'}})
+  fireEvent.change(screen.getByLabelText(/^航線/),{target:{value:'TPE-KUL'}})
+  fireEvent.change(screen.getByLabelText('當地日期'),{target:{value:'2027-04-01'}})
+  fireEvent.change(screen.getByLabelText('起飛時間'),{target:{value:'11:20'}})
+  fireEvent.change(screen.getByLabelText('購票日期'),{target:{value:'2025-01-01'}})
+  fireEvent.change(screen.getByLabelText('票款（NT$）'),{target:{value:'4000'}})
+  await userEvent.click(screen.getByRole('button',{name:/付款人/}))
+  await userEvent.click(await screen.findByRole('option',{name:'辦公室'}))
+  await click('儲存變更')
+  await screen.findByText(/確認新增此人的代墊款/)
+  expect(save.mock.calls.every(([a])=>a==='draft')).toBe(true)
+  await click('確定')
+  await waitFor(()=>expect(save).toHaveBeenCalledWith('finish',person,expect.objectContaining({
+    oneWay:true,amount:4000,payer:'office',confirmCost:true,legs:[expect.objectContaining({flight:'CI721'})]
+  }),expect.any(String)))
+})
+
+it('offers the missing return without copying the outbound fare and still allows outbound edits',async()=>{
+  const person:Registration={
+    code,entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),name:'測試',
+    mode:'office',editable:false,progress:'purchased',canRegister:false,canEdit:true,canAddLeg:true,out:true,back:false,
+    legs:[{direction:'out',office:true,flight:'CI721',route:'TPE-KUL',date:'2027-04-01',time:'09:30',zone:'Asia/Taipei',amount:4200,payer:'office'}]
+  }
+  const save=vi.fn().mockResolvedValue(person)
+  render(<TicketRegistrationDialog person={person} title={person.name} english="" groups={[]} save={save} close={vi.fn()} reload={vi.fn()}/>)
+  expect(screen.getByRole('checkbox',{name:'回程'})).toBeChecked()
+  expect(screen.getByLabelText('票款（NT$）')).toHaveValue(null)
+  expect(screen.getByLabelText(/航班號碼/)).toHaveValue('')
+  await userEvent.click(screen.getByRole('button',{name:/編輯航段/}))
+  await userEvent.click(await screen.findByRole('option',{name:'去程'}))
+  await click('確定')
+  expect(screen.getByLabelText(/航班號碼/)).toHaveValue('CI721')
+  expect(screen.getByLabelText('票款（NT$）')).toHaveValue(4200)
+})
+
 it('confirms individual fare and payer changes only on finish',async()=>{
   const person:Registration={
     code,entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),name:'測試',
