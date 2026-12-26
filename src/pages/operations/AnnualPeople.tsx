@@ -12,7 +12,7 @@ import {Sheet} from './AnnualGrid'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
 import {OverseasLinks} from './OverseasLinks'
 import {useAnnualRoster,type Person} from './usePassports'
-import {useRosterBalances} from './fees/useRosterBalances'
+import {useRosterBalancesState} from './fees/useRosterBalances'
 import {affiliation,minor} from './Affiliation'
 import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
@@ -90,8 +90,9 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     setResume(undefined)
     change(emptyNote)
   })
-  const balances=useRosterBalances(table,tab==='名單')
+  const {statuses:balances,loading:balancesLoading}=useRosterBalancesState(table,tab==='名單')
   const [passengers,publish]=useState<Passenger[]>([])
+  const [ticketDeskLoading,setTicketDeskLoading]=useState(false)
   const [hidden,hideColumns]=useState(readColumns)
   const [columnsOpen,configure]=useState(false)
   const [query,search]=useState('')
@@ -291,7 +292,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     [filters['非有效報名']?tr('已取消或已退回'):'',()=>apply('非有效報名','')],
   ]
   const filterKeys=['家族／家園','訂票方式','機票','護照'] as const
-  const waitingTickets=tickets&&!service.data&&!service.error
+  const loadingTable=docs.loading||(!service.data&&!service.error)||ticketDeskLoading||(!tickets&&balancesLoading)
   return <div className="annual-desk annual-people">
     <AnnualTabs tab={tickets?'訂票':'名單'} disabled={busy} choose={key=>{if(key!=='住宿')switchTab(key)}}
       fees={fees?()=>verify(()=>fees(table)):undefined}/>
@@ -317,7 +318,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       </div>
       <AppliedFilters items={appliedItems} clear={()=>{filter({});go(1)}}/>
     </div>
-    <RegistrationTools.Provider value={{show:publish,tickets,toolbarSlot:ticketOpsSlot}}>
+    <RegistrationTools.Provider value={{show:publish,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
           {ticketDesk(hide)}
@@ -334,7 +335,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     </div>}
     {docs.message}
     {(service.error||notice)&&<p role="alert">{tr(service.error||notice)} <Button variant="ghost" onPress={()=>{tell('');void service.reload()}}>{tr('重新載入')}</Button></p>}
-    {waitingTickets?<AnnualLoading/>:<DataTableFrame className={'cms-list-frame annual-matrix-frame person-grid'+(tickets?' annual-ticket-grid':'')} footer={<PaginationBar page={current} totalPages={pages} countLabel={`${results.length} ${tr('人')}`} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
+    {loadingTable?<AnnualLoading/>:<DataTableFrame className={'cms-list-frame annual-matrix-frame person-grid'+(tickets?' annual-ticket-grid':'')} footer={<PaginationBar page={current} totalPages={pages} countLabel={`${results.length} ${tr('人')}`} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
       <table ref={node=>{grid.current=node;return fitAnnualTable(node)}} className="data-table" tabIndex={-1} aria-label={tr(tickets?'機票':'總覽')}>
         <thead><tr>{tickets&&<th scope="col" data-sort-excluded="action"><Checkbox aria-label={tr('全選本頁')} checked={!!rows.length&&rows.every(p=>checked.includes(p.id))} onChange={e=>select(e.target.checked?[...new Set([...checked,...rows.map(p=>p.id)])]:checked.filter(id=>!rows.some(p=>p.id===id)))}/></th>}
           {headings.map(k=><SortableColumnHeader key={k} direction={sort.field===k?sort.asc?'asc':'desc':undefined} onSort={()=>{order({field:k,asc:sort.field!==k||!sort.asc});go(1)}}>{tr(k)}</SortableColumnHeader>)}
