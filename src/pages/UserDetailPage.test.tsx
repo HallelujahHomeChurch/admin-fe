@@ -26,7 +26,7 @@ const cloudApi = vi.hoisted(() => ({
   setUserQuota: vi.fn(),
 }))
 
-const actor = vi.hoisted(() => ({ permissions: ['*'] }))
+const actor = vi.hoisted(() => ({ permissions: ['*'], roles: ['admin'] }))
 
 const operationsApi = vi.hoisted(() => ({ listMembers: vi.fn() }))
 
@@ -38,7 +38,7 @@ vi.mock('../lib/presenter-cloud-api', () => ({
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, operationsApi, profile: { id: 'admin-1', permissions: actor.permissions }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
+  useAuth: () => ({ api, operationsApi, profile: { id: 'admin-1', permissions: actor.permissions, roles: actor.roles }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
 }))
 
 const detail = {
@@ -74,6 +74,7 @@ function renderPage() {
 describe('UserDetailPage', () => {
   beforeEach(() => {
     actor.permissions = ['*']
+    actor.roles = ['admin']
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
     api.listRoles.mockReset().mockResolvedValue([
@@ -248,6 +249,19 @@ describe('UserDetailPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Roles' }))
     expect(screen.getByRole('checkbox', { name: /Administrator/ })).not.toBeChecked()
     expect(api.getUser).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([true, false])('blocks wildcard-only admin changes while allowing ordinary role edits (admin %s)', async alreadyAdmin => {
+    actor.roles = ['user']
+    api.getUser.mockResolvedValue({ ...detail, roles: alreadyAdmin ? ['admin'] : [] })
+    renderPage()
+    const admin = await screen.findByRole('checkbox', { name: /Administrator/ })
+    expect(admin).toBeDisabled()
+    await userEvent.click(admin)
+    await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.assignRolesToUser).toHaveBeenCalledWith(detail.id, ['role-editor'])
+    expect(api.removeRolesFromUser).not.toHaveBeenCalled()
   })
 
   it('disables new grants the actor does not hold while allowing existing grant removal', async () => {

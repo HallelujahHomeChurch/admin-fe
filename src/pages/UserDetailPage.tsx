@@ -141,7 +141,12 @@ function UserAccessEditor({ userId }: { userId: string }) {
   const quotaChanged = cloudQuota !== null && quotaGiB !== String((cloudQuota.overrideBytes ?? cloudQuota.quotaBytes) / 1024 ** 3)
   const { dialog, confirmDiscard } = useUnsavedChanges(accessChanged || quotaChanged || accessSaveUncertain)
   const canGrantPermission = (code: string) => code !== legacyWebUIAdmin && hasPermission(profile, code)
-  const canGrantRole = (role: Role) => hasPermission(profile, '*') || (role.permissions !== undefined && role.permissions.every(({ code }) => hasPermission(profile, code)))
+  function canChangeRole(role: Role) {
+    if (role.name === 'admin') return profile?.roles?.includes('admin') === true && hasPermission(profile, '*')
+    return originalRoleIDs.has(role.id) || hasPermission(profile, '*') ||
+      (role.permissions !== undefined && role.permissions.every(({ code }) => hasPermission(profile, code)))
+  }
+  const roleChangeBlocked = [...addedRoleIDs, ...removedRoleIDs].some(id => !roles.some(role => role.id === id && canChangeRole(role)))
   const displayName = displayAccountName(detail, messages.memberFallback)
   const canManageUsers = hasPermission(profile, 'users:manage')
   const deletionReserved = Boolean(detail?.deletionStatus)
@@ -172,9 +177,9 @@ function UserAccessEditor({ userId }: { userId: string }) {
   }
 
   async function saveAccess() {
-    if (!detail || !accessChanged || accessSaveUncertain || !canManageUsers || deletionReserved) return
+    if (!detail || !accessChanged || roleChangeBlocked || accessSaveUncertain || !canManageUsers || deletionReserved) return
     await mutate(async () => {
-      if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !canGrantPermission(code))) throw new Error('permission-denied')
+      if (addedPermissions.some((code) => !canGrantPermission(code))) throw new Error('permission-denied')
       // Revoke explicit AI access first, but preserve ordinary roles until assignment succeeds.
       const aiRoles = explicitAIRoleIDs(roles)
       const removedAIRoleIDs = removedRoleIDs.filter(id => aiRoles.has(id))
@@ -217,7 +222,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
   }
 
   function toggleRole(roleID: string) {
-    if (!canManageUsers || deletionReserved || isMutating || (!originalRoleIDs.has(roleID) && !roles.some((role) => role.id === roleID && canGrantRole(role)))) return
+    if (!canManageUsers || deletionReserved || isMutating || !roles.some((role) => role.id === roleID && canChangeRole(role))) return
     setSelectedRoleIDs((current) => {
       const next = new Set(current)
       if (next.has(roleID)) next.delete(roleID)
@@ -257,7 +262,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.save} className="mobile-icon-action" isDisabled={isMutating || deletionReserved || accessSaveUncertain || !accessChanged} onPress={() => void saveAccess()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
+        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.save} className="mobile-icon-action" isDisabled={isMutating || deletionReserved || accessSaveUncertain || roleChangeBlocked || !accessChanged} onPress={() => void saveAccess()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
@@ -310,7 +315,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
                 {roles.map((role) => {
                   const description = roleDescription(messages, role.name, role.description)
                   return <label key={role.id} className="role-option">
-                    <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalRoleIDs.has(role.id) && !canGrantRole(role))} onChange={() => toggleRole(role.id)} />
+                    <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved || !canChangeRole(role)} onChange={() => toggleRole(role.id)} />
                     <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}
                       {role.name === 'admin' ? <small>{messages.privateChatGlobalAdmin}</small> :
                         role.permissions?.some(p => p.code === webUIUse) ? <small>{messages.permissionPrivateChat}</small> : null}
