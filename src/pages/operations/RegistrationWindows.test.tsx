@@ -243,7 +243,7 @@ it('keeps the annual passport step limited to the office choice with a deferred 
   expect(spelling).toMatchObject({When:when})
   expect(passport.Options).toContainEqual({ID:'fce53fa8-e222-4c59-801f-fca601f4aaa4',Label:expect.stringContaining('待補件')})
   render(<ProgramDetails draft={annual as Draft} />)
-  expect(screen.getByText(/可先報名、購票.*基本資料期限.*海外及特殊狀況.*護照補件期限/)).toBeVisible()
+  expect(screen.getByText(/可先報名、購票.*護照資料可後補.*照片必填.*報名時提供.*基本資料期限.*海外及特殊狀況.*護照補件期限/)).toBeVisible()
   expect(screen.queryByText(/暫不訂票|核對後才能訂票/)).toBeNull()
 })
 

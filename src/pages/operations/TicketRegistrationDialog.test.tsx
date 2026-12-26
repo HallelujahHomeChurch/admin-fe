@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../../preferences/locale-context'
 import { TicketRegistrationDialog } from './TicketRegistrationDialog'
 import { formatPayerLabel, resolvePayerMode } from './TicketSelectors'
 import type { Registration } from './annual-registration'
@@ -49,6 +50,22 @@ describe('TicketSelectors payer helpers', () => {
 })
 
 describe('TicketRegistrationDialog', () => {
+  it('localizes flight entry and the passport copy action without translating the name', async () => {
+    document.cookie = 'hhc_admin_locale=en; Path=/'
+    try {
+      const user = userEvent.setup()
+      render(<LocaleProvider><TicketRegistrationDialog person={makePerson()} groups={[]} title="測試人員"
+        english="CHEN TEST" save={vi.fn()} close={vi.fn()} reload={vi.fn()} /></LocaleProvider>)
+      expect(screen.getByText('測試人員')).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Copy passport name' })).toBeVisible()
+      await user.click(screen.getByRole('radio', { name: /Paid by someone else/ }))
+      expect(screen.getByLabelText('Fare (NT$)')).toBeVisible()
+      expect(screen.getByRole('alert')).toHaveTextContent('Select a payer or change the payment method.')
+    } finally {
+      document.cookie = 'hhc_admin_locale=; Max-Age=0; Path=/'
+    }
+  })
+
   it('restores existing other-payer draft and validates missing other payer', async () => {
     const user = userEvent.setup()
     const save = vi.fn().mockImplementation(async (_action, p) => p)
@@ -97,7 +114,7 @@ describe('TicketRegistrationDialog', () => {
     await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
     await user.click(screen.getByRole('button', { name: '完成登記' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人。')
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人或改選付款方式。')
     expect(save).not.toHaveBeenCalledWith('finish', expect.anything(), expect.anything(), expect.anything())
   })
 
@@ -131,8 +148,10 @@ describe('TicketRegistrationDialog', () => {
     await user.click(other)
     await user.click(await screen.findByRole('button', { name: '確定' }))
     expect(screen.getByLabelText('票款（NT$）')).toHaveValue(adding ? 4200 : 2300)
+    expect(screen.queryByText('草稿已儲存')).toBeNull()
     await user.click(screen.getByRole('button', { name: adding ? '回程' : '去程' }))
     expect(screen.getByLabelText('票款（NT$）')).toHaveValue(4300)
+    expect(screen.getByText('草稿已儲存')).toBeVisible()
     await user.keyboard('{Escape}')
     expect(close).toHaveBeenCalledOnce()
     expect(save).toHaveBeenCalledOnce()
@@ -148,11 +167,16 @@ describe('TicketRegistrationDialog', () => {
     const close = vi.fn()
     render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
       save={save} close={close} reload={vi.fn()} />)
+    expect(screen.queryByText('草稿已儲存')).toBeNull()
     await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
+    const picker = screen.getByRole('button', { name: /代墊人/ })
     await user.keyboard('{Escape}')
+    expect(picker).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: '關閉' }))
+    expect(picker).toHaveFocus()
     expect(save).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人。')
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人或改選付款方式。')
     expect(screen.getByRole('button', { name: '去程' })).toBeDisabled()
     await user.click(screen.getByRole('radio', { name: /僅登記行程/ }))
     await user.keyboard('{Escape}')

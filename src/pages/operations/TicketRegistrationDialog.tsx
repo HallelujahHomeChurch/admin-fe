@@ -102,11 +102,15 @@ export function TicketRegistrationDialog({
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
   const [confirm, ask] = useState<{ message: string; detail?: string; run: () => void }>()
-  const [status, setStatus] = useState<'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>(resume?.pending || resume?.retry ? 'error' : 'saved')
+  const initialDraft = resume?.saved ?? person.draft
+  const [status, setStatus] = useState<'idle' | 'saved' | 'dirty' | 'error' | 'failed' | 'conflict'>(
+    resume?.pending || resume?.retry ? 'error' : initialDraft === form ? 'saved' : 'idle',
+  )
   const disabled = busy || status === 'conflict'
   const current = useRef(person)
   // Operations keeps one draft per passenger, shared by both directions.
-  const saved = useRef(resume?.saved ?? person.draft)
+  const saved = useRef(initialDraft)
+  const formRef = useRef<HTMLFormElement>(null)
   const pending = useRef<TicketForm | undefined>(resume?.pending)
   const flight = useRef<Promise<void> | undefined>(undefined)
   const retry = useRef<TicketWork['retry']>(resume?.retry)
@@ -132,6 +136,7 @@ export function TicketRegistrationDialog({
   async function flush() {
     clearTimeout(timer.current)
     if (flight.current) return flight.current
+    if (!retry.current && !pending.current) return
     const write = async () => {
       while (retry.current || pending.current) {
         const op = retry.current ?? { form: pending.current!, id: crypto.randomUUID() }
@@ -235,8 +240,14 @@ export function TicketRegistrationDialog({
   const showAmountField =
     person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount || editing
 
+  function requirePayer() {
+    if (!missingPayer) return true
+    formRef.current?.querySelector<HTMLButtonElement>('.ticket-payer-other .ticket-picker button')?.focus()
+    return false
+  }
+
   function validateBeforeFinish() {
-    if (missingPayer) return false
+    if (!requirePayer()) return false
     if (form.payer) {
       if ((!editing || costChanged) && !first?.purchaseDate) {
         setValidationError('入帳時請填寫購票日期。')
@@ -262,7 +273,7 @@ export function TicketRegistrationDialog({
       })
       return
     }
-    if (action === 'close' && missingPayer) return
+    if (action === 'close' && !requirePayer()) return
     if (action === 'finish' && !validateBeforeFinish()) return
     lock(true)
     try {
@@ -330,6 +341,7 @@ export function TicketRegistrationDialog({
             </Modal.Header>
             <Modal.Body>
               <form
+                ref={formRef}
                 id="annual-registration"
                 autoComplete="off"
                 onSubmit={(e) => {
@@ -391,7 +403,7 @@ export function TicketRegistrationDialog({
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
                                 setAppliedGroups({})
                                 display(next)
-                                setStatus('saved')
+                                setStatus(next === draft ? 'saved' : 'idle')
                               }
                               if (draft?.legs?.[0]?.direction === first.direction) {
                                 ask({ message: '編輯另一航段會取代這份草稿，確定切換？', run: switchLeg })
@@ -557,7 +569,7 @@ export function TicketRegistrationDialog({
                 {status === 'conflict' ? (
                   tr('資料已更新，本機修改尚未儲存。')
                 ) : missingPayer ? (
-                  <span role="alert">{tr('請選擇代墊人。')}</span>
+                  <span role="alert">{tr('請選擇代墊人或改選付款方式。')}</span>
                 ) : status === 'error' ? (
                   <Button variant="ghost" onPress={() => void flush().catch(() => {})}>
                     {tr('草稿未儲存，重試')}
@@ -568,7 +580,7 @@ export function TicketRegistrationDialog({
                       ? '未能完成，請檢查航段、日期與付款資料。'
                       : status === 'dirty'
                         ? '儲存中…'
-                        : '草稿已儲存',
+                        : status === 'saved' ? '草稿已儲存' : '',
                   )
                 )}
               </div>
