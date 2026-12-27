@@ -16,7 +16,7 @@ import {useRosterBalancesState} from './fees/useRosterBalances'
 import {affiliation,minor} from './Affiliation'
 import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
-import {keyOf,exportTrips} from './itinerary'
+import {keyOf,exportTrips,arrangement} from './itinerary'
 import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
 import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
 import {CopyField} from './PassportNameRows'
@@ -53,7 +53,7 @@ function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:st
   const total=purchases.reduce((sum,l)=>sum+(l.amount??0),0)
   return {
     機票:p&&p.mode!=='review'?progressLabels[p.progress]:'',
-    訂票方式:p?methods[p.mode]:'',
+    訂票方式:p?arrangement(p)??methods[p.mode]:'',
     航班:lines.map(l=>l.flight).join('\n'),
     購票日期:purchases.map(l=>l.purchaseDate||'—').join('\n'),
     '票款（NT$）':total?total.toLocaleString('zh-TW'):lines.length?'—':'',
@@ -70,7 +70,7 @@ export type PeoplePosition={
 }
 
 function editScope(p:Registration){
-  return JSON.stringify([p.mode,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>l.direction)])
+  return JSON.stringify([p.mode,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
 }
 
 const emptyNote={text:'',correction:'new'}
@@ -355,7 +355,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     {batch&&service.data&&<Modal isOpen onOpenChange={open=>{if(!open&&!busy)group(undefined)}}>
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
         <Modal.Dialog><Modal.Header><Modal.Heading>{tr('批次登記行程')}</Modal.Heading></Modal.Header>
-          <Modal.Body><p>{tr('僅登記行程，不產生代墊款。需要入帳時請逐人登記。')}</p>
+          <Modal.Body><p>{tr('批次僅登記行程，不入帳。需要代墊或分段選擇訂票方式時，請逐人登記。')}</p>
             {batchError&&<p role="alert">{tr('無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。')}</p>}
             <ItineraryForm samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
               working(true)
@@ -400,7 +400,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
             {!action&&person.trip&&<p>{tr(ticketRestriction(person.trip))}</p>}
             <h3>{tr('航班資訊')}</h3>
             {person.trip?.legs.map((l,index)=><section key={l.direction} className="person-leg">
-              <header>{tr(l.direction==='out'?'去程':'回程')} · {l.flight}<time>{l.date} {l.time}</time></header>
+              <header>{tr(l.direction==='out'?'去程':'回程')} · {person.trip?.mode==='office'&&tr(l.selfArranged?'自行安排':'辦公室代訂')} {l.flight}<time>{l.date} {l.time}</time></header>
               <strong>{l.route}</strong> <small>{l.zone}</small>
               <dl><div><dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||'—'}</dd></div><div><dt>{tr('電子機票號碼')}</dt><dd>{l.ticketNumber||'—'}</dd></div>
                 {(!person.trip?.sharedPurchase||index===0)&&<>

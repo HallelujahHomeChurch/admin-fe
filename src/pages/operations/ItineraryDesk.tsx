@@ -5,7 +5,7 @@ import {useStaffCopy} from '../../preferences/staff-copy'
 import {AnnualGrid,Sheet} from './AnnualGrid'
 import {AnnualSearch} from './AnnualSearch'
 import {ItineraryForm} from './ItineraryForm'
-import {exportTrips,keyOf,legText,travelers,travelModes,type Change,type Target,type Traveler,type TripData} from './itinerary'
+import {arrangement,exportTrips,keyOf,legText,travelers,travelModes,type Change,type Target,type Traveler,type TripData} from './itinerary'
 import {registrationId} from './registration-receipts'
 import type {WindowProps} from './RegistrationWindows'
 import type {AnnualEvent} from './annual-deadlines'
@@ -152,13 +152,13 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
       {feedback}
       {edit?<ItineraryForm key={edit.map(keyOf).join('/')} people={edit} groups={detail?.flightGroups??data?.flightGroups??[]} busy={busy}
         cancel={close} save={(people:Change[])=>void run({action:'save',people})}/>:person&&<>
-        <p>{tr(travelModes[person.mode])}</p>
+        <p>{tr(arrangement(person) ?? travelModes[person.mode])}</p>
         {(['out','back'] as const).map(direction=>{
           const legs=person.legs?.filter(l=>l.direction===direction)??[]
           return <section key={direction}><h4>{tr(direction==='out'?'去程':'回程')}</h4>
             {!legs.length&&<p>{tr(person[direction]?'航班未記載':person.mode==='review'?'待核對':'未登記')}</p>}
             {legs.map((l,i)=><div key={i}>
-              <p>{person.mode==='review'&&tr(l.office?'辦公室代訂':'行程登記')+' · '}{legText(l,tr('航班未記載'))}</p>
+              <p>{(person.mode==='review'||arrangement(person))&&tr(l.selfArranged?'自行安排':l.office?'辦公室代訂':'行程登記')+' · '}{legText(l,tr('航班未記載'))}</p>
               <dl><dt>PNR</dt><dd>{l.bookingCode||'—'}</dd><dt>{tr('電子機票編號')}</dt><dd>{l.ticketNumber||'—'}</dd>
                 <dt>{tr('購票平台')}</dt><dd>{l.platform||'—'}</dd><dt>{tr('購票日期')}</dt><dd>{l.purchaseDate||'—'}</dd></dl>
             </div>)}
