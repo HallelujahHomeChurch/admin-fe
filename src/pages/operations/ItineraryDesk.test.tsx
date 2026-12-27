@@ -1,6 +1,7 @@
 import {fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {expect,it,vi} from 'vitest'
 import {ItineraryDesk} from './ItineraryDesk'
+import * as tools from './ticket-tools'
 import {exportTrips,travelers} from './itinerary'
 import type {OfficeTable} from './office-rows'
 import type {Person} from './usePassports'
@@ -105,4 +106,15 @@ it('sends the reviewed identity and itinerary only through the existing office c
   expect(requests[1].itinerary).toEqual({action:'save',operationId:expect.any(String),people:[
     {entryId:person.entryId,subjectId:person.subjectId,revision:person.revision,legs:[{...leg,ticketNumber:'000124'}]},
   ]})
+})
+
+it('identifies both booking methods in the exported itinerary',()=>{
+  const sheet=vi.spyOn(tools,'downloadSheet').mockImplementation(()=>{})
+  try{
+    exportTrips(travelers({...list,rows:[{...office,back:true,legs:[{...leg,office:true},{...leg,direction:'back',flight:'CI222',selfArranged:true}]}]},table,guests))
+    const xml=sheet.mock.calls[0][1]
+    expect(xml).toContain('回程自行安排')
+    expect(xml).toContain('代訂 · CI123')
+    expect(xml).toContain('自行安排 · CI222')
+  }finally{sheet.mockRestore()}
 })

@@ -35,7 +35,7 @@ function blank(direction: Leg['direction']): Leg {
 
 function inputLeg(l: RecordedLeg): Leg {
   const { direction, flight, date, time, route, zone, platform, purchaseDate, bookingCode, ticketNumber } = l
-  return { direction, flight, date, time, route, zone, platform, purchaseDate, bookingCode, ticketNumber }
+  return { direction, flight, date, time, route, zone, platform, purchaseDate, bookingCode, ticketNumber, selfArranged: l.selfArranged }
 }
 
 function initialForm(person: Registration, direction?: Leg['direction']): TicketForm {
@@ -99,7 +99,6 @@ export function TicketRegistrationDialog({
       resolvePayerMode(value.payer, person.code) !== 'other'
   }
   const missingPayer = needsPayer(payerMode, form)
-  const [appliedGroups, setAppliedGroups] = useState<Partial<Record<Leg['direction'], string>>>({})
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
   const [confirm, ask] = useState<{ message: string; detail?: string; run: () => void }>()
@@ -199,19 +198,30 @@ export function TicketRegistrationDialog({
     })
   }
 
+  function setDirections(next: TicketForm) {
+    const apply = () => {
+      setPayerMode('none')
+      change({ legs: next.legs, oneWay: next.oneWay }, 'none')
+    }
+    if (form.payer || form.order || form.amount || missingPayer || form.legs.some(l => l.purchaseDate || l.platform)) {
+      ask({ message: '變更代訂航段後，請重新核對購票資料並重填付款人、金額和訂單編號。確定繼續？', run: apply })
+    } else apply()
+  }
+
   function shared(patch: Partial<Leg>) {
-    change({ ...form, legs: form.legs.map((l) => ({ ...l, ...patch })) })
+    change({ ...form, legs: form.legs.map((l) => l.selfArranged ? l : { ...l, ...patch }) })
   }
 
   function switchTripType(mode: 'round' | 'out' | 'back') {
-    const first = form.legs[0]
-    const carried = { purchaseDate: first?.purchaseDate, platform: first?.platform }
+    if (mode === tripType) return
+    const carried = { purchaseDate: purchase?.purchaseDate, platform: purchase?.platform }
     const existing = (d: Leg['direction']) =>
       form.legs.find((v) => v.direction === d) ?? { ...blank(d), ...carried }
+    const update = hasSelfArranged ? setDirections : change
     if (mode === 'round') {
-      change({ ...form, oneWay: false, legs: [existing('out'), existing('back')] })
+      update({ ...form, oneWay: false, legs: [existing('out'), existing('back')] })
     } else {
-      change({ ...form, oneWay: form.oneWay ?? false, legs: [existing(mode)] })
+      update({ ...form, oneWay: form.oneWay ?? false, legs: [existing(mode)] })
     }
   }
 
@@ -230,6 +240,8 @@ export function TicketRegistrationDialog({
   }
 
   const first = form.legs[0]
+  const purchase = form.legs.find(l => !l.selfArranged)
+  const hasSelfArranged = form.legs.some(l => l.selfArranged)
   const prior = person.legs.find((l) => l.direction === first.direction)
   const other = person.legs.find((l) => l.direction !== first.direction)
   const newAdvance = !!person.canAddLeg && !prior && !!form.payer
@@ -239,7 +251,7 @@ export function TicketRegistrationDialog({
   const tripType: 'round' | 'out' | 'back' =
     form.legs.length === 2 ? 'round' : first.direction === 'out' ? 'out' : 'back'
   const showAmountField =
-    person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount || editing
+    person.mode === 'overseas' ? !!form.amount : person.mode !== 'office' || person.paymentRestricted || payerMode !== 'none' || !!form.amount || editing
 
   function requirePayer() {
     if (!missingPayer) return true
@@ -249,9 +261,11 @@ export function TicketRegistrationDialog({
 
   const legs = form.legs.map(cleanLeg)
   const order = form.order?.trim() || undefined
+  const purchaseMismatch = !hasSelfArranged && legs.length === 2 &&
+    (legs[0].purchaseDate !== legs[1].purchaseDate || legs[0].platform !== legs[1].platform)
 
   function validateBeforeFinish() {
-    if (!requirePayer()) return false
+    if (purchaseMismatch || !requirePayer()) return false
     for (const leg of legs) {
       const issue = legIssue(leg)
       if (!issue) continue
@@ -265,7 +279,7 @@ export function TicketRegistrationDialog({
       return false
     }
     if (form.payer) {
-      if ((!editing || costChanged) && !first?.purchaseDate) {
+      if ((!editing || costChanged) && !purchase?.purchaseDate) {
         setValidationError(tr('入帳時請填寫購票日期。'))
         return false
       }
@@ -370,7 +384,7 @@ export function TicketRegistrationDialog({
                     <div className="ticket-passenger-identity">
                       <strong>{title}</strong>
                       <code className="ticket-passenger-code">{person.code}</code>
-                      <StatusBadge tone="neutral">{tr(methods[person.mode])}</StatusBadge>
+                      {person.mode !== 'office' && <StatusBadge tone="neutral">{tr(methods[person.mode])}</StatusBadge>}
                     </div>
                     <div className="ticket-passenger-passport">
                       <span className="ticket-passenger-passport-label">{tr('護照英文姓名')}</span>
@@ -379,6 +393,7 @@ export function TicketRegistrationDialog({
                     </div>
                   </div>
 
+                  {person.mode === 'overseas' && <p className="ticket-split-summary">{tr('旅客自行安排，僅登記行程，不入帳。')}</p>}
                   {canSwitchTripType && (
                     <div className="ticket-trip-switch" role="group" aria-label={tr('行程類型')}>
                       {(
@@ -417,7 +432,6 @@ export function TicketRegistrationDialog({
                                 finishId.current = undefined
                                 setValidationError('')
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
-                                setAppliedGroups({})
                                 display(next)
                                 setStatus(next === draft ? 'saved' : 'idle')
                               }
@@ -435,7 +449,7 @@ export function TicketRegistrationDialog({
                       {other && (
                         <p className="ticket-split-summary">
                           {tr(labels[other.direction])} · {other.flight} · {other.date} {other.time} ·{' '}
-                          {other.route}
+                          {other.route} {person.mode === 'office' && tr(other.selfArranged ? '自行安排' : '辦公室代訂')}
                         </p>
                       )}
                     </div>
@@ -448,7 +462,7 @@ export function TicketRegistrationDialog({
                         const recorded = person.legs.find((v) => v.direction === d)
                         return (
                           <div key={d} className="ticket-leg-recorded">
-                            <span>{tr(labels[d])}</span>
+                            <span>{tr(labels[d])} {person.mode === 'office' && tr(recorded?.selfArranged ? '自行安排' : '辦公室代訂')}</span>
                             <strong>{recorded?.flight}</strong>
                             <span>
                               {recorded?.date} {recorded?.time} · {recorded?.route}
@@ -467,13 +481,25 @@ export function TicketRegistrationDialog({
                               {tr(labels[d])}
                             </h3>
                           </header>
+                          {person.mode === 'office' && (person.canChooseArrangement && !person[d] ? (
+                            <div className="ticket-trip-switch" role="group" aria-label={tr('{0}訂票方式', tr(labels[d]))}>
+                              {(['辦公室代訂', '自行安排'] as const).map((label) => {
+                                const self = label === '自行安排'
+                                return <button key={label} type="button" aria-pressed={!!l.selfArranged === self}
+                                  onClick={() => {
+                                    if (!!l.selfArranged === self) return
+                                    setDirections({ ...form, legs: form.legs.map(v => v === l
+                                      ? { ...v, selfArranged: self || undefined, purchaseDate: self ? undefined : purchase?.purchaseDate, platform: self ? undefined : purchase?.platform }
+                                      : v) })
+                                  }}>{tr(label)}</button>
+                              })}
+                            </div>
+                          ) : <p className="ticket-split-summary">{tr(l.selfArranged ? '自行安排' : '辦公室代訂')}</p>)}
                           <TicketLegFields
                             direction={d}
                             leg={l}
-                            groups={groups}
+                            groups={l.selfArranged || person.mode === 'overseas' ? [] : groups}
                             disabled={disabled}
-                            appliedGroupId={appliedGroups[d]}
-                            onApplyGroup={(g) => setAppliedGroups((prev) => ({ ...prev, [d]: g.id }))}
                             onChange={(patch) => leg(d, patch)}
                           />
                         </section>
@@ -491,9 +517,10 @@ export function TicketRegistrationDialog({
                     </label>
                   )}
 
-                  <section className="ticket-purchase-card">
-                    <h3>{tr('購票資訊')}</h3>
-                    {single && other && (
+                  {(hasSelfArranged || other?.selfArranged) && <p className="ticket-split-summary">{tr('自行安排的航段不入帳，機票費分攤待確認。')}</p>}
+                  {purchase && <section className="ticket-purchase-card">
+                    <h3>{(hasSelfArranged || other?.selfArranged) && tr(labels[purchase.direction])} {tr('購票資訊')}</h3>
+                    {single && other && !other.selfArranged && (
                       <p className="ticket-split-summary">
                         {tr('來回合計（NT$）')}{' '}
                         {((form.amount ?? 0) + (other.amount ?? 0)).toLocaleString()} ·{' '}
@@ -525,14 +552,26 @@ export function TicketRegistrationDialog({
                         />
                       ))}
 
+                    {purchaseMismatch && (
+                      <div className="ticket-lock-notice">
+                        <p role="alert">{tr('去回程的購票日期或平台不同。若分開購買，請保留原資料並關閉。僅在確認為同筆購買後才統一。')}</p>
+                        {legs.map(({ direction, purchaseDate, platform }) => (
+                          <Button key={direction} type="button" variant="secondary" isDisabled={disabled}
+                            onPress={() => shared({ purchaseDate, platform })}>
+                            {tr('兩段沿用{0}', tr(labels[direction]))} · {purchaseDate || tr('未填寫')} · {platform || tr('未填寫')}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                     <div className="ticket-purchase-grid">
                       <label className="ticket-native-field">
                         <span>{tr('購票日期')}</span>
                         <Input
                           type="date"
                           max={today()}
+                          disabled={purchaseMismatch || disabled}
                           required={!!form.payer && (!editing || costChanged)}
-                          value={first.purchaseDate ?? ''}
+                          value={purchase.purchaseDate ?? ''}
                           onChange={(e) => shared({ purchaseDate: e.target.value || undefined })}
                         />
                       </label>
@@ -557,10 +596,10 @@ export function TicketRegistrationDialog({
                         </div>
                       )}
                       <TicketPlatform
-                        name={first.direction + 'Platform'}
-                        key={first.direction}
-                        disabled={disabled}
-                        value={first.platform}
+                        name={purchase.direction + 'Platform'}
+                        key={purchase.direction}
+                        disabled={purchaseMismatch || disabled}
+                        value={purchase.platform}
                         change={(platform) => shared({ platform })}
                       />
                       <Field
@@ -572,7 +611,7 @@ export function TicketRegistrationDialog({
                         onChange={(order) => change({ ...form, order })}
                       />
                     </div>
-                  </section>
+                  </section>}
                 </fieldset>
               </form>
             </Modal.Body>
@@ -613,7 +652,7 @@ export function TicketRegistrationDialog({
                       {tr('放棄草稿')}
                     </Button>
                   )}
-                  <Button type="submit" form="annual-registration" isDisabled={busy}>
+                  <Button type="submit" form="annual-registration" isDisabled={busy || purchaseMismatch}>
                     {tr(editing ? '儲存變更' : partial ? '登記此航段' : '完成登記')}
                   </Button>
                 </>

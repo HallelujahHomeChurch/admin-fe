@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../../preferences/locale-context'
 import { TicketRegistrationDialog } from './TicketRegistrationDialog'
 import { formatPayerLabel, resolvePayerMode } from './TicketSelectors'
-import type { Registration } from './annual-registration'
+import type { Registration, TicketForm } from './annual-registration'
 
 afterEach(cleanup)
 
@@ -50,6 +50,123 @@ describe('TicketSelectors payer helpers', () => {
 })
 
 describe('TicketRegistrationDialog', () => {
+  const groups = [{ id: 'plan', version: 'v1', name: '團體', default: true, flight: {
+    outFlight: 'ZZ101', outDate: '2027-06-01', outTime: '09:00', outZone: 'Asia/Taipei', outRoute: 'TPE-KUL',
+    backFlight: 'ZZ102', backDate: '2027-06-08', backTime: '19:00', backZone: 'Asia/Kuala_Lumpur', backRoute: 'KUL-TPE',
+  } }]
+
+  it('takes both overseas flights directly even with a default office plan', async () => {
+    const person = makePerson({ mode: 'overseas' })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    expect(screen.queryByText(/套用既有航班/)).toBeNull()
+    expect(screen.queryByLabelText('票款（NT$）')).toBeNull()
+    expect(screen.queryByRole('radio', { name: /辦公室付款/ })).toBeNull()
+    for (const [key, value] of Object.entries({
+      outFlight: 'AA123', outRoute: 'HKG-KUL', outDate: '2027-06-02', outTime: '10:30',
+      backFlight: 'AA456', backRoute: 'SIN-HKG', backDate: '2027-06-09', backTime: '13:20',
+    })) fireEvent.change(document.querySelector(`[name="${key}"]`)!, { target: { value } })
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+    const form: TicketForm = save.mock.calls.at(-1)![2]
+    expect(form.payer).toBeUndefined()
+    expect(form.legs.map(({flight, route}) => [flight, route]))
+      .toEqual([['AA123', 'HKG-KUL'], ['AA456', 'SIN-HKG']])
+  })
+
+  it.each(['去程', '回程'])('posts only the office fare when %s is self-arranged', async name => {
+    const person = makePerson({ canChooseArrangement: true })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    fireEvent.click(within(screen.getByRole('group', { name: name + '訂票方式' })).getByText('自行安排'))
+    expect(screen.getAllByRole('button', { name: /套用既有航班/ })).toHaveLength(1)
+    for (const [key, value] of Object.entries({
+      outFlight: 'AA123', outRoute: 'HKG-KUL', outDate: '2027-06-02', outTime: '10:30',
+      backFlight: 'AA456', backRoute: 'SIN-HKG', backDate: '2027-06-09', backTime: '13:20',
+    })) fireEvent.change(document.querySelector(`[name="${key}"]`)!, { target: { value } })
+    fireEvent.click(screen.getByRole('radio', { name: /辦公室付款/ }))
+    fireEvent.change(screen.getByLabelText('購票日期'), { target: { value: '2025-01-01' } })
+    fireEvent.change(screen.getByLabelText('票款（NT$）'), { target: { value: '4000' } })
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+    const form: TicketForm = save.mock.calls.at(-1)![2]
+    expect(form).toMatchObject({ payer: 'office', amount: 4000 })
+    const self = name === '去程' ? 0 : 1
+    expect(form.legs[self].selfArranged).toBe(true)
+    expect(form.legs[self].purchaseDate).toBeUndefined()
+    expect(form.legs[1-self].purchaseDate).toBe('2025-01-01')
+    expect(form.legs[1-self].selfArranged).toBeUndefined()
+  })
+
+  it('requires confirmation before clearing a draft fare and hides payment for a self-arranged leg', async () => {
+    const person = makePerson({ canChooseArrangement: true, out: true,
+      legs: [{ direction:'out', flight:'AA123', route:'HKG-KUL', date:'2027-06-02', time:'10:30', zone:'Asia/Hong_Kong', office:true }],
+      draft: { payer: 'office', amount: 100,
+      legs: [{ direction:'back', flight:'AA456', route:'SIN-HKG', date:'2027-06-09', time:'13:20', zone:'Asia/Singapore' }] } })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    fireEvent.click(screen.getByText('自行安排'))
+    fireEvent.click(await screen.findByText('確定'))
+    expect(screen.queryByLabelText('票款（NT$）')).toBeNull()
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+    expect(save.mock.calls.at(-1)![2].payer).toBeUndefined()
+    expect(save.mock.calls.at(-1)![2].amount).toBeUndefined()
+  })
+
+  it.each(['special', 'office'] as const)('uses the right direction and clears only the changed preset for %s', async mode => {
+    const person = makePerson({ mode })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    const user = userEvent.setup()
+    const picker = (leg: string) => screen.getByRole('button', { name: new RegExp(leg + '.*套用既有航班') })
+    await user.click(picker('去程'))
+    await user.click(await screen.findByRole('option', { name: /ZZ101.*2027-06-01/ }))
+    await user.click(picker('回程'))
+    await user.click(await screen.findByRole('option', { name: /ZZ102.*2027-06-08/ }))
+    expect(picker('回程')).toHaveTextContent('ZZ102')
+    fireEvent.change(screen.getByDisplayValue('ZZ102'), { target: { value: 'XX708' } })
+    expect(picker('回程')).not.toHaveTextContent('ZZ102')
+    expect(picker('去程')).toHaveTextContent('ZZ101')
+    fireEvent.change(screen.getByDisplayValue('KUL-TPE'), { target: { value: 'SIN-TPE' } })
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+    const form: TicketForm = save.mock.calls.at(-1)![2]
+    expect(form.payer).toBeUndefined()
+    expect(form.legs).toMatchObject([{ flight: 'ZZ101', route: 'TPE-KUL' }, { flight: 'XX708', route: 'SIN-TPE' }])
+    expect(JSON.stringify(form)).not.toContain('plan')
+  })
+
+  it('keeps both legacy purchase records visible until explicitly reconciled', async () => {
+    const person = makePerson({ mode: 'overseas', canEdit: true, sharedPurchase: true, out: true, back: true,
+      legs: [
+        { direction: 'out', flight: 'AA001', route: 'HKG-KUL', date: '2027-06-02', time: '10:00', zone: 'Asia/Hong_Kong',
+          purchaseDate: '2025-01-01', platform: 'Trip.com', ticketNumber: '001' },
+        { direction: 'back', flight: 'BB002', route: 'SIN-HKG', date: '2027-06-10', time: '14:00', zone: 'Asia/Singapore',
+          purchaseDate: '2025-01-03', platform: 'Agoda', ticketNumber: '002' },
+      ] })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/購票日期.*平台/)
+    expect(screen.getByRole('button', { name:/去程.*2025-01-01.*Trip.com/ })).toBeVisible()
+    expect(screen.getByText('儲存變更').closest('button')).toBeDisabled()
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name:/回程.*2025-01-03.*Agoda/ }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByText('儲存變更'))
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+    expect(save.mock.calls.at(-1)![2].legs).toMatchObject([
+      { purchaseDate: '2025-01-03', platform: 'Agoda', ticketNumber: '001' },
+      { purchaseDate: '2025-01-03', platform: 'Agoda', ticketNumber: '002' },
+    ])
+    expect(person.legs[0].platform).toBe('Trip.com')
+  })
+
   it('finishes a restored special trip with clean references and no payment', async () => {
     const leg = { date: '2027-05-01', time: '08:30', zone: 'Asia/Taipei', platform: ' Trip.com ',
       bookingCode: ' TEST01 ', ticketNumber: ' 012-345 ', purchaseDate: '2025-01-01' }
