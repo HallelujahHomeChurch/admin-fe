@@ -9,10 +9,6 @@ type Option = { id: string; label: string }
 
 export const ticketTimeZones = Intl.supportedValuesOf('timeZone')
 
-export function cleanFlightLabel(g: GroupFlight) {
-  return [g.name, g.flight.outFlight, g.flight.outDate].filter(Boolean).join(' · ')
-}
-
 export function formatPayerLabel(
   payer: string | undefined,
   payers?: Map<string, string>,
@@ -214,8 +210,6 @@ export function TicketLegFields({
   disabled,
   lockBookingRefs,
   showBookingRefs = true,
-  appliedGroupId,
-  onApplyGroup,
   onChange,
 }: {
   direction: Leg['direction']
@@ -224,11 +218,14 @@ export function TicketLegFields({
   disabled?: boolean
   lockBookingRefs?: boolean
   showBookingRefs?: boolean
-  appliedGroupId?: string
-  onApplyGroup?: (group: GroupFlight) => void
   onChange: (patch: Partial<Leg>) => void
 }) {
   const tr = useStaffCopy()
+  const [appliedGroupId, setAppliedGroupId] = useState<string>()
+  function manual(patch: Partial<Leg>) {
+    setAppliedGroupId(undefined)
+    onChange(patch)
+  }
   const directionLabel = direction === 'out' ? '去程' : '回程'
   const zoneOptions = [
     ...new Set([leg.zone, 'Asia/Taipei', 'Asia/Kuala_Lumpur', ...ticketTimeZones]),
@@ -241,15 +238,17 @@ export function TicketLegFields({
       {groups.length > 0 && (
         <div className="ticket-leg-span">
           <TicketPicker
-            label={tr(directionLabel) + ' · ' + tr('套用既有航班')}
-            placeholder={tr('選擇既有航班組別')}
+            label={tr(directionLabel) + ' · ' + tr('套用既有航班（選填）')}
+            placeholder={tr('可直接填寫下方欄位')}
             disabled={disabled}
             value={appliedGroupId}
-            items={groups.map((g) => ({ id: g.id, label: cleanFlightLabel(g) }))}
+            items={groups.map(({ id, name, flight }) => ({
+              id, label: [flight[direction + 'Flight'], flight[direction + 'Date'], name].filter(Boolean).join(' · '),
+            }))}
             choose={(id) => {
               const found = groups.find((g) => g.id === id)
               if (!found) return
-              onApplyGroup?.(found)
+              setAppliedGroupId(id)
               onChange({
                 date: found.flight[direction + 'Date'] ?? '',
                 time: found.flight[direction + 'Time'] ?? '',
@@ -268,7 +267,7 @@ export function TicketLegFields({
         maxLength={80}
         isRequired
         value={leg.flight}
-        onChange={(flight) => onChange({ flight })}
+        onChange={(flight) => manual({ flight })}
       />
       <Field
         name={`${direction}Route`}
@@ -277,7 +276,7 @@ export function TicketLegFields({
         maxLength={80}
         isRequired
         value={leg.route}
-        onChange={(route) => onChange({ route })}
+        onChange={(route) => manual({ route })}
       />
       <label className="ticket-native-field">
         <span>{tr('當地日期')}</span>
@@ -287,7 +286,7 @@ export function TicketLegFields({
           required
           disabled={disabled}
           value={leg.date}
-          onChange={(e) => onChange({ date: e.target.value })}
+          onChange={(e) => manual({ date: e.target.value })}
         />
       </label>
       <label className="ticket-native-field">
@@ -298,7 +297,7 @@ export function TicketLegFields({
           required
           disabled={disabled}
           value={leg.time}
-          onChange={(e) => onChange({ time: e.target.value })}
+          onChange={(e) => manual({ time: e.target.value })}
         />
       </label>
       <div className="ticket-leg-span">
@@ -307,7 +306,7 @@ export function TicketLegFields({
           disabled={disabled}
           value={leg.zone}
           items={zoneOptions}
-          choose={(zone) => onChange({ zone })}
+          choose={(zone) => manual({ zone })}
         />
       </div>
       {showBookingRefs && (
