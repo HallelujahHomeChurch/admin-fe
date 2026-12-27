@@ -99,7 +99,6 @@ export function TicketRegistrationDialog({
       resolvePayerMode(value.payer, person.code) !== 'other'
   }
   const missingPayer = needsPayer(payerMode, form)
-  const [appliedGroups, setAppliedGroups] = useState<Partial<Record<Leg['direction'], string>>>({})
   const [validationError, setValidationError] = useState('')
   const [busy, lock] = useState(false)
   const [confirm, ask] = useState<{ message: string; detail?: string; run: () => void }>()
@@ -249,9 +248,11 @@ export function TicketRegistrationDialog({
 
   const legs = form.legs.map(cleanLeg)
   const order = form.order?.trim() || undefined
+  const purchaseMismatch = legs.length === 2 &&
+    (legs[0].purchaseDate !== legs[1].purchaseDate || legs[0].platform !== legs[1].platform)
 
   function validateBeforeFinish() {
-    if (!requirePayer()) return false
+    if (purchaseMismatch || !requirePayer()) return false
     for (const leg of legs) {
       const issue = legIssue(leg)
       if (!issue) continue
@@ -417,7 +418,6 @@ export function TicketRegistrationDialog({
                                 finishId.current = undefined
                                 setValidationError('')
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
-                                setAppliedGroups({})
                                 display(next)
                                 setStatus(next === draft ? 'saved' : 'idle')
                               }
@@ -470,10 +470,8 @@ export function TicketRegistrationDialog({
                           <TicketLegFields
                             direction={d}
                             leg={l}
-                            groups={groups}
+                            groups={person.mode === 'overseas' ? [] : groups}
                             disabled={disabled}
-                            appliedGroupId={appliedGroups[d]}
-                            onApplyGroup={(g) => setAppliedGroups((prev) => ({ ...prev, [d]: g.id }))}
                             onChange={(patch) => leg(d, patch)}
                           />
                         </section>
@@ -525,12 +523,24 @@ export function TicketRegistrationDialog({
                         />
                       ))}
 
+                    {purchaseMismatch && (
+                      <div className="ticket-lock-notice">
+                        <p role="alert">{tr('去回程的購票日期或平台不同。若分開購買，請保留原資料並關閉。僅在確認為同筆購買後才統一。')}</p>
+                        {legs.map(({ direction, purchaseDate, platform }) => (
+                          <Button key={direction} type="button" variant="secondary" isDisabled={disabled}
+                            onPress={() => shared({ purchaseDate, platform })}>
+                            {tr('兩段沿用{0}', tr(labels[direction]))} · {purchaseDate || tr('未填寫')} · {platform || tr('未填寫')}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                     <div className="ticket-purchase-grid">
                       <label className="ticket-native-field">
                         <span>{tr('購票日期')}</span>
                         <Input
                           type="date"
                           max={today()}
+                          disabled={purchaseMismatch || disabled}
                           required={!!form.payer && (!editing || costChanged)}
                           value={first.purchaseDate ?? ''}
                           onChange={(e) => shared({ purchaseDate: e.target.value || undefined })}
@@ -559,7 +569,7 @@ export function TicketRegistrationDialog({
                       <TicketPlatform
                         name={first.direction + 'Platform'}
                         key={first.direction}
-                        disabled={disabled}
+                        disabled={purchaseMismatch || disabled}
                         value={first.platform}
                         change={(platform) => shared({ platform })}
                       />
@@ -613,7 +623,7 @@ export function TicketRegistrationDialog({
                       {tr('放棄草稿')}
                     </Button>
                   )}
-                  <Button type="submit" form="annual-registration" isDisabled={busy}>
+                  <Button type="submit" form="annual-registration" isDisabled={busy || purchaseMismatch}>
                     {tr(editing ? '儲存變更' : partial ? '登記此航段' : '完成登記')}
                   </Button>
                 </>

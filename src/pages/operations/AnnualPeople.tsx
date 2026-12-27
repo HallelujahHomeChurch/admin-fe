@@ -356,8 +356,8 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
         <Modal.Dialog><Modal.Header><Modal.Heading>{tr('批次登記行程')}</Modal.Heading></Modal.Header>
           <Modal.Body><p>{tr('僅登記行程，不產生代墊款。需要入帳時請逐人登記。')}</p>
-            {batchError&&<p role="alert">{tr('未能登記，請確認是否有尚未完成的個人草稿。')}</p>}
-            <ItineraryForm people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
+            {batchError&&<p role="alert">{tr('無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。')}</p>}
+            <ItineraryForm samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
               working(true)
               void service.registerBatch(changes).then(()=>{group(undefined);select([]);void docs.reload()}).catch(()=>report(true)).finally(()=>working(false))
             }}/>
