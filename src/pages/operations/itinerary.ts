@@ -5,12 +5,13 @@ import type { OfficeTable } from './office-rows'
 export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;GroupLabel:string}
 import type { GroupFlight } from './ticket-flight'
 
-export type Leg={office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
+export type Leg={selfArranged?:boolean;office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
 
 // Normalize only at submission, including restored drafts. Keep in-progress input and retry payloads intact.
 export function cleanLeg(leg: Leg): Leg {
   return {
     direction: leg.direction,
+    selfArranged: leg.selfArranged || undefined,
     date: leg.date.trim(),
     time: leg.time.trim(),
     zone: leg.zone.trim(),
@@ -45,6 +46,11 @@ export type Traveler={entryId:string;subjectId:string;revision:string;code:strin
 export type Change=Pick<Traveler,'entryId'|'subjectId'|'revision'>&{legs:Leg[]}
 export type Target=Pick<Traveler,'entryId'|'subjectId'>
 export const travelModes={office:'辦公室代訂',overseas:'海外',special:'特殊狀況',review:'待核對'}
+export function arrangement(p: Traveler) {
+  if (p.mode !== 'office' || !p.legs?.some(l => l.selfArranged)) return
+  if (p.legs.every(l => l.selfArranged) && p.legs.length === 2) return '自行安排'
+  return p.legs.some(l => l.direction === 'out' && l.selfArranged) ? '去程自行安排' : '回程自行安排'
+}
 export const keyOf=(r:Target)=>r.entryId+r.subjectId
 export type TripData={rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
 export function identify(table:OfficeTable,guests:GuestIdentity[]){
@@ -94,11 +100,11 @@ export const legText=(l:Leg,missing:string)=>[l.flight,l.route,l.date,l.time,l.z
 export function exportTrips(data:TripData){
   if(data.partial||!data.rows.length)throw Error()
   const rows=data.rows.map(p=>{
-    const cells=[p.name,p.code,travelModes[p.mode]]
+    const cells=[p.name,p.code,arrangement(p) ?? travelModes[p.mode]]
     for(const way of ['out','back'] as const){
       const legs=p.legs?.filter(l=>l.direction===way)??[]
       if(!!legs.length!==p[way])throw Error()
-      cells.push(legs.map(l=>(p.mode==='review'?(l.office?'代訂 · ':'行程登記 · '):'')+legText(l,'航班未記載')).join(' ／ ')||(p.mode==='review'?'待核對':'未登記'),legs.map(l=>l.bookingCode||'—').join(' ／ '),legs.map(l=>l.ticketNumber||'—').join(' ／ '))
+      cells.push(legs.map(l=>(l.selfArranged?'自行安排 · ':p.mode==='review'||arrangement(p)?(l.office?'代訂 · ':'行程登記 · '):'')+legText(l,'航班未記載')).join(' ／ ')||(p.mode==='review'?'待核對':'未登記'),legs.map(l=>l.bookingCode||'—').join(' ／ '),legs.map(l=>l.ticketNumber||'—').join(' ／ '))
     }
     return cells
   })
