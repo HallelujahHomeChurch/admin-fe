@@ -59,7 +59,7 @@ export const fileCopy = {
     unknownFolder: '資料夾名稱未提供',
     folder: '收件時的資料夾',
     reason: '處理結果',
-    slides: 'LINE 同步不支援此簡報格式。請改傳 PDF，或從原群組下載後在 Presenter 本機匯入。',
+    slides: '簡報未保存。請確認 PPTX 可正常開啟且不超過 25 MiB，再傳到原群組。急用時可直接匯入 Presenter。',
     indexFailed: '群內搜尋索引失敗',
     indexFailedAvailable: '群內搜尋索引失敗，仍可在 Presenter 同步',
     details: '檔案詳情',
@@ -97,7 +97,7 @@ export const fileCopy = {
   en: {
     title: 'LINE groups and files',
     download: 'Download original',
-    slides: 'LINE sync does not support this slide format. Send a PDF or download the original from LINE and import it locally in Presenter.',
+    slides: 'The presentation was not saved. Check that the PPTX opens and is at most 25 MiB, then resend it to the original group. You can also import it directly into Presenter.',
     downloadError:
       'Download unavailable. Check folder read access and refresh file status.',
     folders: 'Shared folder',
