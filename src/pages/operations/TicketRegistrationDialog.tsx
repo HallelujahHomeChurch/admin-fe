@@ -11,7 +11,8 @@ import {
   type TicketForm,
 } from './annual-registration'
 import { today } from './fees/statement'
-import type { Leg } from './itinerary'
+import { cleanLeg, legIssue, type Leg } from './itinerary'
+import { identifier } from './ticket-draft'
 import { CopyField } from './PassportNameRows'
 import { registrationFailureStatus } from './registration-receipts'
 import { useSettingsRequest } from './settings-busy'
@@ -246,15 +247,30 @@ export function TicketRegistrationDialog({
     return false
   }
 
+  const legs = form.legs.map(cleanLeg)
+  const order = form.order?.trim() || undefined
+
   function validateBeforeFinish() {
     if (!requirePayer()) return false
+    for (const leg of legs) {
+      const issue = legIssue(leg)
+      if (!issue) continue
+      setValidationError(tr(labels[leg.direction]) + ' · ' + tr(issue.message))
+      formRef.current?.querySelector<HTMLElement>(`[name="${issue.field}"]`)?.focus()
+      return false
+    }
+    if (order && !identifier.test(order)) {
+      setValidationError(tr('請核對訂單編號，不可含空格或不支援的符號。'))
+      formRef.current?.querySelector<HTMLElement>('[name="order"]')?.focus()
+      return false
+    }
     if (form.payer) {
       if ((!editing || costChanged) && !first?.purchaseDate) {
-        setValidationError('入帳時請填寫購票日期。')
+        setValidationError(tr('入帳時請填寫購票日期。'))
         return false
       }
       if (!form.amount || form.amount < 1) {
-        setValidationError('入帳時請填寫有效票款金額。')
+        setValidationError(tr('入帳時請填寫有效票款金額。'))
         return false
       }
     }
@@ -282,7 +298,7 @@ export function TicketRegistrationDialog({
         finishId.current ??= crypto.randomUUID()
         const payload =
           action === 'finish'
-            ? { ...form, confirmCost: confirmedCost || undefined }
+            ? { ...form, legs, order, confirmCost: confirmedCost || undefined }
             : undefined
         try {
           await save(action, current.current, payload, finishId.current)
@@ -535,18 +551,20 @@ export function TicketRegistrationDialog({
                               }
                             />
                           </label>
-                          {person.mode === 'office' && payerMode === 'none' && (
+                          {payerMode === 'none' && (
                             <small className="ticket-split-summary">{tr('僅備忘、未入帳')}</small>
                           )}
                         </div>
                       )}
                       <TicketPlatform
+                        name={first.direction + 'Platform'}
                         key={first.direction}
                         disabled={disabled}
                         value={first.platform}
                         change={(platform) => shared({ platform })}
                       />
                       <Field
+                        name="order"
                         label={tr('訂單編號')}
                         isDisabled={disabled}
                         maxLength={64}
@@ -555,12 +573,6 @@ export function TicketRegistrationDialog({
                       />
                     </div>
                   </section>
-
-                  {validationError && (
-                    <p className="ticket-validation-error" role="alert">
-                      {tr(validationError)}
-                    </p>
-                  )}
                 </fieldset>
               </form>
             </Modal.Body>
@@ -574,10 +586,12 @@ export function TicketRegistrationDialog({
                   <Button variant="ghost" onPress={() => void flush().catch(() => {})}>
                     {tr('草稿未儲存，重試')}
                   </Button>
+                ) : validationError ? (
+                  <span className="ticket-validation-error" role="alert">{validationError}</span>
                 ) : (
                   tr(
                     status === 'failed'
-                      ? '未能完成，請檢查航段、日期與付款資料。'
+                      ? '無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。'
                       : status === 'dirty'
                         ? '儲存中…'
                         : status === 'saved' ? '草稿已儲存' : '',

@@ -65,10 +65,12 @@ export function TicketPicker({
 }
 
 export function TicketPlatform({
+  name,
   value = '',
   disabled,
   change,
 }: {
+  name?: string
   value?: string
   disabled?: boolean
   change: (value: string) => void
@@ -99,6 +101,7 @@ export function TicketPlatform({
       />
       {custom && (
         <Field
+          name={name}
           label={tr('購票平台名稱')}
           isDisabled={disabled}
           maxLength={48}
@@ -310,6 +313,7 @@ export function TicketLegFields({
       {showBookingRefs && (
         <>
           <Field
+            name={direction + 'booking'}
             label={tr('訂位代號（PNR）')}
             isDisabled={disabled}
             isReadOnly={lockBookingRefs}
@@ -318,6 +322,7 @@ export function TicketLegFields({
             onChange={(bookingCode) => onChange({ bookingCode })}
           />
           <Field
+            name={direction + 'ticket'}
             label={tr('電子機票號碼')}
             isDisabled={disabled}
             isReadOnly={lockBookingRefs}

@@ -1,3 +1,4 @@
+import { identifier, platformName } from './ticket-draft'
 import { registrationId } from './registration-receipts'
 import { downloadSheet, spreadsheet } from './ticket-tools'
 import type { OfficeTable } from './office-rows'
@@ -5,6 +6,41 @@ export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;G
 import type { GroupFlight } from './ticket-flight'
 
 export type Leg={office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
+
+// Normalize only at submission, including restored drafts. Keep in-progress input and retry payloads intact.
+export function cleanLeg(leg: Leg): Leg {
+  return {
+    direction: leg.direction,
+    date: leg.date.trim(),
+    time: leg.time.trim(),
+    zone: leg.zone.trim(),
+    flight: leg.flight.trim(),
+    route: leg.route.trim(),
+    bookingCode: leg.bookingCode?.trim() || undefined,
+    ticketNumber: leg.ticketNumber?.trim() || undefined,
+    platform: leg.platform?.trim() || undefined,
+    purchaseDate: leg.purchaseDate?.trim() || undefined,
+  }
+}
+
+export function legIssue(leg: Leg, passenger?: number) {
+  const d = leg.direction
+  if (!leg.flight) return { field: d + 'Flight', message: '請填寫航班號碼。' }
+  if (!leg.route) return { field: d + 'Route', message: '請填寫航線。' }
+  if (leg.bookingCode && !identifier.test(leg.bookingCode))
+    return { field: d + 'booking' + (passenger ?? ''), message: '請核對訂位代號，不可含空格或不支援的符號。' }
+  if (leg.ticketNumber && !identifier.test(leg.ticketNumber))
+    return { field: d + 'ticket' + (passenger ?? ''), message: '請核對電子機票號碼，不可含空格或不支援的符號。' }
+  if (leg.platform && !platformName.test(leg.platform))
+    return { field: d + 'Platform', message: '購票平台名稱須以文字或數字開頭，最多 48 字，請檢查特殊符號。' }
+  try {
+    if (!leg.zone.includes('/')) throw Error()
+    new Intl.DateTimeFormat('en', { timeZone: leg.zone })
+  } catch {
+    return { field: d + 'Zone', message: '請填寫正確時區，例如 Asia/Taipei。' }
+  }
+}
+
 export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean}
 export type Change=Pick<Traveler,'entryId'|'subjectId'|'revision'>&{legs:Leg[]}
 export type Target=Pick<Traveler,'entryId'|'subjectId'>

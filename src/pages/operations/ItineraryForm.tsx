@@ -3,8 +3,7 @@ import { Button, Checkbox, Field, Input } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import type { GroupFlight } from './ticket-flight'
-import type { Change, Leg, Traveler } from './itinerary'
-import { identifier, platformName } from './ticket-draft'
+import { cleanLeg, legIssue, type Change, type Leg, type Traveler } from './itinerary'
 import { today } from './fees/statement'
 import { TicketLegFields, TicketPlatform } from './TicketSelectors'
 
@@ -83,52 +82,19 @@ export function ItineraryForm({ people, groups, save, cancel, busy }: Props) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!active.length || busy) return
-          for (const d of active) {
-            const current = legs[d]
-            if (current.platform && !platformName.test(current.platform)) {
-              return fail('購票平台名稱須以文字或數字開頭，最多 48 字，請檢查特殊符號。')
-            }
-            if (
-              people.some((_, i) => {
-                const entry = refs[`${d}-${i}`]
-                return (
-                  (entry.bookingCode && !identifier.test(entry.bookingCode.trim())) ||
-                  (entry.ticketNumber && !identifier.test(entry.ticketNumber.trim()))
-                )
-              })
-            ) {
-              return fail('請核對訂位代號及電子票號格式。')
-            }
-            try {
-              if (!current.zone.includes('/')) throw Error()
-              new Intl.DateTimeFormat('en', { timeZone: current.zone })
-            } catch {
-              return fail('請填寫正確時區，例如 Asia/Taipei。')
+          const changes = people.map(({ entryId, subjectId, revision }, i) => ({
+            entryId, subjectId, revision,
+            legs: active.map(d => cleanLeg({ ...legs[d], ...refs[`${d}-${i}`] })),
+          }))
+          for (const [i, change] of changes.entries()) {
+            for (const leg of change.legs) {
+              const issue = legIssue(leg, i)
+              if (!issue) continue
+              e.currentTarget.querySelector<HTMLElement>(`[name="${issue.field}"]`)?.focus()
+              return fail(tr(leg.direction === 'out' ? '去程' : '回程') + ' · ' + tr(issue.message))
             }
           }
-          save(
-            people.map(({ entryId, subjectId, revision }, i) => ({
-              entryId,
-              subjectId,
-              revision,
-              legs: active.map((direction) => {
-                const current = legs[direction]
-                const entry = refs[`${direction}-${i}`]
-                return {
-                  direction,
-                  date: current.date.trim(),
-                  time: current.time.trim(),
-                  zone: current.zone.trim(),
-                  route: current.route.trim(),
-                  flight: current.flight.trim(),
-                  bookingCode: entry.bookingCode.trim() || undefined,
-                  ticketNumber: entry.ticketNumber.trim() || undefined,
-                  platform: current.platform?.trim() || undefined,
-                  purchaseDate: current.purchaseDate?.trim() || undefined,
-                }
-              }),
-            })),
-          )
+          save(changes)
         }}
       >
         <p className="ticket-batch-people">{people.map((p) => `${p.name} · ${p.code}`).join('、')}</p>
@@ -142,11 +108,12 @@ export function ItineraryForm({ people, groups, save, cancel, busy }: Props) {
                   <label className="ticket-leg-toggle">
                     <Checkbox
                       checked={checked}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        fail('')
                         setSelected(
                           e.target.checked ? [...selected, d] : selected.filter((v) => v !== d),
                         )
-                      }
+                      }}
                     />
                     <Icon size={16} aria-hidden />
                     <strong>{tr(d === 'out' ? '去程' : '回程')}</strong>
@@ -175,6 +142,7 @@ export function ItineraryForm({ people, groups, save, cancel, busy }: Props) {
                         />
                       </label>
                       <TicketPlatform
+                        name={d + 'Platform'}
                         disabled={busy}
                         value={legs[d].platform}
                         change={(platform) => updateLeg(d, { platform })}
@@ -211,7 +179,7 @@ export function ItineraryForm({ people, groups, save, cancel, busy }: Props) {
         </div>
         {error && (
           <p className="ticket-validation-error" role="alert">
-            {tr(error)}
+            {error}
           </p>
         )}
         <footer className="ticket-batch-footer">
