@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../../preferences/locale-context'
@@ -50,6 +50,52 @@ describe('TicketSelectors payer helpers', () => {
 })
 
 describe('TicketRegistrationDialog', () => {
+  it('finishes a restored special trip with clean references and no payment', async () => {
+    const leg = { date: '2027-05-01', time: '08:30', zone: 'Asia/Taipei', platform: ' Trip.com ',
+      bookingCode: ' TEST01 ', ticketNumber: ' 012-345 ', purchaseDate: '2025-01-01' }
+    const person = makePerson({ mode: 'special', draft: { amount: 1234, order: ' 00123 ', legs: [
+      { ...leg, direction: 'out', flight: 'AA101', route: ' TPE-KUL' },
+      { ...leg, direction: 'back', date: '2027-05-09', zone: 'Asia/Singapore', flight: ' AA102　', route: 'SIN-TPE' },
+    ] } })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    expect(screen.getByText('僅備忘、未入帳')).toBeVisible()
+    expect(screen.queryByRole('radio', { name: /辦公室付款/ })).toBeNull()
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0][0]).toBe('finish')
+    const payload = save.mock.calls[0][2]
+    expect(payload.payer).toBeUndefined()
+    expect(payload).toMatchObject({ amount: 1234, order: '00123', legs: [
+      { route: 'TPE-KUL', flight: 'AA101', platform: 'Trip.com' },
+      { route: 'SIN-TPE', flight: 'AA102', zone: 'Asia/Singapore', bookingCode: 'TEST01', ticketNumber: '012-345' },
+    ] })
+  })
+
+  it('focuses the faulty leg and allows correction without losing the draft', async () => {
+    const person = makePerson({ mode: 'special', draft: { oneWay: true, legs: [
+      { direction: 'back', date: '2027-05-09', time: '10:00', zone: 'Asia/Taipei', route: 'KUL-TPE', flight: '   ' },
+    ] } })
+    const save = vi.fn().mockResolvedValue(person)
+    render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
+      save={save} close={vi.fn()} reload={vi.fn()} />)
+    fireEvent.click(screen.getByText('完成登記'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/回程.*航班號碼/)
+    const flight = screen.getByLabelText(/航班號碼/)
+    expect(flight).toHaveFocus()
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.change(flight, { target: { value: ' XX 101 ' } })
+    fireEvent.change(screen.getByLabelText(/訂位代號/), { target: { value: 'BAD CODE' } })
+    fireEvent.click(screen.getByText('完成登記'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/回程.*訂位代號/)
+    expect(screen.getByLabelText(/訂位代號/)).toHaveFocus()
+    fireEvent.change(screen.getByLabelText(/訂位代號/), { target: { value: ' AA123 ' } })
+    fireEvent.click(screen.getByText('完成登記'))
+    await waitFor(() => expect(save.mock.calls.map(([action]) => action)).toEqual(['draft', 'finish']))
+    expect(save.mock.calls[1][2].legs[0]).toMatchObject({ flight: 'XX 101', bookingCode: 'AA123' })
+  })
+
   it('localizes flight entry and the passport copy action without translating the name', async () => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     try {
