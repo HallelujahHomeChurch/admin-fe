@@ -1,5 +1,6 @@
-import {fireEvent, render, screen} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {it, vi, expect} from 'vitest'
+import userEvent from '@testing-library/user-event'
 import {overseasUrl} from './overseas-url'
 import {OverseasLinks} from './OverseasLinks'
 const id = crypto.randomUUID()
@@ -70,4 +71,91 @@ it('filters and clears groups without making another request', async () => {
   expect(filter).toHaveFocus()
   expect(screen.getByText('South')).toBeVisible()
   expect(overseas).toHaveBeenCalledOnce()
+})
+
+it('reveals and copies only a requested group password and hides it on demand', async () => {
+  const user = userEvent.setup()
+  const password = 'fixture-password-0123'
+  const Generation = crypto.randomUUID()
+  const overseas = vi.fn().mockResolvedValueOnce([
+    {ID: id, Generation, Label: 'Demo', Pending: false, PasswordAvailable: true, Expires: '2090-01-01T00:00:00Z'},
+  ]).mockResolvedValue({Password: password})
+  const copy = vi.spyOn(navigator.clipboard, 'writeText')
+  render(<OverseasLinks api={{overseas}} event={id} version={id} assignment={id}/>)
+  await user.click(screen.getByText('海外連結'))
+  await screen.findByText('Demo')
+  expect(screen.queryByDisplayValue(password)).toBeNull()
+  expect(overseas).toHaveBeenCalledOnce()
+  await user.click(screen.getByText('顯示密碼'))
+  expect(await screen.findByDisplayValue(password)).toHaveAttribute('readonly')
+  expect(overseas.mock.calls[1][0]).toEqual({Action: 'passwordRead', Group: id, Expected: Generation, Event: id, Version: id, Assignment: id})
+  await user.click(screen.getByText('隱藏密碼'))
+  expect(screen.queryByDisplayValue(password)).toBeNull()
+  await user.click(screen.getByText('複製密碼'))
+  expect(await screen.findByText('已複製密碼')).toBeVisible()
+  expect(copy).toHaveBeenCalledWith(password)
+  expect(overseas.mock.calls[2][0]).toEqual(overseas.mock.calls[1][0])
+  expect(screen.queryByDisplayValue(password)).toBeNull()
+  copy.mockRestore()
+})
+
+it('offers a reset for an existing hash-only password and enables retrieval after save', async () => {
+  const Generation = crypto.randomUUID()
+  const row = {ID: id, Generation, Label: 'Demo', Pending: false, PasswordAvailable: false, Expires: '2090-01-01T00:00:00Z'}
+  const overseas = vi.fn().mockResolvedValueOnce([row]).mockResolvedValueOnce({}).mockResolvedValueOnce([{...row, Generation: crypto.randomUUID(), PasswordAvailable: true}])
+  render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
+  fireEvent.click(screen.getByText('海外連結'))
+  expect(await screen.findByText('密碼尚未可查閱，請修改密碼一次。')).toBeVisible()
+  expect(screen.queryByText('顯示密碼')).toBeNull()
+  fireEvent.click(screen.getByText('修改設定／密碼'))
+  const password = screen.getByLabelText('新密碼（留空沿用）')
+  fireEvent.change(password, {target: {value: 'fixture-reset-password'}})
+  fireEvent.submit(password.closest('form')!)
+  await waitFor(() => expect(overseas.mock.calls[1][0]).toMatchObject({Action:'configure', Group:id, Expected:Generation, Password:'fixture-reset-password'}))
+  expect(await screen.findByText('顯示密碼')).toBeVisible()
+  expect(screen.queryByText('密碼尚未可查閱，請修改密碼一次。')).toBeNull()
+})
+
+it('reloads a changed group before retrying password retrieval', async () => {
+  const row = {ID: id, Generation: crypto.randomUUID(), Label: 'Demo', Pending: false, PasswordAvailable: true, Expires: '2090-01-01T00:00:00Z'}
+  const next = {...row, Generation: crypto.randomUUID()}
+  const overseas = vi.fn().mockResolvedValueOnce([row]).mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce([next]).mockResolvedValueOnce({Password: 'fresh-fixture-password'})
+  render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
+  fireEvent.click(screen.getByText('海外連結'))
+  fireEvent.click(await screen.findByText('顯示密碼'))
+  expect(await screen.findByText('無法查閱密碼，請重新載入清單。')).toBeVisible()
+  expect(screen.queryByText('顯示密碼')).toBeNull()
+  fireEvent.click(screen.getByText('重新載入清單'))
+  fireEvent.click(await screen.findByText('顯示密碼'))
+  expect(await screen.findByDisplayValue('fresh-fixture-password')).toBeVisible()
+  expect(overseas.mock.calls[3][0]).toMatchObject({Action: 'passwordRead', Expected: next.Generation})
+})
+
+it.each(['顯示密碼', '複製密碼'])('cancels pending %s when the document becomes hidden', async action => {
+  userEvent.setup()
+  const copy = vi.spyOn(navigator.clipboard, 'writeText')
+  const visibility = vi.spyOn(document, 'hidden', 'get')
+  visibility.mockReturnValue(false)
+  let resolve!: (value: {Password: string}) => void
+  const pending = new Promise<{Password: string}>(done => { resolve = done })
+  const overseas = vi.fn().mockResolvedValueOnce([
+    {ID: id, Generation: crypto.randomUUID(), Label: 'Demo', Pending: false, PasswordAvailable: true, Expires: '2090-01-01T00:00:00Z'},
+  ]).mockReturnValueOnce(pending)
+  try {
+    render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
+    fireEvent.click(screen.getByText('海外連結'))
+    fireEvent.click(await screen.findByText(action))
+    visibility.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(overseas.mock.calls[1][1].aborted).toBe(true)
+    visibility.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => resolve({Password: 'hidden-fixture-password'}))
+    expect(screen.queryByDisplayValue('hidden-fixture-password')).toBeNull()
+    expect(copy).not.toHaveBeenCalled()
+  } finally {
+    copy.mockRestore()
+    visibility.mockRestore()
+  }
 })
