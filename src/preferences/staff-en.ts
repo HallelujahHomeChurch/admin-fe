@@ -13,6 +13,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "密碼": "Password",
   "展延至（台灣時間）": "Extend until (Taiwan time)",
   "展延護照期限": "Extend passport deadline",
+  "已出票，待補交原護照照片。護照文字與票務資料仍鎖定。": "Ticket issued. The photo of the original passport is still needed. Passport details and ticketing records remain locked.",
+  "更正生日後，請核對原照顧安排。": "Review the existing caregiver arrangements following the birth date correction.",
   "已停用": "Disabled",
   "已儲存。原登入已失效。": "Saved. The previous session has ended.",
   "已儲存，請重新載入清單。": "Saved. Reload the list.",

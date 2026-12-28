@@ -37,6 +37,8 @@ export type Person = {
   CanRead: boolean
   CanReadPhoto?: boolean
   CanExtend: boolean
+  PhotoOnly?: boolean
+  CareReview?: boolean
 }
 export type PassportAccess = {
   api: Pick<AdminApi, 'overseas'>
@@ -76,6 +78,8 @@ function summaries(result: unknown): Person[] {
       CanRead: canRead,
       CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
+      PhotoOnly: verified && row.PhotoOnly === true && Array.isArray(row.Missing) && row.Missing.includes('passportPhoto'),
+      CareReview: row.CareReview === true,
     }
   })
 }
