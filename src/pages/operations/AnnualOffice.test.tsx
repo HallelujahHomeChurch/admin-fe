@@ -49,6 +49,7 @@ it('opens a purchased ticket without legs in the same editor and confirms a new 
   expect(save).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button',{name:'僅去程'}))
   await userEvent.click(screen.getByRole('checkbox',{name:'只需要單程'}))
+  expect(screen.getByText(/單程完成後/)).toBeVisible()
   fireEvent.change(screen.getByLabelText(/航班號碼/),{target:{value:'CI721'}})
   fireEvent.change(screen.getByLabelText(/^航線/),{target:{value:'TPE-KUL'}})
   fireEvent.change(screen.getByLabelText('當地日期'),{target:{value:'2027-04-01'}})
@@ -128,7 +129,7 @@ it('explains unavailable actions and distinguishes existing drafts',()=>{
   for(const restriction of ['mode','change','payment','booking','missingJourney'] as const){
     const blocked={...p,canRegister:false,restriction}
     expect(actionLabel(blocked)).toBeUndefined()
-    expect(ticketRestriction(blocked)).not.toBe('暫無法登記')
+    expect(ticketRestriction(blocked)).toContain('請')
   }
 })
 
@@ -171,7 +172,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
     const done=q.action==='finish'
     return {...event,until:data.until,rows:[{...id,code,mode:'office',editable:false,revision:crypto.randomUUID(),out:done,back:done,
       progress:done?'purchased':q.action==='tickets'?'pending':'booking',canRegister:!done,canEdit:done,
-      draft:q.action==='start'?{legs:['out','back'].map(direction=>({direction,flight:'CI123',date:'2027-03-01',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL'}))}:undefined,
+      draft:q.action==='start'?{legs:['out','back'].map(direction=>({direction,flight:'CI123',date:direction==='out'?'2027-03-01':'2027-03-02',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL'}))}:undefined,
       sharedPurchase:done,legs:done?q.form.legs.map((leg:object)=>({...leg,amount:4200})):[]}]}
   })
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
@@ -1357,7 +1358,7 @@ it('reads the current document on tab entry and verified renewal without disclos
   expect(controls()).toBeNull()
 })
 
-it.each(['unchanged','changed','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
+it.each(['unchanged','changed','timeout','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
   const position:{people?:import('./AnnualPeople').PeoplePosition}={}
   const table=roster()
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
@@ -1370,6 +1371,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   const drafts:string[]=[]
   const officeView=vi.fn(async({itinerary:q})=>{
     calls.push(q.action)
+    if(mode==='timeout' && q.action==='start' && calls.length===4)throw Error()
     if(mode==='denied' && q.action==='tickets' && calls.length===3)throw {name:'OperationsApiError',status:403}
     if(q.action==='draft'){
       drafts.push(q.operationId)
@@ -1404,7 +1406,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
     else fireEvent(document,new Event('visibilitychange'))
     page.unmount()
   }finally{hidden.mockRestore()}
-  if(mode==='changed')revision=crypto.randomUUID()
+  if(mode==='changed'||mode==='timeout')revision=crypto.randomUUID()
   if(mode==='restricted')paymentRestricted=true
   expect(position.people).toBeDefined()
   mount()
@@ -1419,7 +1421,22 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   expect(within(await screen.findByRole('table',{hidden:true})).getByText('已購票')).toBeInTheDocument()
   if(mode==='unchanged')expect(await screen.findByLabelText('票款（NT$）')).toHaveDisplayValue('4300')
   if(mode==='other')expect(await screen.findByRole('radio',{name:/他人代墊/})).toBeChecked()
-  if(mode==='changed'||mode==='restricted'){
+  if(mode==='timeout'){
+    await screen.findByText(/無法開啟登記/)
+    expect(position.people?.editor?.work?.form.amount).toBe(4300)
+    fireEvent.click(screen.getByText('重新載入'))
+    expect(await screen.findByText('使用本機內容')).toBeVisible()
+    return
+  }
+  if(mode==='changed'){
+    expect(await screen.findByText('使用本機內容')).toBeVisible()
+    expect(screen.queryByDisplayValue('4300')).toBeNull()
+    fireEvent.click(screen.getByText('使用本機內容'))
+    expect(await screen.findByDisplayValue('4300')).toBeVisible()
+    expect(calls).toEqual(['tickets','start','tickets','start'])
+    return
+  }
+  if(mode==='restricted'){
     expect(await screen.findByText(/機票資料已變更/)).toBeVisible()
     expect(screen.queryByDisplayValue('4300')).toBeNull()
   }
@@ -1456,4 +1473,22 @@ it('waits for the fresh passport roster before requesting tickets for overseas i
   expect(grid.getByText('已購票')).toBeVisible()
   expect(grid.getByText('合成旅客')).toBeVisible()
   expect(officeView).toHaveBeenCalledOnce()
+})
+
+it('reloads missing ticket data without sending a transaction',async()=>{
+  const data=roster()
+  data.participantRefs={[code]:{entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const calls:string[]=[]
+  const api={officeView:async({itinerary:q}:{itinerary:{action:string}})=>{
+    calls.push(q.action)
+    return {...event,until:data.until,rows:[],partial:true}
+  },query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  await screen.findByText(/資料不完整，請重新載入/)
+  await click('重新載入')
+  await waitFor(()=>expect(calls).toEqual(['tickets','tickets']))
 })

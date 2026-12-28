@@ -713,6 +713,12 @@ special travel. Wait for 草稿已儲存 before leaving; retry a failed save in 
 dialog. Drafts are stored by Operations and can be resumed by another
 authorized manager.
 
+Overseas travelers enter flights directly without a group preset or payment.
+When Operations returns `canChooseArrangement`, select 辦公室代訂 or 自行安排
+for each new direction in the individual form. A mixed round trip posts only
+the office direction. Existing directions keep their arrangement when edited.
+The fee desk cannot publish the event until allocation is resolved.
+
 Use 登記此航段 for the first half of a split purchase, or 只需要單程 for a
 one-way trip. 批次登記行程 records travel without posting payments. For
 office payments, use the individual form and choose the payer. Open a

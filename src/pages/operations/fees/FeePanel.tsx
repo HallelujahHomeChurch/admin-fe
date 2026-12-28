@@ -170,7 +170,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
             <div className="fee-actions">{keys.map(key=>unified&&ticketPosting(key)?null:button(key))}</div>
           </details>)}
         {compact&&!unified&&(['change','return'] as const).map(key=>button(key))}
-        <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計，原票淨額只由代訂成行者均攤。')}</p></details>
+        <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計。原票淨額目前由代訂成行者均攤。分段自行安排的票款分攤待確認，確認前無法發布整場結算。')}</p></details>
       </div>}
       {draft&&reviewed&&<p className="fee-hint">{tr('請逐人確認差額。發布後本人可在「我的報名」查閱，其他對象需人工通知。')}</p>}
       {published&&<p>{tr('待確認通知')} {unnotified.length}（{tr('待人工通知')} {manual.size}） · {tr('尚待結清')} {outstanding.length} · {tr('請展開個人明細登記收退及人工通知。')}</p>}

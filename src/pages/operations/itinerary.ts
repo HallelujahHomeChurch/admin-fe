@@ -1,3 +1,4 @@
+import { parseZonedDateTime } from '@internationalized/date'
 import { identifier, platformName } from './ticket-draft'
 import { registrationId } from './registration-receipts'
 import { downloadSheet, spreadsheet } from './ticket-tools'
@@ -5,12 +6,13 @@ import type { OfficeTable } from './office-rows'
 export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;GroupLabel:string}
 import type { GroupFlight } from './ticket-flight'
 
-export type Leg={office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
+export type Leg={selfArranged?:boolean;office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
 
 // Normalize only at submission, including restored drafts. Keep in-progress input and retry payloads intact.
 export function cleanLeg(leg: Leg): Leg {
   return {
     direction: leg.direction,
+    selfArranged: leg.selfArranged || undefined,
     date: leg.date.trim(),
     time: leg.time.trim(),
     zone: leg.zone.trim(),
@@ -41,10 +43,41 @@ export function legIssue(leg: Leg, passenger?: number) {
   }
 }
 
+export function commonDirections(people:Traveler[]) {
+  return (['out','back'] as const).filter(d => people.every(p => !p[d]))
+}
+
+export function journeyIssue(changes:Leg[], recorded:Leg[] = []) {
+  const times = new Map<Leg['direction'],number>()
+  for (const leg of [...changes, ...recorded]) {
+    if (times.has(leg.direction)) continue
+    try {
+      const local = leg.date+'T'+leg.time+'['+leg.zone+']'
+      const early = parseZonedDateTime(local,'earlier')
+      const late = parseZonedDateTime(local,'later')
+      if (early.compare(late) !== 0) {
+        // The server resolves repeated wall times using its own time-zone data.
+        if (early.hour === late.hour && early.minute === late.minute) return
+        return {direction:leg.direction,message:'此時區沒有這個出發時間，請核對日期與時間。'}
+      }
+      times.set(leg.direction,early.toDate().getTime())
+    } catch {
+      return {direction:leg.direction,message:'請核對出發日期、時間與時區。'}
+    }
+  }
+  if (times.has('out') && times.has('back') && times.get('out')! >= times.get('back')!)
+    return {direction:changes.find(l=>l.direction==='back')?.direction ?? changes[0].direction,message:'換算時區後，回程須晚於去程。'}
+}
+
 export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean}
 export type Change=Pick<Traveler,'entryId'|'subjectId'|'revision'>&{legs:Leg[]}
 export type Target=Pick<Traveler,'entryId'|'subjectId'>
 export const travelModes={office:'辦公室代訂',overseas:'海外',special:'特殊狀況',review:'待核對'}
+export function arrangement(p: Traveler) {
+  if (p.mode !== 'office' || !p.legs?.some(l => l.selfArranged)) return
+  if (p.legs.every(l => l.selfArranged) && p.legs.length === 2) return '自行安排'
+  return p.legs.some(l => l.direction === 'out' && l.selfArranged) ? '去程自行安排' : '回程自行安排'
+}
 export const keyOf=(r:Target)=>r.entryId+r.subjectId
 export type TripData={rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
 export function identify(table:OfficeTable,guests:GuestIdentity[]){
@@ -91,16 +124,25 @@ export function travelers(value:unknown,table:OfficeTable,guests:GuestIdentity[]
   return {...result,rows,partial}
 }
 export const legText=(l:Leg,missing:string)=>[l.flight,l.route,l.date,l.time,l.zone].filter(Boolean).join(' ')||missing
-export function exportTrips(data:TripData){
+export function exportTrips(data:TripData,selected?:Pick<Traveler,'entryId'|'subjectId'|'revision'>[]){
+  if(selected){
+    const expected=new Map(selected.map(p=>[keyOf(p),p.revision]))
+    if(!selected.length || selected.length>50 || expected.size!==selected.length)throw Error()
+    for(const p of data.rows){
+      if(!p.legs || p.mode==='review' || expected.get(keyOf(p))!==p.revision || !expected.delete(keyOf(p)))throw Error()
+    }
+    if(expected.size)throw Error()
+  }
   if(data.partial||!data.rows.length)throw Error()
   const rows=data.rows.map(p=>{
-    const cells=[p.name,p.code,travelModes[p.mode]]
+    const cells=[p.name,p.code,arrangement(p) ?? travelModes[p.mode]]
     for(const way of ['out','back'] as const){
       const legs=p.legs?.filter(l=>l.direction===way)??[]
       if(!!legs.length!==p[way])throw Error()
-      cells.push(legs.map(l=>(p.mode==='review'?(l.office?'代訂 · ':'行程登記 · '):'')+legText(l,'航班未記載')).join(' ／ ')||(p.mode==='review'?'待核對':'未登記'),legs.map(l=>l.bookingCode||'—').join(' ／ '),legs.map(l=>l.ticketNumber||'—').join(' ／ '))
+      cells.push(legs.map(l=>(l.selfArranged?'自行安排 · ':p.mode==='review'||arrangement(p)?(l.office?'代訂 · ':'行程登記 · '):'')+legText(l,'航班未記載')).join(' ／ ')||(p.mode==='review'?'待核對':'未登記'),legs.map(l=>l.bookingCode||'—').join(' ／ '),legs.map(l=>l.ticketNumber||'—').join(' ／ '))
     }
     return cells
   })
-  downloadSheet('全員行程',spreadsheet('全員行程',[['姓名','編號','購票方式','去程','去程 PNR','去程電子票號','回程','回程 PNR','回程電子票號'],...rows],-1),data.until)
+  const title=selected?'所選行程':'全員行程'
+  downloadSheet(title,spreadsheet(title,[['姓名','編號','購票方式','去程','去程 PNR','去程電子票號','回程','回程 PNR','回程電子票號'],...rows],-1),data.until)
 }
