@@ -10,14 +10,14 @@ import {useOfficeCooldown} from './useOfficeCooldown'
 
 export const progressLabels={pending:'待購票',booking:'訂票中',purchased:'已購票'}
 export const methods={office:'辦公室',overseas:'海外',special:'特殊',review:'—'}
-export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string;confirmCost?:boolean}
+export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string;confirmCost?:boolean;confirmOriginal?:boolean}
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
   canChooseArrangement?:boolean;hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
-  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canCorrectLeg?:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
+  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canCompleteMissingLeg?:boolean;canCorrectLeg?:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 type TargetRevision=Pick<Registration,'entryId'|'subjectId'|'revision'>
-export type Write='start'|'draft'|'finish'|'abandon'
+export type Write='completeMissingLeg'|'start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
 
 export function actionLabel(p?:Registration){
@@ -74,7 +74,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const next=travelers(result,table,guests,person)
       for(const row of next.rows as Registration[]){
-        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
+        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCompleteMissingLeg!=null&&typeof row.canCompleteMissingLeg!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
       if(action==='exportSelected' && (next.rows as Registration[]).some(p=>p.restriction || !actionLabel(p)))throw Error()
       return next

@@ -499,3 +499,27 @@ it.each(['15:30','15:00'])('checks Tokyo %s against an existing Taipei 14:30 ret
   if(time==='15:30')expect(await screen.findByText(/回程須晚於去程/)).toBeVisible()
   else await waitFor(()=>expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
 })
+
+it.each([true,false])('requires confirmation before adding the missing leg to a completed one-way, lost response %s',async lost=>{
+  const person=makePerson({canCompleteMissingLeg:true,canRegister:false,canEdit:true,canChooseArrangement:true,out:true,progress:'purchased',legs:[{...outbound,payer:'office',amount:4000,order:'OUT001'}]})
+  const save=vi.fn().mockResolvedValue(person)
+  render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english="" save={save} close={vi.fn()} reload={vi.fn()}/>)
+  if(lost)save.mockRejectedValueOnce(Error())
+  fireEvent.click(screen.getByText('補登回程'))
+  fireEvent.click(screen.getByText('自行安排'))
+  for(const [key,value] of Object.entries({Flight:'BB202',Date:'2027-04-08',Time:'11:20',Route:'KUL-TPE'}))
+    fireEvent.change(document.querySelector('[name=back'+key+']')!,{target:{value}})
+  fireEvent.click(screen.getByText('確認補登'))
+  expect(await screen.findByText(/已核對原票/)).toHaveTextContent('OUT001')
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('確定'))
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce())
+  if(lost){
+    expect(await screen.findByText(/無法確認儲存結果/)).toBeVisible()
+    expect(screen.queryByText('補登尚未儲存')).toBeNull()
+    expect(screen.queryByText('確認補登')).toBeNull()
+  }
+  expect(save.mock.calls[0][0]).toBe('completeMissingLeg')
+  expect(save.mock.calls[0][2]).toMatchObject({confirmOriginal:true,legs:[{direction:'back',selfArranged:true}]})
+  expect(save.mock.calls[0][2].payer).toBeUndefined()
+})

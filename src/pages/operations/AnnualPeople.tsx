@@ -70,7 +70,7 @@ export type PeoplePosition={
 }
 
 function editScope(p:Registration){
-  return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canCorrectLeg,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
+  return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canCompleteMissingLeg,p.canCorrectLeg,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
 }
 
 const emptyNote={text:'',correction:'new'}
@@ -451,7 +451,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     {editing&&dialog&&service.data&&<TicketRegistrationDialog capture={capture} resume={resume} person={dialog} title={editing.name} english={editing.english}
       payers={payers} payerPanel={journal?.showPayer?journal.payerPanel:undefined} groups={service.data.flightGroups??[]} save={async(...args)=>{
         const saved=await service.save(...args)
-        if(args[0]==='finish'){
+        if(args[0]==='finish'||args[0]==='completeMissingLeg'){
           if(dialog.mode==='office')journal?.retry()
           void docs.reload()
         }

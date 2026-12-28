@@ -95,7 +95,7 @@ export function TicketRegistrationDialog({
 }: Props) {
   const tr = useStaffCopy()
   const [compare, comparing] = useState(resume && resume.revision !== person.revision ? resume : undefined)
-  if (compare) resume = undefined
+  if (resume?.revision !== person.revision) resume = undefined
   const [form, display] = useState(() => resume?.form ?? initialForm(person))
   const [payerMode, setPayerMode] = useState<PayerMode>(() =>
     resume?.payerMode ?? resolvePayerMode(form.payer, person.code),
@@ -124,6 +124,9 @@ export function TicketRegistrationDialog({
   const retry = useRef<TicketWork['retry']>(resume?.retry)
   const finishId = useRef<string | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const original = person.canCompleteMissingLeg && person.canEdit && person.legs.length===1 ? person.legs[0] : undefined
+  const missingDirection = original?.direction === 'out' ? 'back' : 'out'
+  const adding = !!original && form.legs.length===1 && form.legs[0].direction===missingDirection
   const correcting = !!person.canCorrectLeg && !!person[form.legs[0].direction]
   const editing = correcting || person.canEdit || !!person.canAddLeg
   const fixedDirections = (person.canCorrectLeg || editing) && person.legs.length > 0
@@ -131,15 +134,15 @@ export function TicketRegistrationDialog({
   const partial = single && !form.oneWay && !person.legs.length
   const canSwitchTripType = !fixedDirections && !person.legs.length
 
-  useSettingsRequest(busy || missingPayer || status === 'dirty' || status === 'error' || status === 'conflict')
+  useSettingsRequest(adding || busy || missingPayer || status === 'dirty' || status === 'error' || status === 'conflict')
 
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
-      if (compare || invalidAmount || missingPayer || pending.current || flight.current || retry.current) e.preventDefault()
+      if (adding || compare || invalidAmount || missingPayer || pending.current || flight.current || retry.current) e.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [compare, invalidAmount, missingPayer])
+  }, [adding, compare, invalidAmount, missingPayer])
   useEffect(() => () => clearTimeout(timer.current), [])
 
   async function flush() {
@@ -180,7 +183,7 @@ export function TicketRegistrationDialog({
     display(next)
     clearTimeout(timer.current)
     // An empty payer on the wire means intentionally unpaid.
-    pending.current = needsPayer(mode, next) || (next.amount != null && !validAmount(next.amount)) ? undefined : next
+    pending.current = adding || needsPayer(mode, next) || (next.amount != null && !validAmount(next.amount)) ? undefined : next
     lastUnsavable.current = !pending.current
     setStatus('dirty')
     if (!pending.current) return
@@ -257,7 +260,7 @@ export function TicketRegistrationDialog({
   const hasSelfArranged = form.legs.some(l => l.selfArranged)
   const prior = person.legs.find((l) => l.direction === first.direction)
   const other = person.legs.find((l) => l.direction !== first.direction)
-  const newAdvance = !!person.canAddLeg && !prior && !!form.payer
+  const newAdvance = (adding || !!person.canAddLeg) && !prior && !!form.payer
   const costChanged =
     newAdvance || (!!prior && (prior.amount !== form.amount || prior.payer !== form.payer))
   const isSplitEdit = fixedDirections && !person.sharedPurchase && (person.legs.length === 2 || !!person.canCorrectLeg || !!person.canAddLeg)
@@ -284,6 +287,11 @@ export function TicketRegistrationDialog({
       if (!issue) continue
       setValidationError(tr(labels[leg.direction]) + ' · ' + tr(issue.message))
       formRef.current?.querySelector<HTMLElement>(`[name="${issue.field}"]`)?.focus()
+      return false
+    }
+    if (adding && form.payer && ((order && order.toUpperCase()===original.order?.toUpperCase()) ||
+        (legs[0].ticketNumber && legs[0].ticketNumber.toUpperCase()===original.ticketNumber?.toUpperCase()))) {
+      setValidationError(tr('訂單或票號與原票相同，請先核對原扣款，勿重複入帳。'))
       return false
     }
     const issue = journeyIssue(legs,person.legs)
@@ -322,6 +330,10 @@ export function TicketRegistrationDialog({
       })
       return
     }
+    if (action === 'close' && adding) {
+      ask({message:'捨棄尚未送出的補登資料？原票會保留。', run: () => void leave('discard')})
+      return
+    }
     if (action === 'close' && (invalidAmount || compare || (status === 'error' && !retry.current))) {
       ask({message:'捨棄本機變更，保留已儲存的草稿？', run: () => void leave('discard')})
       return
@@ -347,10 +359,10 @@ export function TicketRegistrationDialog({
         finishId.current ??= crypto.randomUUID()
         const payload =
           action === 'finish'
-            ? { ...form, legs, order, confirmCost: confirmedCost || undefined }
+            ? { ...form, legs, order, confirmOriginal: adding || undefined, confirmCost: confirmedCost || undefined }
             : undefined
         try {
-          await save(action, current.current, payload, finishId.current)
+          await save(adding && action==='finish' ? 'completeMissingLeg' : action, current.current, payload, finishId.current)
         } catch {
           setStatus('failed')
           return
@@ -366,6 +378,15 @@ export function TicketRegistrationDialog({
 
   function submit() {
     if (!validateBeforeFinish()) return
+    if (adding) {
+      ask({ message:'已核對原票及相關訂單，確認只補登另一段？',detail:[
+        title,person.code,tr('原票'),original.flight,original.date,original.time,original.route,
+        original.bookingCode,original.ticketNumber,original.order,original.amount,formatPayerLabel(original.payer,payers,tr),
+        tr(labels[missingDirection]),first.flight,order,form.payer?'NT$ '+form.amount?.toLocaleString():tr('僅登記行程（不入帳）'),
+        form.payer && formatPayerLabel(form.payer,payers,tr)
+      ].filter(Boolean).join(' · '), run:()=>void leave('finish',!!form.payer) })
+      return
+    }
     if (!costChanged && form.payer && (person.draft?.payer || resume?.form.payer) && !prior) {
       ask({message:'請核對代訂方向、訂單與票款。', detail:[
         legs.filter(l=>!l.selfArranged).map(l=>tr(labels[l.direction])).join(' / '), order,
@@ -421,7 +442,7 @@ export function TicketRegistrationDialog({
                   const next = {...compare.form, confirmCost: undefined}
                   setPayerMode(compare.payerMode)
                   display(next)
-                  pending.current = needsPayer(compare.payerMode,next) || (next.amount != null && !validAmount(next.amount)) ? undefined : next
+                  pending.current = original && next.legs[0].direction===missingDirection || needsPayer(compare.payerMode,next) || (next.amount != null && !validAmount(next.amount)) ? undefined : next
                   setStatus('error')
                   comparing(undefined)
                 }}>{tr('使用本機內容')}</Button>
@@ -471,6 +492,16 @@ export function TicketRegistrationDialog({
                     </div>
                   )}
 
+                  {original && !adding && !person.draft?.legs?.length && status==='idle' &&
+                    <Button type="button" variant="secondary" isDisabled={disabled} onPress={()=>{
+                      if (flight.current || pending.current || retry.current || saved.current?.legs?.length) return
+                      setPayerMode('none')
+                      setValidationError('')
+                      finishId.current=undefined
+                      display({legs:[blank(missingDirection)]})
+                      setStatus('dirty')
+                    }}>{tr(missingDirection==='out'?'補登去程':'補登回程')}</Button>}
+                  {adding && <p role="note">{tr('原票')} · {original.flight} · {original.date} · {original.order} · {tr('補登只在確認後儲存，不會改動原票。')}</p>}
                   {isSplitEdit && (
                     <div className="ticket-split-switch">
                       <div className="ticket-trip-switch" role="group" aria-label={tr('編輯航段')}>
@@ -683,7 +714,9 @@ export function TicketRegistrationDialog({
                   <span role="alert">{tr('票款須為 1 至 999999999 的整數。')}</span>
                 ) : missingPayer ? (
                   <span role="alert">{tr('請選擇代墊人或改選付款方式。')}</span>
-                ) : status === 'error' ? (
+                ) : adding && !mustReload && !validationError ? (
+                  tr('補登尚未儲存')
+                ) : status === 'error' && !adding ? (
                   <Button variant="ghost" onPress={() => void flush().catch(() => {})}>
                     {tr('草稿未儲存，重試')}
                   </Button>
@@ -703,7 +736,7 @@ export function TicketRegistrationDialog({
                 <Button onPress={() => void leave('close')}>{tr('重新載入名單')}</Button>
               ) : (
                 <>
-                  {!compare && (invalidAmount || missingPayer || status === 'error') && !retry.current && <Button isDisabled={busy} onPress={() => ask({message:'捨棄本機變更，保留已儲存的草稿？',run:() => void leave('discard')})}>{tr('捨棄本機變更並關閉')}</Button>}
+                  {!adding && !compare && (invalidAmount || missingPayer || status === 'error') && !retry.current && <Button isDisabled={busy} onPress={() => ask({message:'捨棄本機變更，保留已儲存的草稿？',run:() => void leave('discard')})}>{tr('捨棄本機變更並關閉')}</Button>}
                   {!compare && person.canAbandon && (
                     <Button
                       variant="ghost"
@@ -716,7 +749,7 @@ export function TicketRegistrationDialog({
                     </Button>
                   )}
                   <Button type="submit" form="annual-registration" isDisabled={busy || !!compare || purchaseMismatch}>
-                    {tr(editing ? '儲存變更' : partial ? '登記此航段' : '完成登記')}
+                    {tr(adding ? '確認補登' : editing ? '儲存變更' : partial ? '登記此航段' : '完成登記')}
                   </Button>
                 </>
               )}
