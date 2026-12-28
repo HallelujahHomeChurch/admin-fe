@@ -5,11 +5,12 @@ import type { WindowProps } from './RegistrationWindows'
 import type { AnnualEvent } from './EditDeadline'
 import { registrationId } from './registration-receipts'
 import type { OfficeTable } from './office-rows'
-import type { AnnualRoom as Room, AnnualRoomPlan as Plan } from '@hallelujahhomechurch/operations-client'
+import type { AnnualRoom as Room, AnnualRoomPlan } from '@hallelujahhomechurch/operations-client'
 import { groupLabels } from './annual-stay'
 import './annual-rooms.css'
 
-type Occupant=Plan['people'][number]
+type Occupant=AnnualRoomPlan['people'][number] & {careReview?:boolean}
+type Plan=Omit<AnnualRoomPlan,'people'> & {people:Occupant[]}
 type Command={action:'rooms'} | ({action:'roomAdd'} & Room) |
  {action:'roomPublish'|'roomDraft';codes:string[];name:string;requiresAccessible:boolean}
 
@@ -39,18 +40,21 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
   // Never merge missing roommate IDs, or display internal party references.
   const members=new Map<string,string[]>()
   const blockedGroups=new Set<string>()
+  const careGroups=new Set<string>()
   const placedGroups=new Set<string>()
   for(const p of plan?.people??[]) {
     if(p.vacancy)continue
     if(!members.has(p.groupId))members.set(p.groupId,[])
     members.get(p.groupId)!.push(p.code)
     if(!p.eligible)blockedGroups.add(p.groupId)
+    if(p.careReview)careGroups.add(p.groupId)
     if(p.room||p.draftRoom)placedGroups.add(p.groupId)
   }
   const placed = new Map<string,number>()
   for(const p of plan?.people??[])if(!p.vacancy&&p.room)placed.set(p.groupId,(placed.get(p.groupId)??0)+1)
   function reason(p:Occupant) {
     if (p.vacancy) return tr('保留空位')
+    if (p.careReview) return tr('照顧安排待確認')
     const stay=table.stays?.[p.code]
     if (!p.eligible) {
       if (states.get(p.code)==='取消待審') return tr('取消待審')
@@ -58,7 +62,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
       if (stay && stay.choice!=='office'&&!stay.groupId) return tr('待成組')
       return tr('請其他同工確認資格')
     }
-    if (blockedGroups.has(p.groupId)) return tr('同組有人待確認')
+    if (blockedGroups.has(p.groupId)||careGroups.has(p.groupId)) return tr('同組有人待確認')
     return plan?.locked ? tr('已鎖房') : tr('可安排')
   }
   const visible=plan?.people.filter(p=>
@@ -78,7 +82,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
       !Array.isArray(next.rooms)||new Set(next.rooms.map(r=>r.name)).size!==next.rooms.length||
       next.rooms.some(r=>typeof r.name!=='string'||!r.name.trim()||!Number.isSafeInteger(r.capacity)||r.capacity<1||typeof r.accessible!=='boolean')||
       !Array.isArray(next.people)||new Set(next.people.map(p=>p.code)).size!==next.people.length||
-      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||!byCode.has(p.code)&&!p.vacancy))throw Error()
+      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||p.careReview!==undefined&&typeof p.careReview!=='boolean'||!byCode.has(p.code)&&!p.vacancy))throw Error()
     const names=new Set(next.rooms.map(r=>r.name))
     for(const p of next.people)if((p.room&&!names.has(p.room))||(p.draftRoom&&!names.has(p.draftRoom)))throw Error()
   }
@@ -145,6 +149,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
   }
   const selected=plan?.people.filter(p=>p.groupId===group&&!p.vacancy)??[]
   const blocked=selected.some(p=>!p.eligible)
+  const careBlocked=careGroups.has(group)
   const codes=selected.map(p=>p.code)
   // Count a person once per occupied room, even if the draft matches the final bed.
   const beds=new Map<string,Occupant[]>()
@@ -161,8 +166,8 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
     return {...r,occupants,free,ok:free>=codes.length&&(!accessible||r.accessible)}
   }).sort((a,b)=>Number(b.ok)-Number(a.ok)||Number(b.lowFloor)+Number(b.nearElevator)-Number(a.lowFloor)-Number(a.nearElevator))??[]
   const nextGroup=plan&&!plan.locked&&[...members.keys()].find(id=>
-    !blockedGroups.has(id)&&!placedGroups.has(id))
-  const canSave=!!plan&&!plan.locked&&!blocked&&codes.length>0&&rooms.some(r=>r.name===name&&r.ok)
+    !blockedGroups.has(id)&&!careGroups.has(id)&&!placedGroups.has(id))
+  const canSave=!!plan&&!plan.locked&&!blocked&&!careBlocked&&codes.length>0&&rooms.some(r=>r.name===name&&r.ok)
   if(!enabled)return null
   return <fieldset disabled={busy} className="annual-plan">
     <div className="room-lookup"><label>{tr("住宿日期（每晚分開安排）")}<input type="date" value={night} onChange={e=>{date(e.target.value);load(undefined);selectGroup('');search('');fail('');receipt('')}}/></label>
@@ -209,10 +214,11 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
         </select></label>
         {selected.map(p=><p key={p.code}>{personLabel(p.code)} · {reason(p)} {table.needs?.[p.code]} · {tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'}</p>)}
         {blocked&&<p role="status">{tr("組內有成員待審或無權安排，請先核對整組資格。")}</p>}
+        {careBlocked&&<p role="status">{tr('請先確認照顧安排，再安排房間。')}</p>}
       </>}
       </div><div>
         <strong>{night} · {tr('當晚房間')}</strong>
-        {!plan.locked&&!blocked&&codes.length>0&&<label><input type="checkbox" checked={accessible} onChange={e=>{requireAccess(e.target.checked);pick('');ask(false)}}/> {tr("需要無障礙房")}</label>}
+        {!plan.locked&&!blocked&&!careBlocked&&codes.length>0&&<label><input type="checkbox" checked={accessible} onChange={e=>{requireAccess(e.target.checked);pick('');ask(false)}}/> {tr("需要無障礙房")}</label>}
         <p>{tr('正式、暫配及保留空位均占床。可用床位不扣除已選組員。')}</p>
         <div className="night-inventory">
           {!rooms.length&&<p>{tr('當晚尚無房間。')}</p>}
@@ -220,10 +226,10 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
             <strong>{r.name} · {tr('可用')} {r.free} {tr('床')} / {r.capacity}</strong>
             <span>{[r.accessible&&tr('無障礙'),r.lowFloor&&tr('低樓層'),r.nearElevator&&tr('近電梯')].filter(Boolean).join(' · ')}</span>
             <p>{r.occupants.map(p=>p.vacancy?tr('保留空位'):personLabel(p.code)+'（'+tr(p.room===r.name?'正式':'暫配')+'）').join('、')||tr('空房')}</p>
-            {!plan.locked&&!blocked&&codes.length>0&&(r.ok?<button type="button" aria-pressed={name===r.name} onClick={()=>{pick(r.name);ask(false)}}>{tr('選擇房間')} {r.name}</button>:<span>{tr(accessible&&!r.accessible?'不符無障礙需求':'床位不足')}</span>)}
+            {!plan.locked&&!blocked&&!careBlocked&&codes.length>0&&(r.ok?<button type="button" aria-pressed={name===r.name} onClick={()=>{pick(r.name);ask(false)}}>{tr('選擇房間')} {r.name}</button>:<span>{tr(accessible&&!r.accessible?'不符無障礙需求':'床位不足')}</span>)}
           </div>)}
         </div>
-        {!plan.locked&&!blocked&&codes.length>0&&<>
+        {!plan.locked&&!blocked&&!careBlocked&&codes.length>0&&<>
           <label>{tr("房間（共")} {codes.length} {tr("人）")}<select value={name} onChange={e=>{pick(e.target.value);ask(false)}}>
             <option value="">{tr("選擇房間")}</option>{rooms.map(r=><option key={r.name} disabled={!r.ok} value={r.name}>{tr("{0} · 可用 {1} 床 {2} {3} {4}", r.name, r.free, r.accessible && tr("無障礙"), r.lowFloor && tr("低樓層"), r.nearElevator && tr("近電梯"))}</option>)}
           </select></label>

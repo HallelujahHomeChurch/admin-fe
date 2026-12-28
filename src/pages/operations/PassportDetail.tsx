@@ -171,6 +171,8 @@ export function PassportDetail({
           <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
         )}
       </p>
+      {p.PhotoOnly && <p>{tr('已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')}</p>}
+      {p.CareReview && <p>{tr('更正生日後，請核對原照顧安排。')}</p>}
       {passportTab && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
       {readFailed && <p role="alert">{tr('無法讀取護照資料')}</p>}
       {p.CanRead && (!passportTab || readFailed) && (

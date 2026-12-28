@@ -162,6 +162,27 @@ it('extends just one deadline, refreshes the revision and restores without a tic
   expect(call.mock.calls[3][0]).toEqual({...scope, Action: 'passportRestore', Expected: extended.Revision})
   expect(screen.queryByText('恢復場次期限')).toBeNull()
 })
+
+it('uses the existing passport extension for an issued participant who only lacks a photo', async () => {
+  const issued = {...member, Status: 'missing', Missing: ['passportPhoto'], PhotoOnly: true, CareReview: true}
+  const data = empty()
+  data.rows = [[issued.Code, 'Member', '已核准', '自行安排', '已出票', ...Array(9).fill('-')]]
+  data.participantRefs = {[issued.Code]: {entryId: issued.Entry, subjectId: issued.Subject}}
+  const call = mount([issued], false, data)
+  call.mockResolvedValueOnce({saved: true}).mockResolvedValueOnce([{...issued, Extended: true, Revision: crypto.randomUUID(), PassportUntil: '2090-03-10T16:00:00Z'}])
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  click(/Member/)
+  expect(screen.getByText('已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')).toBeVisible()
+  expect(screen.getByText('更正生日後，請核對原照顧安排。')).toBeVisible()
+  click('展延護照期限')
+  fireEvent.change(screen.getByLabelText('展延至（台灣時間）'), {target: {value: '2090-03-11T00:00'}})
+  click('確認展延')
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(3))
+  expect(call.mock.calls[1][0]).toEqual({
+    Action: 'passportExtend', Event: event, Version: version, Entry: issued.Entry, Subject: issued.Subject,
+    Expected: issued.Revision, Expires: '2090-03-10T16:00:00.000Z',
+  })
+})
 it('clears the roster on denial and does not retry', async () => {
   const call = mount([ready])
   call.mockRejectedValueOnce(Error())

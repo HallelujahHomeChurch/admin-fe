@@ -600,6 +600,26 @@ it('shows selected night eligibility for an entire group even when searching for
   expect(rooms).toHaveBeenCalledTimes(1)
 })
 
+it('requires caregiver confirmation before allocating rooms and permits clearing the existing draft',async()=>{
+  const data=roster([person(code),person('AAAAAAAA-02')]),night='2027-05-18',groupId=crypto.randomUUID()
+  const codes=data.rows.map(([id])=>id)
+  const plan={night,revision:crypto.randomUUID(),locked:false,
+    rooms:[{name:'301',capacity:2,accessible:true,nearElevator:false,lowFloor:false}],
+    people:codes.map((id,i)=>({code:id,groupId,eligible:true,vacancy:false,draftRoom:'301',careReview:i===1}))}
+  const cleared={...plan,revision:crypto.randomUUID(),people:plan.people.map(p=>({...p,draftRoom:''}))}
+  const rooms=vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce(cleared)
+  render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:night}})
+  await click('查詢房況')
+  fireEvent.change(await screen.findByLabelText('同住人員'),{target:{value:codes[0]}})
+  expect(screen.getByText('請先確認照顧安排，再安排房間。')).toBeVisible()
+  expect(screen.getByRole('button',{name:'正式配房'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'儲存暫配'})).toBeDisabled()
+  await click('清除暫配')
+  await screen.findByText(/已清除暫配/)
+  expect(rooms.mock.calls[1][0]).toMatchObject({action:'roomDraft',night,revision:plan.revision,name:'',codes})
+})
+
 it('counts reserved and draft beds, then saves all group members even after filtering',async()=>{
   const data=many(3),night='2027-05-18',groupId=crypto.randomUUID()
   const codes=data.rows.slice(0,2).map(([id])=>id)
