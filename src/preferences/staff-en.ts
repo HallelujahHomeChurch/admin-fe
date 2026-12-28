@@ -27,6 +27,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "修改設定／密碼": "Edit settings / password",
   "團體密碼": "Group password",
   "密碼尚未可查閱，請修改密碼一次。": "Password unavailable. Set a new password once.",
+  "重新載入清單": "Reload list",
   "無法查閱密碼，請重新載入清單。": "Could not retrieve the password. Reload the list.",
   "無法複製密碼，請手動複製已顯示的密碼。": "Could not copy the password. Copy the displayed password manually.",
   "已過期": "Expired",

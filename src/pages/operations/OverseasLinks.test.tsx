@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {it, vi, expect} from 'vitest'
 import userEvent from '@testing-library/user-event'
 import {overseasUrl} from './overseas-url'
@@ -114,4 +114,48 @@ it('offers a reset for an existing hash-only password and enables retrieval afte
   await waitFor(() => expect(overseas.mock.calls[1][0]).toMatchObject({Action:'configure', Group:id, Expected:Generation, Password:'fixture-reset-password'}))
   expect(await screen.findByText('顯示密碼')).toBeVisible()
   expect(screen.queryByText('密碼尚未可查閱，請修改密碼一次。')).toBeNull()
+})
+
+it('reloads a changed group before retrying password retrieval', async () => {
+  const row = {ID: id, Generation: crypto.randomUUID(), Label: 'Demo', Pending: false, PasswordAvailable: true, Expires: '2090-01-01T00:00:00Z'}
+  const next = {...row, Generation: crypto.randomUUID()}
+  const overseas = vi.fn().mockResolvedValueOnce([row]).mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce([next]).mockResolvedValueOnce({Password: 'fresh-fixture-password'})
+  render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
+  fireEvent.click(screen.getByText('海外連結'))
+  fireEvent.click(await screen.findByText('顯示密碼'))
+  expect(await screen.findByText('無法查閱密碼，請重新載入清單。')).toBeVisible()
+  expect(screen.queryByText('顯示密碼')).toBeNull()
+  fireEvent.click(screen.getByText('重新載入清單'))
+  fireEvent.click(await screen.findByText('顯示密碼'))
+  expect(await screen.findByDisplayValue('fresh-fixture-password')).toBeVisible()
+  expect(overseas.mock.calls[3][0]).toMatchObject({Action: 'passwordRead', Expected: next.Generation})
+})
+
+it.each(['顯示密碼', '複製密碼'])('cancels pending %s when the document becomes hidden', async action => {
+  userEvent.setup()
+  const copy = vi.spyOn(navigator.clipboard, 'writeText')
+  const visibility = vi.spyOn(document, 'hidden', 'get')
+  visibility.mockReturnValue(false)
+  let resolve!: (value: {Password: string}) => void
+  const pending = new Promise<{Password: string}>(done => { resolve = done })
+  const overseas = vi.fn().mockResolvedValueOnce([
+    {ID: id, Generation: crypto.randomUUID(), Label: 'Demo', Pending: false, PasswordAvailable: true, Expires: '2090-01-01T00:00:00Z'},
+  ]).mockReturnValueOnce(pending)
+  try {
+    render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
+    fireEvent.click(screen.getByText('海外連結'))
+    fireEvent.click(await screen.findByText(action))
+    visibility.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(overseas.mock.calls[1][1].aborted).toBe(true)
+    visibility.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => resolve({Password: 'hidden-fixture-password'}))
+    expect(screen.queryByDisplayValue('hidden-fixture-password')).toBeNull()
+    expect(copy).not.toHaveBeenCalled()
+  } finally {
+    copy.mockRestore()
+    visibility.mockRestore()
+  }
 })

@@ -43,10 +43,19 @@ export function OverseasLinks({
   const [early, warn] = useState(false)
   const [notice, setNotice] = useState('')
   const [revealed, setRevealed] = useState<{id: string; password: string}>()
+  const disclosure = useRef<AbortController | null>(null)
   useEffect(() => {
-    const hide = () => { if (document.hidden) setRevealed(undefined) }
-    document.addEventListener('visibilitychange', hide)
-    return () => document.removeEventListener('visibilitychange', hide)
+    const hide = () => {
+      disclosure.current?.abort()
+      setRevealed(undefined)
+    }
+    const visibility = () => { if (document.hidden) hide() }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', hide)
+    }
   }, [])
   const people = usePassportRows(staff?.people ?? [])
   const roomIds = [...new Set(staff?.people.map((p) => p.Room).filter(registrationId))]
@@ -79,6 +88,7 @@ export function OverseasLinks({
       api.overseas({Action, Event: event, Version: version, Assignment: assignment, ...more}, request.signal)
     let saved = false
     const passwordRead = action === 'passwordRead' || action === 'passwordCopy'
+    if (passwordRead) disclosure.current = request
     try {
       if (action !== 'links') {
         const data = await call(passwordRead ? 'passwordRead' : action, {Group: item?.ID, Expected: item?.Generation, ...values})
@@ -113,6 +123,7 @@ export function OverseasLinks({
     } catch {
       if (!request.signal.aborted) {
         if (passwordRead) {
+          setLinks(undefined)
           setNotice('無法查閱密碼，請重新載入清單。')
           return
         }
@@ -125,6 +136,7 @@ export function OverseasLinks({
         )
       }
     } finally {
+      if (disclosure.current === request) disclosure.current = null
       if (current.current === request) {
         current.current = null
         setBusy(false)
@@ -152,6 +164,7 @@ export function OverseasLinks({
           <section data-sentry-block="" aria-label={tr('海外連結')} className="overseas-links">
             {notice && <p role="status">{tr(notice)}</p>}
             {!links && busy && <p role="status">{tr('讀取中…')}</p>}
+            {!links && !busy && <Button onPress={() => void run('links')}>{tr('重新載入清單')}</Button>}
             {links && (
               <fieldset disabled={busy}>
                 <legend>
