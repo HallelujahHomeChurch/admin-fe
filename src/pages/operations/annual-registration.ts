@@ -16,6 +16,7 @@ export type Registration=Omit<Traveler,'legs'>&{
   canChooseArrangement?:boolean;hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
   progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canCorrectLeg?:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
+type TargetRevision=Pick<Registration,'entryId'|'subjectId'|'revision'>
 export type Write='start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
 
@@ -28,12 +29,12 @@ export function actionLabel(p?:Registration){
 
 export function ticketRestriction(p?:Registration){
   switch(p?.restriction){
-    case 'change':return '待確認訂票異動'
-    case 'payment':return '待核對付款紀錄'
-    case 'booking':return '待核對訂票狀態'
-    case 'missingJourney':return '已購票，缺少航班資料'
-    case 'mode':return '待確認訂票方式'
-    default:return !p?'資料無法辨識':p.mode==='review'?'待確認訂票方式':'暫無法登記'
+    case 'change':return '訂票異動待確認，請先核對異動紀錄。'
+    case 'payment':return '付款待核對，請確認原訂單與扣款，勿重複購票。'
+    case 'booking':return '交辦待核對，請先查看交辦紀錄。'
+    case 'missingJourney':return '已購票但缺少航班，請核對原票。'
+    case 'mode':return '訂票方式待確認，請核對報名資料。'
+    default:return !p?'資料不完整，請重新載入。':p.mode==='review'?'訂票方式待確認，請核對報名資料。':'暫無法登記，請重新載入並核對最新紀錄。'
   }
 }
 
@@ -54,7 +55,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     fail('查閱已結束，請重新載入。')
   }
   useDeskAccess(api,event,clear)
-  async function request(action:Write|'tickets'|'export'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:Change[]){
+  async function request(action:Write|'tickets'|'exportSelected'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[]){
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     const {authorityId,eventId,eventVersion,assignmentId}=event
     if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current||waiting('ticketDesk')||waiting('summary'))throw Error()
@@ -75,6 +76,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       for(const row of next.rows as Registration[]){
         if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
+      if(action==='exportSelected' && (next.rows as Registration[]).some(p=>p.restriction || !actionLabel(p)))throw Error()
       return next
     }catch(e){
       if(!controller.signal.aborted){
@@ -120,5 +122,9 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     show(await request('batch',undefined,undefined,batchRetry.current.id,people))
     batchRetry.current=undefined
   }
-  return {data,error,reload,save,registerBatch,exportAll:()=>request('export')}
+  function exportSelected(rows:Registration[]){
+    if(!event.canExportTickets || !rows.length || rows.length>50 || new Set(rows.map(keyOf)).size!==rows.length)throw Error()
+    return request('exportSelected',undefined,undefined,undefined,rows.map(({entryId,subjectId,revision})=>({entryId,subjectId,revision})))
+  }
+  return {data,error,reload,save,registerBatch,exportSelected}
 }

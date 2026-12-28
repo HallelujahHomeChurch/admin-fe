@@ -124,7 +124,15 @@ export function travelers(value:unknown,table:OfficeTable,guests:GuestIdentity[]
   return {...result,rows,partial}
 }
 export const legText=(l:Leg,missing:string)=>[l.flight,l.route,l.date,l.time,l.zone].filter(Boolean).join(' ')||missing
-export function exportTrips(data:TripData){
+export function exportTrips(data:TripData,selected?:Pick<Traveler,'entryId'|'subjectId'|'revision'>[]){
+  if(selected){
+    const expected=new Map(selected.map(p=>[keyOf(p),p.revision]))
+    if(!selected.length || selected.length>50 || expected.size!==selected.length)throw Error()
+    for(const p of data.rows){
+      if(!p.legs || p.mode==='review' || expected.get(keyOf(p))!==p.revision || !expected.delete(keyOf(p)))throw Error()
+    }
+    if(expected.size)throw Error()
+  }
   if(data.partial||!data.rows.length)throw Error()
   const rows=data.rows.map(p=>{
     const cells=[p.name,p.code,arrangement(p) ?? travelModes[p.mode]]
@@ -135,5 +143,6 @@ export function exportTrips(data:TripData){
     }
     return cells
   })
-  downloadSheet('全員行程',spreadsheet('全員行程',[['姓名','編號','購票方式','去程','去程 PNR','去程電子票號','回程','回程 PNR','回程電子票號'],...rows],-1),data.until)
+  const title=selected?'所選行程':'全員行程'
+  downloadSheet(title,spreadsheet(title,[['姓名','編號','購票方式','去程','去程 PNR','去程電子票號','回程','回程 PNR','回程電子票號'],...rows],-1),data.until)
 }

@@ -118,3 +118,17 @@ it('identifies both booking methods in the exported itinerary',()=>{
     expect(xml).toContain('自行安排 · CI222')
   }finally{sheet.mockRestore()}
 })
+
+it('exports only the complete current selection',()=>{
+  const sheet=vi.spyOn(tools,'downloadSheet').mockImplementation(()=>{})
+  try{
+    const data=travelers({...list,rows:[{...person,legs:[leg]}]},table,guests)
+    for(const selected of [[],[person,person],[person,visitor],[office],[{...person,revision:id()}]]){
+      expect(()=>exportTrips(data,selected)).toThrow()
+    }
+    expect(sheet).not.toHaveBeenCalled()
+    exportTrips(data,[person])
+    expect(sheet).toHaveBeenCalledOnce()
+    expect(sheet.mock.calls[0][0]).toBe('所選行程')
+  }finally{sheet.mockRestore()}
+})

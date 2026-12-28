@@ -129,7 +129,7 @@ it('explains unavailable actions and distinguishes existing drafts',()=>{
   for(const restriction of ['mode','change','payment','booking','missingJourney'] as const){
     const blocked={...p,canRegister:false,restriction}
     expect(actionLabel(blocked)).toBeUndefined()
-    expect(ticketRestriction(blocked)).not.toBe('暫無法登記')
+    expect(ticketRestriction(blocked)).toContain('請')
   }
 })
 
@@ -1473,4 +1473,22 @@ it('waits for the fresh passport roster before requesting tickets for overseas i
   expect(grid.getByText('已購票')).toBeVisible()
   expect(grid.getByText('合成旅客')).toBeVisible()
   expect(officeView).toHaveBeenCalledOnce()
+})
+
+it('reloads missing ticket data without sending a transaction',async()=>{
+  const data=roster()
+  data.participantRefs={[code]:{entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const calls:string[]=[]
+  const api={officeView:async({itinerary:q}:{itinerary:{action:string}})=>{
+    calls.push(q.action)
+    return {...event,until:data.until,rows:[],partial:true}
+  },query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  await screen.findByText(/資料不完整，請重新載入/)
+  await click('重新載入')
+  await waitFor(()=>expect(calls).toEqual(['tickets','tickets']))
 })
