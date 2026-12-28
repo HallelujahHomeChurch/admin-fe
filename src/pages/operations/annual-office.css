@@ -347,6 +347,9 @@
 }
 .overseas-links label { display: grid; gap: .35rem; max-width: 32rem; }
 .overseas-links input:where(:not(.hhc-search-input input)) { font: inherit; color: inherit; background: transparent; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; }
+.overseas-password-edit { position: relative; max-width: 32rem; }
+.overseas-links .overseas-password-edit input { min-height: 44px; padding-inline-end: 3rem; }
+.overseas-password-edit .overseas-password-eye { position: absolute; inset-inline-end: 0; bottom: 0; width: 44px; height: 44px; min-width: 44px; padding: 0; }
 @media(min-width: 48rem) {
   .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
   .overseas-links article > div { flex-basis:100%; }
