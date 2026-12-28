@@ -70,7 +70,7 @@ export type PeoplePosition={
 }
 
 function editScope(p:Registration){
-  return JSON.stringify([p.mode,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
+  return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
 }
 
 const emptyNote={text:'',correction:'new'}
@@ -191,7 +191,12 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     if(saved.editor){
       const {id,scope,work}=saved.editor
       const trip=trips.get(id)
-      if(trip?.hasDraft && actionLabel(trip) && work && work.revision===trip.revision && editScope(trip)===scope){
+      if(trip?.hasDraft && actionLabel(trip) && work && editScope(trip)===scope){
+        if(work.revision!==trip.revision){
+          position.people=saved
+          void begin(trip,true,work)
+          return
+        }
         setResume(work)
         open(trip)
       }else tell('機票資料已變更或尚未確認，請核對最新紀錄。')
@@ -228,13 +233,22 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     inspect('');change(emptyNote)
     return true
   }
-  async function begin(p:Registration,confirmed=false){
-    if(!dismiss(p,confirmed))return
+  async function begin(p:Registration,confirmed=false,local?:TicketWork){
+    if(!local && position?.people?.editor){
+      void service.reload()
+      return
+    }
+    if(!local && !dismiss(p,confirmed))return
     working(true);tell('')
     try{
       const started=await service.save('start',p)
       if(!started.draft)throw Error()
-      setResume(undefined);open(started)
+      if(local){
+        if(!position?.people || position.people.editor?.work!==local || position.people.expires<=Date.now())throw Error()
+        delete position.people
+        if(!started.hasDraft || !actionLabel(started) || editScope(started)!==editScope(p))throw Error()
+      }
+      setResume(local);open(started)
     }catch{tell('無法開啟登記，請重新載入。');restore()}finally{working(false)}
   }
   function badge(value:string){

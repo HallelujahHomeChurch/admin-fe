@@ -1357,7 +1357,7 @@ it('reads the current document on tab entry and verified renewal without disclos
   expect(controls()).toBeNull()
 })
 
-it.each(['unchanged','changed','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
+it.each(['unchanged','changed','timeout','drawer','other','restricted','uncertain','closing','denied'])('resumes a verified person workspace after a short tab switch (%s)',async mode=>{
   const position:{people?:import('./AnnualPeople').PeoplePosition}={}
   const table=roster()
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
@@ -1370,6 +1370,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   const drafts:string[]=[]
   const officeView=vi.fn(async({itinerary:q})=>{
     calls.push(q.action)
+    if(mode==='timeout' && q.action==='start' && calls.length===4)throw Error()
     if(mode==='denied' && q.action==='tickets' && calls.length===3)throw {name:'OperationsApiError',status:403}
     if(q.action==='draft'){
       drafts.push(q.operationId)
@@ -1404,7 +1405,7 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
     else fireEvent(document,new Event('visibilitychange'))
     page.unmount()
   }finally{hidden.mockRestore()}
-  if(mode==='changed')revision=crypto.randomUUID()
+  if(mode==='changed'||mode==='timeout')revision=crypto.randomUUID()
   if(mode==='restricted')paymentRestricted=true
   expect(position.people).toBeDefined()
   mount()
@@ -1419,7 +1420,22 @@ it.each(['unchanged','changed','drawer','other','restricted','uncertain','closin
   expect(within(await screen.findByRole('table',{hidden:true})).getByText('已購票')).toBeInTheDocument()
   if(mode==='unchanged')expect(await screen.findByLabelText('票款（NT$）')).toHaveDisplayValue('4300')
   if(mode==='other')expect(await screen.findByRole('radio',{name:/他人代墊/})).toBeChecked()
-  if(mode==='changed'||mode==='restricted'){
+  if(mode==='timeout'){
+    await screen.findByText(/無法開啟登記/)
+    expect(position.people?.editor?.work?.form.amount).toBe(4300)
+    fireEvent.click(screen.getByText('重新載入'))
+    expect(await screen.findByText('使用本機內容')).toBeVisible()
+    return
+  }
+  if(mode==='changed'){
+    expect(await screen.findByText('使用本機內容')).toBeVisible()
+    expect(screen.queryByDisplayValue('4300')).toBeNull()
+    fireEvent.click(screen.getByText('使用本機內容'))
+    expect(await screen.findByDisplayValue('4300')).toBeVisible()
+    expect(calls).toEqual(['tickets','start','tickets','start'])
+    return
+  }
+  if(mode==='restricted'){
     expect(await screen.findByText(/機票資料已變更/)).toBeVisible()
     expect(screen.queryByDisplayValue('4300')).toBeNull()
   }
