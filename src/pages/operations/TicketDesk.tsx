@@ -513,7 +513,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const filters:Record<string,(r:Passenger)=>boolean>={
     '全部':()=>true,[pendingLabel]:r=>r.ticketProgress ? r.ticketProgress==='pending' : readyForPurchase(r)||r.state==='assigned'&&!r.paid,
     ...(canonical&&{[progressLabels.booking]:(r:Passenger)=>r.ticketProgress==='booking'}),
-    [purchasedLabel]:r=>r.ticketProgress ? r.ticketProgress==='purchased' : issued(r),'需處理':r=>r.state==='blocked'||!!blocked(r),
+    [purchasedLabel]:r=>r.ticketProgress ? r.ticketProgress==='purchased' : issued(r),'需處理':r=>r.state==='blocked'||!!r.itineraryReview||!!blocked(r),
     '已選取':r=>codes.includes(r.code)
   }
   for(const item of extras.values())for(const task of item.tasks)filters[task]=r=>!!extras.get(r.code)?.tasks.includes(task)
@@ -873,7 +873,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       const old=r.flightGroup&&!groups.some(g=>g.id===r.flightGroup?.id&&g.version===r.flightGroup.version)
 
       const missingLeg=!r.registrationManaged&&r.state==='issued'&&r.paid&&r.flightGroup&&remainingLeg(r.code,purchases??[])
-      const label=blocked(r)?tr(blocked(r)!):r.ticketProgress?ticketProgress(r,tr):unassigned?tr(groups.length?'待購票':'尚未設定航班'):missingLeg?legStatus(lines.map(e=>e.line.leg),tr):!available&&extra?tr(extra.status):worksheetStatus(r,lines.length,tr)
+      const label=r.ticketProgress?ticketProgress(r,tr):blocked(r)?tr(blocked(r)!):unassigned?tr(groups.length?'待購票':'尚未設定航班'):missingLeg?legStatus(lines.map(e=>e.line.leg),tr):!available&&extra?tr(extra.status):worksheetStatus(r,lines.length,tr)
       function update(p:Purchase){
         const group=purchases?.filter(item=>item.order===p.order)??[p]
         run({action:'charges',codes:[...new Set(group.flatMap(item=>item.lines.map(l=>l.code)))]},p)
@@ -902,7 +902,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
             onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/>
       const name=<button onClick={()=>open(false)}><span>{r.name}</span>{minor(r.age)&&<small>{minor(r.age)}</small>}{(roster||duplicates.has(r.name))&&<small>{r.code}</small>}</button>
       const flight=r.flightGroup?.name||tr(r.flightLocked?'歷史航班未知':'—')
-      const progress=<div data-label={tr('購票進度')}><StatusBadge tone={blocked(r)||r.state==='blocked'?'danger':filters[purchasedLabel](r)?'success':filters[pendingLabel](r)?'warning':'neutral'}>{label}</StatusBadge>
+      const progress=<div data-label={tr('購票進度')}><StatusBadge tone={blocked(r)||r.state==='blocked'||r.itineraryReview?'danger':filters[purchasedLabel](r)?'success':filters[pendingLabel](r)?'warning':'neutral'}>{label}</StatusBadge>
+          {r.ticketProgress&&blocked(r)&&<small>{tr(blocked(r)!)}</small>}
           {!multi&&missingSnapshot(r)&&<small>{tr('歷史航班未知')}</small>}
           {old&&<small>{tr('原航班')} · {r.flightGroup?.flight.outFlight}</small>}
           {r.paid&&!lines.length&&<small>{tr('已扣款，請管理員核對')}</small>}
@@ -910,7 +911,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       const noteLink=last&&<button className="annual-view" onClick={()=>extra?extra.open('notes'):open()}>{tr('有備註')}</button>
       const body=<>
           <div className="person-summary"><h4>{tr(recordOnly?'購票紀錄':'購票進度')}</h4>
-            <StatusBadge tone={blocked(r)||r.state==='blocked'?'danger':filters[purchasedLabel](r)?'success':filters[pendingLabel](r)?'warning':'neutral'}>{label}</StatusBadge>
+            <StatusBadge tone={blocked(r)||r.state==='blocked'||r.itineraryReview?'danger':filters[purchasedLabel](r)?'success':filters[pendingLabel](r)?'warning':'neutral'}>{label}</StatusBadge>
           </div>
           <dl>
             {affiliation(r.groups)&&<div><dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)}</dd></div>}

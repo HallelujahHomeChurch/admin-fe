@@ -12,7 +12,7 @@ import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
 
 import { TicketPurchase, type Purchase } from './TicketPurchase'
-import { ticketSheet,workSheet } from './ticket-tools'
+import { ticketSheet,workSheet,ticketProgress } from './ticket-tools'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const event={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),assignmentId:crypto.randomUUID(),
@@ -1232,4 +1232,16 @@ it('shows a modern completed registration and never offers a legacy purchase for
   expect(screen.getByText('請至機票登記名單處理')).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
   expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+})
+
+it('shows historical issued registration progress beside the itinerary review exception', async () => {
+  const row={code:'AAAAAAAA-01',name:'合成姓名',state:'issued' as const,mine:false,ticketProgress:'purchased' as const,itineraryReview:true}
+  expect(ticketProgress(row)).toBe('已完成登記 · 需處理')
+  expect(workSheet([], [row], [])).toContain('已完成登記 · 需處理')
+  const api=await setup()
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'issued',ticketProgress:'purchased',itineraryReview:true}]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  expect(await screen.findByText('已完成登記 · 需處理',{selector:'.status-badge'})).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'需處理 1'}))
+  expect(screen.getByText('合成甲')).toBeVisible()
 })

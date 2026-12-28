@@ -1565,6 +1565,6 @@ it('shows completed registration even while the itinerary is held for reconcilia
   expect(await grid.findByText('已完成登記')).toBeVisible()
   fireEvent.click(grid.getByText(code))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'機票'}))
-  expect(screen.getByText('已購票但缺少航班，請核對原票。')).toBeVisible()
+  expect(screen.getByText('已完成登記，但缺少航班，請核對原票。')).toBeVisible()
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })

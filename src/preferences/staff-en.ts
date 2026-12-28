@@ -2391,7 +2391,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "訂票異動待確認，請先核對異動紀錄。": "Check pending booking changes first.",
   "付款待核對，請確認原訂單與扣款，勿重複購票。": "Verify the original order and charge before buying again.",
   "交辦待核對，請先查看交辦紀錄。": "Check the assigned booking record first.",
-  "已購票但缺少航班，請核對原票。": "The flight is missing. Verify the original ticket.",
+  "已完成登記，但缺少航班，請核對原票。": "The flight is missing. Verify the original ticket.",
   "訂票方式待確認，請核對報名資料。": "Check the booking method in registration.",
   "資料不完整，請重新載入。": "Incomplete record. Reload the roster.",
   "暫無法登記，請重新載入並核對最新紀錄。": "Reload and verify the latest record before registering.",
