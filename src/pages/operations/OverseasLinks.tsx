@@ -2,7 +2,7 @@ import {passportLabels, passportStatus, usePassportRows} from './passport-status
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
 import {SearchInput, Button} from '@hallelujahhomechurch/ui'
-import {Link2} from 'lucide-react'
+import {Eye, EyeOff, Link2} from 'lucide-react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import type {AdminApi} from '../../lib/api'
 import {Sheet} from './AnnualGrid'
@@ -42,12 +42,14 @@ export function OverseasLinks({
   const [search, query] = useState('')
   const [early, warn] = useState(false)
   const [notice, setNotice] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [revealed, setRevealed] = useState<{id: string; password: string}>()
   const disclosure = useRef<AbortController | null>(null)
   useEffect(() => {
     const hide = () => {
       disclosure.current?.abort()
       setRevealed(undefined)
+      setPasswordVisible(false)
     }
     const visibility = () => { if (document.hidden) hide() }
     document.addEventListener('visibilitychange', visibility)
@@ -69,6 +71,7 @@ export function OverseasLinks({
     setOpen(false)
     setLinks(undefined)
     setEdit(undefined)
+    setPasswordVisible(false)
     show(undefined)
     setRevealed(undefined)
     setNotice('')
@@ -79,6 +82,7 @@ export function OverseasLinks({
     const request = new AbortController()
     current.current = request
     setBusy(true)
+    setPasswordVisible(false)
     warn(false)
     if (action !== 'passwordRead' && action !== 'passwordCopy') query('')
     show(undefined)
@@ -177,6 +181,7 @@ export function OverseasLinks({
                 onPress={() => {
                   warn(false)
                   setRevealed(undefined)
+                  setPasswordVisible(false)
                   setEdit(null)
                 }}
               >
@@ -209,6 +214,7 @@ export function OverseasLinks({
                           onPress={() => {
                             show(undefined)
                             setRevealed(undefined)
+                            setPasswordVisible(false)
                             warn(!!deadline && Date.parse(l.Expires) < Date.parse(deadline))
                             setEdit(l)
                           }}
@@ -338,21 +344,32 @@ export function OverseasLinks({
                   }
                 />
               </label>
-              <label>
-                {early && (
-                  <strong role="status">{tr('連結會在護照或住宿期限前失效，負責人須提早完成補件。')}</strong>
-                )}
-                {tr(edit ? '新密碼（留空沿用）' : '密碼')}
-                <input
-                  required={!edit}
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={72}
-                  pattern="[!-~]{12,72}"
-                />
-              </label>
+              <div className="overseas-password-edit">
+                <label>
+                  {early && (
+                    <strong role="status">{tr('連結會在護照或住宿期限前失效，負責人須提早完成補件。')}</strong>
+                  )}
+                  {tr(edit ? '新密碼（留空沿用）' : '密碼')}
+                  <input
+                    required={!edit}
+                    name="password"
+                    type={passwordVisible ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={12}
+                    maxLength={72}
+                    pattern="[!-~]{12,72}"
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="overseas-password-eye"
+                  aria-label={tr(passwordVisible ? '隱藏密碼' : '顯示密碼')}
+                  onPress={() => setPasswordVisible(visible => !visible)}
+                >
+                  {passwordVisible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+                </Button>
+              </div>
               <p>{tr('請使用 12 至 72 個半形英數或符號，不含空格。')}</p>
               <button type="submit">{tr('儲存')}</button>{' '}
               <Button variant="ghost" onPress={() => setEdit(undefined)}>
