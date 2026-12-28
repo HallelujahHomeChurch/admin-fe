@@ -1,0 +1,33 @@
+# 同工助理 v1 接線與驗收
+
+B 線交付未掛載的元件與封閉意圖套件。沒有共用入口、遠端模型、名冊讀取或送出操作。開關預設關閉，停用、封存或登出時由宿主卸載元件並廢止提案。保留原頁及原生操作。
+
+## 給 A 的介面
+
+從此目錄的 index.ts 匯入 StaffAssistant、StaffAssistantProps、AssistantContext、Intent、Answer。待兩庫合入再接入 AppLayout 導覽區，不使用浮動按鈕。UI 1.1.61、Operations client 1.1.63、Web client 1.1.60，沒有新增相依。
+
+- context 只傳 module（registration）、page、allowedKeys、hasFilter、dirty、contextVersion。頁碼支援 dash、people、pay、review、assign、scan、notify、tickets、absent、templates。活動名稱未列入 v1，留在原頁。不要傳搜尋字、明細、網址或表單。頁面、活動、資料、身分、角色、篩選、收件快照、開關世代改變時更換不透明版本。原頁保存所有編輯狀態。
+- allowedKeys 只供選單顯示。方向選項由 shuttle_out、shuttle_back 決定。audience 與 outstanding 同時存在才會在有篩選時顯示單人提醒。not_registered 同時用於統計和邀請，v1 無法分開標示兩種權利。試辦只對能做兩者的角色傳此 key，或先協議獨立的動作開關。伺服器逐次依動作、用途、範圍重驗權限。
+- onRequest(intent, contextVersion) 回 Promise<Answer>。僅傳四欄，組合見 registration/intents.ts 和測試 cases.json。T7、T11、T12 本機處理。未辨識句子只列已允許的選項。其餘工作由宿主確認權限及版本，統計由原服務產生，絕不把助理解析結果當作授權。
+- 成功回傳例如 `{"status":"ok","contextVersion":"v1","count":2,"balance":6000,"currency":"TWD","asOf":"2026-12-17T08:00:00Z"}`。單一報名費使用台幣整元餘額，排除取消與待審，部分收款仍計入未繳清。不同費目與幣別不得合併。接駁按方向取得意願。資料過細可能識別個人時回 forbidden。查無資料用 empty，錯誤只回 status、contextVersion，例如 `{"status":"stale","contextVersion":"v1"}`。不接收網址、名冊、自由文案。
+- T9 先以原服務驗證篩選結果恰為一人，非一人時回 stale 或 empty。currentCount 表示目前名單與未繳清條件的交集，eventCount 表示全活動未繳清人數。0 人停止。T10 僅可接在活著的 T9 後，重驗同一收件快照與版本，回 count 1。即使人數相同，換人仍回 stale。T8 僅限未篩選的邀請。全活動催繳、篩選後邀請及補件通知均未列入 v1 的 15 組，維持原生流程。
+- 點選下一步才呼叫 onOpen(intent, contextVersion)。宿主保留未存保護並重驗，過期或撤權可拒絕 Promise（stale 或 forbidden）。成功才切頁，onClose() 僅清理助理。返回名冊、接駁方向、待審與報到功能由原頁管理焦點。P3 依用途帶入核准範本，逐項核對收件快照、管道、時間及冪等鍵。P7 選來源後再建立，不沿用舊網址、日期與個資。助理不執行上述操作。
+- 前端請求上限 8 秒，宿主負責取消網路工作。提案最多 120 秒，T10 不延長 T9。缺少版本、支援頁面或可用工作時不顯示入口。
+
+## C0 結論及待接工作
+
+hhc-web-api 的 internal/staffassistant 僅依賴 Go 標準庫，可隔離程式依賴。現有翻譯用設定不能證明執行身分、機密或推論用量隔離。此版沒有任何模型呼叫。資料處理區域、零留存與訓練排除、稽核保存期、獨立身分、金鑰、費率、每日與每月費用上限皆待核准。預算按每人次數、啟用人數、日數、實測輸入輸出量與單價估算。保留原 27–45 人日估計，另估共用 Drawer 改版與消費端驗證 1–2 人日，未含供應商審核、獨立環境與採購。
+
+建議 A 後續才註冊同源 POST /api/admin/staff-assistant/proposals，OpenAPI 路徑 /admin/staff-assistant/proposals。Gateway 僅開放同工後台，核對可信呼叫端、登入、原生角色和活動。限制意圖 JSON 512 bytes，拒絕多餘欄位，不得由瀏覽器指定權限與人數。版本與活動由宿主透過原生授權上下文對應，未完成對應前不能開路由。回應 private、no-store。unsupported 對應 400，forbidden 403，stale 409，empty 200，unavailable 429 或 503，前端一律保留手動操作。
+
+- Decode 驗證 v1。Service.Prepare(ctx, access, raw, prior) 以伺服器最新 Access 驗證，Binding 包含 Actor、Module、Event、Version、Generation。Allows 依用途判斷，Selected、Eligible 分別由原生篩選和受眾條件取得。Proposal.Review(access) 重驗成功才回 Intent。Proposal 為程序內物件，不可序列化當成客戶端票券。跨請求及跨副本須由 A 先設計安全的短效關聯，B 不持有名冊或另建快照。
+- 建議配置名稱為 STAFF_ASSISTANT_ENABLED、STAFF_ASSISTANT_REGISTRATION_ENABLED、STAFF_ASSISTANT_NOTICE_ENABLED、STAFF_ASSISTANT_COPY_ENABLED、STAFF_ASSISTANT_GENERATION、STAFF_ASSISTANT_PER_MINUTE、STAFF_ASSISTANT_PER_DAY、STAFF_ASSISTANT_MONTHLY_LIMIT。每次停用與重啟都輪替 Generation。Reserve 使用 2 秒 context，需由 A 接共同限額，依同工每分鐘、每日及全站每月原子扣額。拒絕、失效或額滿均不得重用先前提案。Audit 僅傳動作、結果與耗時，由宿主補必要追蹤碼及用量。禁止保留原文、名冊或證件。
+- 先驗 P2–P5 的原生查詢與角色，再分別驗 P3 通知、P7 複製。後續按 API、Gateway、已發布 client、掛載、開關順序整合。共用路由、設定、套件及生成檔皆由 A 處理。
+
+## 重現
+
+在 admin-fe 執行 `corepack pnpm test:run src/features/staff-assistant`。執行 `corepack pnpm exec vite --host 127.0.0.1 --port 5198 --strictPort` 後開啟 [合成宿主](http://127.0.0.1:5198/src/features/staff-assistant/test/host.html)。宿主不在正式入口匯入。選 one 測單人、paid 測無交集、changed 測預覽過期，另有 empty、forbidden、unavailable。先填原頁欄位再開啟助理，按 Esc 檢查內容及焦點。後端執行 `go test -race -cover ./internal/staffassistant`。
+
+圖庫對應 aiStart、aiCash、aiDraft、aiCopy、aiPrivacy、aiDown、scope、returnBus、invite、settledGuard、assistDark。使用 Drawer、Button、Field、StatusBadge、EmptyState。aiList、aiReview、unsaved、notice、stale 需 A 接正式頁面。
+
+Chrome 模擬 320／375／412／1360px × 淺深色 × 根文字 100%／200%。將視窗高度縮至 360px，用 Tab、Enter 查未繳、Esc 返回。實測抽屜寬 282／330／360／360px，入口與內文操作至少 44px，Drawer 原生關閉鍵 36px。請 A 評估共用套件增加可選手機滿版與 44px 關閉鍵，保留預設版回歸。不用全域樣式覆寫。實體手機鍵盤、安全區、讀屏播報、併發異動、正式登入與五位新同工交錯試辦尚待驗收。
