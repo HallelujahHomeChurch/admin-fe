@@ -18,6 +18,7 @@ import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
 import {keyOf,exportTrips,arrangement,commonDirections} from './itinerary'
 import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
+import type {TicketProgress} from './ticket-progress'
 import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
 import {CopyField} from './PassportNameRows'
 import {formatPayerLabel} from './TicketSelectors'
@@ -47,12 +48,13 @@ function readColumns(){
 function passport(p?:Person){
   return p?.Status==='provided'?'已提供':p?.Status==='missing'||p?.Status==='overdue'?'待補件':p?'無法判斷':''
 }
-function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:string)=>string){
+function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:string)=>string, fallback?:TicketProgress){
   const lines=p?.legs??[]
   const purchases=p?.sharedPurchase?lines.slice(0,1):lines
   const total=purchases.reduce((sum,l)=>sum+(l.amount??0),0)
+  const progress=p?.progress??fallback
   return {
-    機票:p&&p.mode!=='review'?progressLabels[p.progress]:'',
+    機票:progress&&Object.hasOwn(progressLabels,progress)?progressLabels[progress]:'',
     訂票方式:p?arrangement(p)??methods[p.mode]:'',
     航班:lines.map(l=>l.flight).join('\n'),
     購票日期:purchases.map(l=>l.purchaseDate||'—').join('\n'),
@@ -128,7 +130,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       人員:title,'家族／家園':group,護照:passport(doc),
       護照英文姓:parts?.blank==='family'?tr('已確認留空'):parts?.surname??'',
       護照英文名:parts?.blank==='given'?tr('已確認留空'):parts?.givenNames??'',
-      護照英文姓名:english,住宿:table.stays?.[code]?.room??'',費用:balances?.get(code)??'',...ticketCells(trip,payers,tr),
+      護照英文姓名:english,住宿:table.stays?.[code]?.room??'',費用:balances?.get(code)??'',...ticketCells(trip,payers,tr,table.participantRefs?.[code]?.ticketProgress??doc?.TicketProgress),
     }}
   }
   const people=table.rows.map(row=>{

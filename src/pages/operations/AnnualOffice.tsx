@@ -23,6 +23,7 @@ import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useLayoutEffect,useRef, useState, type ReactNode } from 'react'
 import { Button, PaginationBar, Select } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
+import {progressLabels} from './ticket-progress'
 import { annualFlightLabel } from './annual-flight-copy'
 import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
@@ -377,7 +378,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       {person.tasks.length>0&&<p>{tr("待辦 · {0}", person.tasks.map(task=>tr(task)).join('、'))}</p>}
 
       <dl><div><dt>{tr("機票安排")}</dt><dd>{tr(annualFlightLabel(person.row[3]))}{person.row[3]!==person.ticket&&' · '+tr(annualFlightLabel(person.ticket))}</dd></div>
-        {person.row[4]&&person.row[4]!=='不適用'&&person.row[4]!==person.ticket&&person.row[4]!=='已出票'&&<div><dt>{tr('目前狀態')}</dt><dd>{tr(person.row[4])}</dd></div>}
+        {person.row[4]&&person.row[4]!=='不適用'&&person.row[4]!==person.ticket&&person.row[4]!=='已出票'&&(!table.participantRefs?.[person.code]?.ticketProgress||!/^已(交辦|出票)/.test(person.row[4]))&&<div><dt>{tr('目前狀態')}</dt><dd>{tr(person.row[4])}</dd></div>}
         {table.flightRequests?.[person.code]&&<div><dt>{tr("申請變更")}</dt><dd>{tr(annualFlightLabel(table.flightRequests[person.code]))}</dd></div>}
       </dl>
       {annualRoomManagement&&person.stay&&<><h4 className="annual-block-title">{tr('住宿')}</h4>
@@ -503,7 +504,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
           <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.Code}</small></button></td>
           <td>{v.GroupLabel}</td><td>{tr('海外團體')}</td>
           <td data-label={tr('護照')}>{tr(passportLabels[v.Status])}</td>
-          <td>—</td><td>—</td>{fees&&<td>—</td>}
+          <td>{v.TicketProgress ? tr(progressLabels[v.TicketProgress]) : '—'}</td><td>—</td>{fees&&<td>—</td>}
         </tr>
       }
       const {row,code,stay}=p

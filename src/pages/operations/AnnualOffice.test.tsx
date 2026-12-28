@@ -1549,3 +1549,22 @@ it('automatically reads a corrected passport on the existing tab with unchanged 
   expect(screen.queryByText('FIRST')).toBeNull()
   expect(overseas.mock.calls.map(([q])=>q.Action)).toEqual(['passportList','passportRead','passportCorrect','passportList','passportRead'])
 })
+
+it('shows completed registration even while the itinerary is held for reconciliation', async () => {
+  const table=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  table.participantRefs={[code]:{...id,ticketProgress:'purchased'}}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[{...id,code,mode:'review',revision:crypto.randomUUID(),
+    progress:'purchased',restriction:'missingJourney',canRegister:false,canEdit:false,editable:false,out:false,back:false,legs:[]}]}),
+    query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const grid=within(await screen.findByRole('table'))
+  expect(await grid.findByText('已完成登記')).toBeVisible()
+  fireEvent.click(grid.getByText(code))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'機票'}))
+  expect(screen.getByText('已購票但缺少航班，請核對原票。')).toBeVisible()
+  expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
+})
