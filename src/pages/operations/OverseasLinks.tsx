@@ -17,6 +17,7 @@ type Link = {
   Pending: boolean
   Paused: boolean
   Expires: string
+  PasswordAvailable?: boolean
 }
 type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string}
 export function OverseasLinks({
@@ -41,6 +42,12 @@ export function OverseasLinks({
   const [search, query] = useState('')
   const [early, warn] = useState(false)
   const [notice, setNotice] = useState('')
+  const [revealed, setRevealed] = useState<{id: string; password: string}>()
+  useEffect(() => {
+    const hide = () => { if (document.hidden) setRevealed(undefined) }
+    document.addEventListener('visibilitychange', hide)
+    return () => document.removeEventListener('visibilitychange', hide)
+  }, [])
   const people = usePassportRows(staff?.people ?? [])
   const roomIds = [...new Set(staff?.people.map((p) => p.Room).filter(registrationId))]
   const current = useRef<AbortController | null>(null)
@@ -54,6 +61,7 @@ export function OverseasLinks({
     setLinks(undefined)
     setEdit(undefined)
     show(undefined)
+    setRevealed(undefined)
     setNotice('')
     setBusy(false)
   }
@@ -63,16 +71,35 @@ export function OverseasLinks({
     current.current = request
     setBusy(true)
     warn(false)
-    query('')
+    if (action !== 'passwordRead' && action !== 'passwordCopy') query('')
     show(undefined)
+    setRevealed(undefined)
     setNotice('')
     const call = (Action: string, more?: Record<string, unknown>) =>
       api.overseas({Action, Event: event, Version: version, Assignment: assignment, ...more}, request.signal)
     let saved = false
+    const passwordRead = action === 'passwordRead' || action === 'passwordCopy'
     try {
       if (action !== 'links') {
-        const data = await call(action, {Group: item?.ID, Expected: item?.Generation, ...values})
+        const data = await call(passwordRead ? 'passwordRead' : action, {Group: item?.ID, Expected: item?.Generation, ...values})
         if (request.signal.aborted) return
+        if (passwordRead && item) {
+          const password = (data as {Password?: unknown})?.Password
+          if (typeof password !== 'string' || !password) throw Error()
+          if (document.hidden) return
+          if (action === 'passwordCopy') {
+            try {
+              await navigator.clipboard.writeText(password)
+              if (!request.signal.aborted) setNotice('已複製密碼')
+            } catch {
+              if (!request.signal.aborted && !document.hidden) {
+                setRevealed({id: item.ID, password})
+                setNotice('無法複製密碼，請手動複製已顯示的密碼。')
+              }
+            }
+          } else setRevealed({id: item.ID, password})
+          return
+        }
         if (action === 'staff' && item) {
           show({id: item.ID, people: data as Person[]})
           return
@@ -85,6 +112,10 @@ export function OverseasLinks({
       if (!request.signal.aborted) setLinks(rows as Link[])
     } catch {
       if (!request.signal.aborted) {
+        if (passwordRead) {
+          setNotice('無法查閱密碼，請重新載入清單。')
+          return
+        }
         query('')
         warn(false)
         setLinks(undefined)
@@ -132,13 +163,14 @@ export function OverseasLinks({
               <Button
                 onPress={() => {
                   warn(false)
+                  setRevealed(undefined)
                   setEdit(null)
                 }}
               >
                 {tr('建立連結')}
               </Button>
               {links.length > 1 && (
-                <SearchInput label={tr('搜尋團體')} clearLabel={tr('清除搜尋')} value={search} onChange={query} />
+                <SearchInput label={tr('搜尋團體')} clearLabel={tr('清除搜尋')} value={search} onChange={value => { query(value); setRevealed(undefined) }} />
               )}
               {links
                 .filter((l) => l.Label.toLowerCase().includes(search.trim().toLowerCase()))
@@ -163,11 +195,12 @@ export function OverseasLinks({
                           variant="ghost"
                           onPress={() => {
                             show(undefined)
+                            setRevealed(undefined)
                             warn(!!deadline && Date.parse(l.Expires) < Date.parse(deadline))
                             setEdit(l)
                           }}
                         >
-                          {tr('修改設定')}
+                          {tr('修改設定／密碼')}
                         </Button>
                         <Button
                           variant="ghost"
@@ -192,6 +225,36 @@ export function OverseasLinks({
                           >
                             {tr('複製連結')}
                           </Button>
+                        )}
+                        {l.PasswordAvailable && (
+                          <>
+                            <Button variant="ghost" onPress={() => revealed?.id === l.ID ? setRevealed(undefined) : void run('passwordRead', l)}>
+                              {tr(revealed?.id === l.ID ? '隱藏密碼' : '顯示密碼')}
+                            </Button>
+                            <Button variant="ghost" onPress={async () => {
+                              if (revealed?.id !== l.ID) {
+                                void run('passwordCopy', l)
+                                return
+                              }
+                              try {
+                                await navigator.clipboard.writeText(revealed.password)
+                                setNotice('已複製密碼')
+                              } catch {
+                                setNotice('無法複製密碼，請手動複製已顯示的密碼。')
+                              }
+                            }}>
+                              {tr('複製密碼')}
+                            </Button>
+                          </>
+                        )}
+                        {l.PasswordAvailable === false && <p>{tr('密碼尚未可查閱，請修改密碼一次。')}</p>}
+                        {revealed?.id === l.ID && (
+                          <div>
+                            <label>
+                              {tr('團體密碼')}
+                              <input readOnly value={revealed.password} autoComplete="off" />
+                            </label>
+                          </div>
                         )}
                         <Button variant="ghost" onPress={() => void run('staff', l)}>
                           {tr('查看團員')}
