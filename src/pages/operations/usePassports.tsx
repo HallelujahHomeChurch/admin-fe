@@ -37,6 +37,10 @@ export type Person = {
   CanRead: boolean
   CanReadPhoto?: boolean
   CanExtend: boolean
+  CanCorrectPassport?: boolean
+  CanKeepPhoto?: boolean
+  PassportVersion?: string
+  TicketProgress?: 'pending' | 'booking' | 'purchased'
   PhotoOnly?: boolean
   CareReview?: boolean
 }
@@ -78,6 +82,9 @@ function summaries(result: unknown): Person[] {
       CanRead: canRead,
       CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
+      CanCorrectPassport: canRead && row.CanCorrectPassport === true && registrationId(row.PassportVersion),
+      CanKeepPhoto: canRead && row.CanKeepPhoto === true,
+      PassportVersion: canRead && registrationId(row.PassportVersion) ? row.PassportVersion : undefined,
       PhotoOnly: verified && row.PhotoOnly === true && Array.isArray(row.Missing) && row.Missing.includes('passportPhoto'),
       CareReview: row.CareReview === true,
     }
@@ -91,7 +98,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   const [notice, tell] = useState('')
   const rows = usePassportRows(access ? (loaded ?? []) : [])
   const active = useRef<AbortController | null>(null)
-  async function load(saved = false) {
+  async function load(saved = false, corrected = false) {
     if (!access || !visible() || active.current) return
     const request = new AbortController()
     active.current = request
@@ -106,7 +113,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
       )
       if (request.signal.aborted || !visible()) return
       show(next)
-      if (saved) tell('已更新個人護照期限。')
+      if (saved) tell(corrected ? '已更新護照資料。' : '已更新個人護照期限。')
     } catch {
       if (!request.signal.aborted)
         fail(saved ? '已儲存，請重新載入清單。' : '無法讀取護照資料，請重新載入清單。')
@@ -155,13 +162,13 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
           {message}
           {p && (
             <PassportDetail
-              key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.CanRead].join('/')}
+              key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.PassportVersion,p.CanRead].join('/')}
               passportTab={passportTab}
               {...access}
               p={p}
               busy={busy}
               fail={fail}
-              reload={() => load(true)}
+              reload={(corrected) => load(true, corrected)}
             />
           )}
         </>

@@ -33,6 +33,7 @@ export type Command = {
 }
 export type Row = {
   code:string; mode:keyof typeof modes; booking:keyof typeof bookingLabels; self:boolean
+  ticketProgress?:import('../ticket-progress').TicketProgress
   fee:number|null; other:number; received:number; share:number; personal:number
   advanced:number; collected:number; refunded:number; balance:number; notified:boolean
 }

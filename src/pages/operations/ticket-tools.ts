@@ -1,12 +1,17 @@
 import { legs } from './fees/ledger'
+import {progressLabels, type TicketProgress} from './ticket-progress'
 import { passportNameParts } from './passport-name'
 import type { Group } from './Affiliation'
 export const states={ready:'待購票',assigned:'待購票',issued:'已購票',blocked:'需處理'}
-export type Passenger={purchaseBasis?:string;canRecheck?:boolean;canVerifyFlight?:boolean;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;passportSurname?:string;passportGivenNames?:string;passportNameBlank?:string;passportDocument?:string;bookingNamePending?:boolean;canConfirmBookingName?:boolean;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
+export type Passenger={ticketProgress?:TicketProgress;registrationManaged?:boolean;itineraryReview?:boolean;passportCorrected?:boolean;purchaseBasis?:string;canRecheck?:boolean;canVerifyFlight?:boolean;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;passportSurname?:string;passportGivenNames?:string;passportNameBlank?:string;passportDocument?:string;bookingNamePending?:boolean;canConfirmBookingName?:boolean;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { GroupFlight } from './ticket-flight'
 import type { Purchase } from './TicketPurchase'
 // Keep the follow-up flag visible alongside the recorded booking progress.
 export function ticketProgress(row:Passenger,tr:(s:string)=>string=s=>s){
+  if(row.ticketProgress) {
+    const progress=tr(progressLabels[row.ticketProgress])
+    return [progress, row.passportCorrected && tr('護照已更正'), (row.state==='blocked'||row.itineraryReview) && tr('需處理')].filter(Boolean).join(' · ')
+  }
   const status=tr(row.bookingNamePending&&row.state!=='issued'?'待出票方確認填法':states[row.state])
   if(row.state!=='blocked'||(row.bookingState!=='assigned'&&row.bookingState!=='issued'))return status
   return tr(states[row.bookingState])+' · '+status
@@ -18,6 +23,7 @@ export function legStatus(segments:string[],tr:(s:string)=>string=s=>s){
   if(segments.every(l=>l==='back'))return tr('已購回程')
 }
 export function worksheetStatus(r:Passenger,count:number,tr:(s:string)=>string=s=>s){
+  if(r.ticketProgress)return ticketProgress(r,tr)
   if(r.state==='ready'&&!r.flightGroup)return tr('待安排航班')
   if(r.state==='assigned'&&r.paid&&count)return tr('已登記，待完成')
   return ticketProgress(r,tr)
@@ -64,8 +70,11 @@ export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]
     function joined(value:(p:Purchase,l:Purchase['lines'][number])=>string|undefined){
       return entries.map(({purchase:p,line:l})=>(entries.length>1||l.leg!=='both'?legs[l.leg]+' ':'')+(value(p,l)||'—')).join(' ／ ')
     }
+    const segmentProgress=r.state==='issued'?legStatus(entries.map(e=>e.line.leg)):undefined
+    const overall=worksheetStatus(r,entries.length)
+    const progress=r.ticketProgress?[overall,segmentProgress].filter(Boolean).join(' · '):segmentProgress??overall
     return [r.name+' · '+r.code,...(['family','home'] as const).map(k=>r.groups?.map(g=>g[k]||'—').join('、')),
-      r.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',(r.state==='issued'&&legStatus(entries.map(e=>e.line.leg)))||worksheetStatus(r,entries.length),
+      r.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',progress,
       entries.length?String(entries.reduce((a,e)=>a+e.line.amount,0)):'',passengerPassportName(r),
       joined(p=>p.purchaseDate||p.date),joined(p=>p.platformOrder),joined((_,l)=>l.ticketNumber),
       joined((p,l)=>l.bookingCode||p.bookingCode),latest.get(r.code),parts?.surname,parts?.givenNames]

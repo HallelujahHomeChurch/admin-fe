@@ -152,7 +152,7 @@ it('requests the people projection and the ticket list on the annual window rout
   render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
     binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
     eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
-  await within(await screen.findByRole('table',{name:'總覽'})).findByText('待購票')
+  await within(await screen.findByRole('table',{name:'總覽'})).findByText('待登記')
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
   expect(await screen.findByRole('button',{name:'登記機票'})).toBeEnabled()
   expect(screen.queryByText('已交辦，需追蹤')).toBeNull()
@@ -178,7 +178,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
   render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
-  expect(within(await screen.findByRole('table')).getByText('待購票')).toBeVisible()
+  expect(within(await screen.findByRole('table')).getByText('待登記')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   const drawer=await screen.findByRole('dialog')
   expect(drawer).not.toHaveTextContent('報名狀態')
@@ -192,7 +192,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
   const row=screen.getByText(code).closest('tr')!
-  expect(row).toHaveTextContent('已購票')
+  expect(row).toHaveTextContent('已完成登記')
   expect(row.lastElementChild).toHaveTextContent('編輯機票')
   fireEvent.click(screen.getByText(code))
   const purchased=within(await screen.findByRole('dialog'))
@@ -230,7 +230,7 @@ it.each(['overseas','special'])('flushes %s ticket drafts on close and retries w
   expect(writes).toEqual([expect.any(String),writes[0]])
   await click('關閉')
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.getByText(code).closest('tr')).toHaveTextContent('待購票')
+  expect(screen.getByText(code).closest('tr')).toHaveTextContent('待登記')
   await click('登記機票')
   expect(await screen.findByDisplayValue('CI711')).toBeInTheDocument()
 })
@@ -1406,7 +1406,7 @@ it.each(['unchanged','changed','timeout','drawer','other','restricted','uncertai
   const mount=()=>render(<AnnualOffice table={table} position={position} documents globalAdmin itinerary={{api,event:active}}
     ticketDesk={()=>null} verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   const page=mount()
-  expect(within(await screen.findByRole('table')).getByText('已購票')).toBeVisible()
+  expect(within(await screen.findByRole('table')).getByText('已完成登記')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByText('機票'))
@@ -1434,11 +1434,11 @@ it.each(['unchanged','changed','timeout','drawer','other','restricted','uncertai
     await screen.findByText(/無法載入機票資料/)
     expect(position.people).toBeUndefined()
     fireEvent.click(screen.getByText('重新載入'))
-    expect(within(await screen.findByRole('table')).getByText('已購票')).toBeVisible()
+    expect(within(await screen.findByRole('table')).getByText('已完成登記')).toBeVisible()
     expect(screen.queryByDisplayValue('4300')).toBeNull()
     return
   }
-  expect(within(await screen.findByRole('table',{hidden:true})).getByText('已購票')).toBeInTheDocument()
+  expect(within(await screen.findByRole('table',{hidden:true})).getByText('已完成登記')).toBeInTheDocument()
   if(mode==='unchanged')expect(await screen.findByLabelText('票款（NT$）')).toHaveDisplayValue('4300')
   if(mode==='other')expect(await screen.findByRole('radio',{name:/他人代墊/})).toBeChecked()
   if(mode==='timeout'){
@@ -1490,7 +1490,7 @@ it('waits for the fresh passport roster before requesting tickets for overseas i
   expect(screen.queryByRole('table')).toBeNull()
   finish([{Entry:id.entryId,Subject:id.subjectId,Group:crypto.randomUUID(),GroupLabel:'測試團',Code:code,Name:'合成旅客'}])
   const grid=within(await screen.findByRole('table'))
-  expect(grid.getByText('已購票')).toBeVisible()
+  expect(grid.getByText('已完成登記')).toBeVisible()
   expect(grid.getByText('合成旅客')).toBeVisible()
   expect(officeView).toHaveBeenCalledOnce()
 })
@@ -1511,4 +1511,60 @@ it('reloads missing ticket data without sending a transaction',async()=>{
   await screen.findByText(/資料不完整，請重新載入/)
   await click('重新載入')
   await waitFor(()=>expect(calls).toEqual(['tickets','tickets']))
+})
+
+it('automatically reads a corrected passport on the existing tab with unchanged Operations revision', async () => {
+  const table=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  table.participantRefs={[code]:id}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  let doc={Group:'00000000-0000-0000-0000-000000000000',Entry:id.entryId,Subject:id.subjectId,Code:code,Name:'合成',
+    Status:'provided',Revision:crypto.randomUUID(),PassportVersion:crypto.randomUUID(),CanRead:true,CanCorrectPassport:true,CanKeepPhoto:true,
+    TicketProgress:'purchased',PassportMode:'booking',PassportUntil:event.endsAt}
+  let result={Family:'SAMPLE',Given:'FIRST',Number:'TEST123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
+  const overseas=vi.fn(async (q:{Action:string})=>{
+    if(q.Action==='passportList')return [doc]
+    if(q.Action==='passportRead')return result
+    if(q.Action==='passportCorrect'){
+      doc={...doc,PassportVersion:crypto.randomUUID()}
+      result={...result,Given:'REVISED'}
+      return {saved:true}
+    }
+    throw Error()
+  })
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  expect(within(await screen.findByRole('table')).getByText('已提供')).toBeVisible()
+  fireEvent.click(screen.getByText(code))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'護照'}))
+  fireEvent.click(await screen.findByRole('button',{name:'更正護照'}))
+  fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'REVISED'}})
+  fireEvent.change(screen.getByLabelText('更正原因'),{target:{value:'已核對證件'}})
+  fireEvent.click(screen.getByLabelText('我已核對原護照照片，與更正後資料相符。'))
+  fireEvent.click(screen.getByRole('button',{name:'確認更正護照'}))
+  expect(await screen.findByText('REVISED')).toBeVisible()
+  expect(screen.queryByText('FIRST')).toBeNull()
+  expect(overseas.mock.calls.map(([q])=>q.Action)).toEqual(['passportList','passportRead','passportCorrect','passportList','passportRead'])
+})
+
+it('shows completed registration even while the itinerary is held for reconciliation', async () => {
+  const table=roster()
+  const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  table.participantRefs={[code]:{...id,ticketProgress:'purchased'}}
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[{...id,code,mode:'review',revision:crypto.randomUUID(),
+    progress:'purchased',restriction:'missingJourney',canRegister:false,canEdit:false,editable:false,out:false,back:false,legs:[]}]}),
+    query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const grid=within(await screen.findByRole('table'))
+  expect(await grid.findByText('已完成登記')).toBeVisible()
+  fireEvent.click(grid.getByText(code))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'機票'}))
+  expect(screen.getByText('已完成登記，但缺少航班，請核對原票。')).toBeVisible()
+  expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })
