@@ -19,7 +19,7 @@ type Link = {
   Expires: string
   PasswordAvailable?: boolean
 }
-type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string}
+type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string; CareReview?:boolean}
 export function OverseasLinks({
   api,
   event,
@@ -294,6 +294,7 @@ export function OverseasLinks({
                                     {people.filter((x) => x.Room === p.Room).length})
                                   </>
                                 )}
+                                {p.CareReview === true && <> · {tr('照顧安排待確認')}</>}
                               </p>
                             ))}
                           </div>

@@ -48,7 +48,7 @@ it('prefills Taipei cutoff and warns when organizer access expires earlier', asy
 it('uses the same passport statuses in the overseas group summary and does not infer missing from an error',async()=>{
   const overseas=vi.fn().mockResolvedValueOnce([{ID:id,Generation:crypto.randomUUID(),Label:'Demo',Pending:false,Expires:'2090-01-01T00:00:00Z'}])
     .mockResolvedValueOnce(['provided','overdue','missing','unverified'].map((Status,i)=>({
-      Name:'Demo'+i,Code:'CODE'+i,Room:'00000000-0000-0000-0000-000000000000',Status,Provided:i===0
+      Name:'Demo'+i,Code:'CODE'+i,Room:'00000000-0000-0000-0000-000000000000',Status,Provided:i===0,CareReview:i===1
     })))
   render(<OverseasLinks api={{overseas}} event={id} version={id}/>)
   fireEvent.click(screen.getByText('海外連結'))
@@ -56,6 +56,8 @@ it('uses the same passport statuses in the overseas group summary and does not i
   for(const [i,label] of ['已提供','已逾期','待補件','無法核對'].entries()){
     expect(await screen.findByText(new RegExp('Demo'+i+' · '+label))).toBeVisible()
   }
+  expect(screen.getByText(/Demo1.*照顧安排待確認/)).toBeVisible()
+  expect(screen.queryByText(/Demo0.*照顧安排待確認/)).toBeNull()
 })
 
 it('filters and clears groups without making another request', async () => {

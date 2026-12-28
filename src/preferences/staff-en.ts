@@ -856,6 +856,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "請回到工作名單查原訂單，再決定是否結束交辦。": "Check the original order in the roster before closing this assignment.",
   "請其他同工確認資格": "Ask another staff member to check eligibility",
   "同組有人待確認": "Group member pending verification",
+  "照顧安排待確認": "Caregiver arrangements pending confirmation",
+  "請先確認照顧安排，再安排房間。": "Confirm caregiver arrangements before assigning a room.",
   "可安排": "Available to assign",
   "當晚正式配房 {0} 人，暫配 {1} 人。": "For this night, {0} confirmed assignments and {1} tentative assignments.",
   "如需調整，請全域管理員先核對保留床位再解除同房鎖定。": "For changes, ask a global administrator to review reserved beds before unlocking.",
