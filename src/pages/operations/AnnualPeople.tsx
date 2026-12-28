@@ -16,7 +16,7 @@ import {useRosterBalancesState} from './fees/useRosterBalances'
 import {affiliation,minor} from './Affiliation'
 import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
-import {keyOf,exportTrips,arrangement} from './itinerary'
+import {keyOf,exportTrips,arrangement,commonDirections} from './itinerary'
 import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
 import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
 import {CopyField} from './PassportNameRows'
@@ -70,7 +70,7 @@ export type PeoplePosition={
 }
 
 function editScope(p:Registration){
-  return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
+  return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canCorrectLeg,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
 }
 
 const emptyNote={text:'',correction:'new'}
@@ -258,6 +258,11 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   function apply(k:string,v:string){filter({...filters,[k]:v});go(1)}
   const checked=selected.filter(id=>results.some(p=>p.id===id))
   const candidates=checked.flatMap(id=>{const p=trips.get(id);return p?.canRegister&&!p.hasDraft?[p]:[]})
+  const batchChanged=batch?.some(p=>{
+    const current=trips.get(keyOf(p))
+    return !current?.canRegister || current.hasDraft || current.revision!==p.revision
+  })
+  const noDirection=checked.length>1 && candidates.length===checked.length && !commonDirections(candidates).length
   async function exportSelected(){
     try{
       const data=await service.exportAll()
@@ -332,7 +337,8 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     </RegistrationTools.Provider>
     {tickets&&checked.length>0&&<div className="annual-bulk-bar" role="region" aria-label={tr('批次操作')}>
       <strong>{tr('已選 {0} 人',checked.length)}</strong>
-      {checked.length>1&&<Button variant="secondary" size="sm" isDisabled={busy||checked.length>50||candidates.length!==checked.length}
+       {noDirection&&<span>{tr('沒有共同缺少的航段，請將缺去程與缺回程的人分批登記。')}</span>}
+      {checked.length>1&&<Button variant="secondary" size="sm" isDisabled={busy||noDirection||checked.length>50||candidates.length!==checked.length}
         onPress={()=>{report(false);group(candidates)}}>{tr('批次登記行程')}</Button>}
       {checked.length>1&&checked.some(id=>trips.get(id)?.hasDraft)&&<span role="status" className="annual-bulk-hint">{tr('已有草稿，請逐人繼續登記。')}</span>}
       {itinerary.event.canExportTickets&&<Button variant="secondary" size="sm" onPress={()=>void exportSelected()}>{tr('匯出所選行程')} ({checked.length})</Button>}
@@ -371,7 +377,8 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
         <Modal.Dialog><Modal.Header><Modal.Heading>{tr('批次登記行程')}</Modal.Heading></Modal.Header>
           <Modal.Body><p>{tr('批次僅登記行程，不入帳。需要代墊或分段選擇訂票方式時，請逐人登記。')}</p>
             {batchError&&<p role="alert">{tr('無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。')}</p>}
-            <ItineraryForm samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
+            {batchChanged&&<p role="alert">{tr('名單已變更，請取消後重新選取。')}</p>}
+            <ItineraryForm stale={batchChanged} samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
               working(true)
               void service.registerBatch(changes).then(()=>{group(undefined);select([]);void docs.reload()}).catch(()=>report(true)).finally(()=>working(false))
             }}/>

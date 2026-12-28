@@ -14,7 +14,7 @@ export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
   canChooseArrangement?:boolean;hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
-  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
+  progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canCorrectLeg?:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 export type Write='start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
@@ -73,7 +73,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const next=travelers(result,table,guests,person)
       for(const row of next.rows as Registration[]){
-        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
+        if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
       return next
     }catch(e){

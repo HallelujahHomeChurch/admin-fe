@@ -11,7 +11,7 @@ import {
   type TicketForm,
 } from './annual-registration'
 import { today } from './fees/statement'
-import { cleanLeg, legIssue, type Leg } from './itinerary'
+import { cleanLeg, journeyIssue, legIssue, type Leg } from './itinerary'
 import { identifier } from './ticket-draft'
 import { CopyField } from './PassportNameRows'
 import { registrationFailureStatus } from './registration-receipts'
@@ -44,14 +44,14 @@ function inputLeg(l: RecordedLeg): Leg {
 
 function initialForm(person: Registration, direction?: Leg['direction']): TicketForm {
   if (!direction && person.draft?.legs?.length) return person.draft
-  if (person.canEdit && (!person.canAddLeg || (direction && person[direction]))) {
+  if (person.canEdit && !person.canAddLeg || ((person.canEdit || person.canCorrectLeg) && direction && person[direction])) {
     const first = person.legs.find((l) => l.direction === direction) ?? person.legs[0]
     return {
       legs: (person.sharedPurchase ? person.legs : [first]).map(inputLeg),
       amount: first.amount,
       order: first.order,
       payer: first.payer,
-      oneWay: !person.canAddLeg && person.legs.length === 1,
+      oneWay: !person.canCorrectLeg && !person.canAddLeg && person.legs.length === 1,
     }
   }
   return { legs: directions.filter((d) => !person[d]).map(blank) }
@@ -124,8 +124,9 @@ export function TicketRegistrationDialog({
   const retry = useRef<TicketWork['retry']>(resume?.retry)
   const finishId = useRef<string | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const editing = person.canEdit || !!person.canAddLeg
-  const fixedDirections = editing && person.legs.length > 0
+  const correcting = !!person.canCorrectLeg && !!person[form.legs[0].direction]
+  const editing = correcting || person.canEdit || !!person.canAddLeg
+  const fixedDirections = (person.canCorrectLeg || editing) && person.legs.length > 0
   const single = form.legs.length === 1
   const partial = single && !form.oneWay && !person.legs.length
   const canSwitchTripType = !fixedDirections && !person.legs.length
@@ -259,7 +260,7 @@ export function TicketRegistrationDialog({
   const newAdvance = !!person.canAddLeg && !prior && !!form.payer
   const costChanged =
     newAdvance || (!!prior && (prior.amount !== form.amount || prior.payer !== form.payer))
-  const isSplitEdit = fixedDirections && !person.sharedPurchase && (person.legs.length === 2 || !!person.canAddLeg)
+  const isSplitEdit = fixedDirections && !person.sharedPurchase && (person.legs.length === 2 || !!person.canCorrectLeg || !!person.canAddLeg)
   const tripType: 'round' | 'out' | 'back' =
     form.legs.length === 2 ? 'round' : first.direction === 'out' ? 'out' : 'back'
   const showAmountField =
@@ -283,6 +284,12 @@ export function TicketRegistrationDialog({
       if (!issue) continue
       setValidationError(tr(labels[leg.direction]) + ' · ' + tr(issue.message))
       formRef.current?.querySelector<HTMLElement>(`[name="${issue.field}"]`)?.focus()
+      return false
+    }
+    const issue = journeyIssue(legs,person.legs)
+    if (issue) {
+      setValidationError(tr(labels[issue.direction])+' · '+tr(issue.message))
+      formRef.current?.querySelector<HTMLElement>('[name="'+issue.direction+'Time"]')?.focus()
       return false
     }
     if (order && !identifier.test(order)) {
@@ -547,6 +554,7 @@ export function TicketRegistrationDialog({
                           <TicketLegFields
                             direction={d}
                             leg={l}
+                            lockBookingRefs={correcting}
                             groups={l.selfArranged || person.mode === 'overseas' ? [] : groups}
                             disabled={disabled}
                             onChange={(patch) => leg(d, patch)}
@@ -556,6 +564,8 @@ export function TicketRegistrationDialog({
                     })}
                   </div>
 
+                  {canSwitchTripType && <p>{tr('同筆購買選來回。分開購買請先登記一段，不勾單程，另一段稍後補登。')}</p>}
+                  {canSwitchTripType && form.oneWay && <p role="note">{tr('單程完成後會結束行程。若需補登另一段，須另外核對原票。')}</p>}
                   {single && !person.legs.length && (
                     <label className="ticket-oneway-check">
                       <Checkbox
@@ -567,7 +577,8 @@ export function TicketRegistrationDialog({
                   )}
 
                   {(hasSelfArranged || other?.selfArranged) && <p className="ticket-split-summary">{tr('自行安排的航段不入帳，機票費分攤待確認。')}</p>}
-                  {purchase && <section className="ticket-purchase-card">
+                  {correcting && <p>{tr('只更正航班，保留原購票資料與票款。')}</p>}
+                  {!correcting && purchase && <section className="ticket-purchase-card">
                     <h3>{(hasSelfArranged || other?.selfArranged) && tr(labels[purchase.direction])} {tr('購票資訊')}</h3>
                     {single && other && !other.selfArranged && (
                       <p className="ticket-split-summary">

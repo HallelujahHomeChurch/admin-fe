@@ -1,3 +1,4 @@
+import { parseZonedDateTime } from '@internationalized/date'
 import { identifier, platformName } from './ticket-draft'
 import { registrationId } from './registration-receipts'
 import { downloadSheet, spreadsheet } from './ticket-tools'
@@ -40,6 +41,32 @@ export function legIssue(leg: Leg, passenger?: number) {
   } catch {
     return { field: d + 'Zone', message: '請填寫正確時區，例如 Asia/Taipei。' }
   }
+}
+
+export function commonDirections(people:Traveler[]) {
+  return (['out','back'] as const).filter(d => people.every(p => !p[d]))
+}
+
+export function journeyIssue(changes:Leg[], recorded:Leg[] = []) {
+  const times = new Map<Leg['direction'],number>()
+  for (const leg of [...changes, ...recorded]) {
+    if (times.has(leg.direction)) continue
+    try {
+      const local = leg.date+'T'+leg.time+'['+leg.zone+']'
+      const early = parseZonedDateTime(local,'earlier')
+      const late = parseZonedDateTime(local,'later')
+      if (early.compare(late) !== 0) {
+        // The server resolves repeated wall times using its own time-zone data.
+        if (early.hour === late.hour && early.minute === late.minute) return
+        return {direction:leg.direction,message:'此時區沒有這個出發時間，請核對日期與時間。'}
+      }
+      times.set(leg.direction,early.toDate().getTime())
+    } catch {
+      return {direction:leg.direction,message:'請核對出發日期、時間與時區。'}
+    }
+  }
+  if (times.has('out') && times.has('back') && times.get('out')! >= times.get('back')!)
+    return {direction:changes.find(l=>l.direction==='back')?.direction ?? changes[0].direction,message:'換算時區後，回程須晚於去程。'}
 }
 
 export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean}

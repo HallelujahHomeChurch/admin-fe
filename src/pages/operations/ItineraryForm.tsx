@@ -3,11 +3,12 @@ import { Button, Checkbox, Field, Input } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import type { GroupFlight } from './ticket-flight'
-import { cleanLeg, legIssue, type Change, type Leg, type Traveler } from './itinerary'
+import { cleanLeg, commonDirections, journeyIssue, legIssue, type Change, type Leg, type Traveler } from './itinerary'
 import { today } from './fees/statement'
 import { TicketLegFields, TicketPlatform } from './TicketSelectors'
 
 type Props = {
+  stale?: boolean
   people: Traveler[]
   groups: GroupFlight[]
   samePurchase?: boolean
@@ -31,12 +32,12 @@ function initialLeg(direction: Leg['direction'], old?: Leg): Leg {
   }
 }
 
-export function ItineraryForm({ people, groups, samePurchase, save, cancel, busy }: Props) {
+export function ItineraryForm({ stale, people, groups, samePurchase, save, cancel, busy }: Props) {
   const tr = useStaffCopy()
   const [error, fail] = useState('')
   const batch = people.length > 1
   const presets = people.some(p => p.mode === 'overseas') ? [] : groups
-  const allowed = directions.filter((d) => !batch || people.every((p) => !p[d]))
+  const allowed = batch ? commonDirections(people) : directions
   const [selected, setSelected] = useState<Leg['direction'][]>(() => allowed.slice(0, 1))
   const [legs, setLegs] = useState<Record<Leg['direction'], Leg>>(() => ({
     out: initialLeg('out', batch ? undefined : people[0].legs?.find((l) => l.direction === 'out')),
@@ -82,7 +83,7 @@ export function ItineraryForm({ people, groups, samePurchase, save, cancel, busy
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!active.length || busy) return
+          if (stale || !active.length || busy) return
           const changes = people.map(({ entryId, subjectId, revision }, i) => ({
             entryId, subjectId, revision,
             legs: active.map(d => cleanLeg({ ...legs[d], ...refs[`${d}-${i}`] })),
@@ -93,6 +94,11 @@ export function ItineraryForm({ people, groups, samePurchase, save, cancel, busy
               if (!issue) continue
               e.currentTarget.querySelector<HTMLElement>(`[name="${issue.field}"]`)?.focus()
               return fail(tr(leg.direction === 'out' ? '去程' : '回程') + ' · ' + tr(issue.message))
+            }
+            const issue = journeyIssue(change.legs, people[i].legs)
+            if (issue) {
+              e.currentTarget.querySelector<HTMLElement>('[name="'+issue.direction+'Time"]')?.focus()
+              return fail(people[i].code+' · '+tr(issue.direction==='out'?'去程':'回程')+' · '+tr(issue.message))
             }
           }
           const [out, back] = changes[0].legs
@@ -106,6 +112,8 @@ export function ItineraryForm({ people, groups, samePurchase, save, cancel, busy
         }}
       >
         <p className="ticket-batch-people">{people.map((p) => `${p.name} · ${p.code}`).join('、')}</p>
+        {!allowed.length && <p role="alert">{tr('沒有共同缺少的航段，請將缺去程與缺回程的人分批登記。')}</p>}
+        {samePurchase && <p>{tr('批次只登記行程，不入帳。分開購買請分兩次登記。')}</p>}
         <div className="ticket-leg-cards">
           {allowed.map((d) => {
             const checked = active.includes(d)
@@ -192,7 +200,7 @@ export function ItineraryForm({ people, groups, samePurchase, save, cancel, busy
           <Button type="button" variant="ghost" isDisabled={busy} onPress={cancel}>
             {tr('取消')}
           </Button>
-          <Button type="submit" isDisabled={busy || !active.length}>
+          <Button type="submit" isDisabled={stale || busy || !active.length}>
             {tr('儲存')}
           </Button>
         </footer>

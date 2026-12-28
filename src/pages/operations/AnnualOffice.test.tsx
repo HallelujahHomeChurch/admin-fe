@@ -49,6 +49,7 @@ it('opens a purchased ticket without legs in the same editor and confirms a new 
   expect(save).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button',{name:'僅去程'}))
   await userEvent.click(screen.getByRole('checkbox',{name:'只需要單程'}))
+  expect(screen.getByText(/單程完成後/)).toBeVisible()
   fireEvent.change(screen.getByLabelText(/航班號碼/),{target:{value:'CI721'}})
   fireEvent.change(screen.getByLabelText(/^航線/),{target:{value:'TPE-KUL'}})
   fireEvent.change(screen.getByLabelText('當地日期'),{target:{value:'2027-04-01'}})
@@ -171,7 +172,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
     const done=q.action==='finish'
     return {...event,until:data.until,rows:[{...id,code,mode:'office',editable:false,revision:crypto.randomUUID(),out:done,back:done,
       progress:done?'purchased':q.action==='tickets'?'pending':'booking',canRegister:!done,canEdit:done,
-      draft:q.action==='start'?{legs:['out','back'].map(direction=>({direction,flight:'CI123',date:'2027-03-01',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL'}))}:undefined,
+      draft:q.action==='start'?{legs:['out','back'].map(direction=>({direction,flight:'CI123',date:direction==='out'?'2027-03-01':'2027-03-02',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL'}))}:undefined,
       sharedPurchase:done,legs:done?q.form.legs.map((leg:object)=>({...leg,amount:4200})):[]}]}
   })
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
