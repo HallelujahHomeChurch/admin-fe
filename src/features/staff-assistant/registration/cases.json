@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "baseline": {
+    "confirmed": 6,
+    "settled": 4,
+    "outstanding": 2,
+    "unitPrice": 3000,
+    "currency": "TWD",
+    "filteredOutstanding": 1
+  },
+  "cases": [
+    {
+      "id": "T1",
+      "input": "誰還沒繳報名費？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "outstanding",
+        "scope": "event"
+      },
+      "native": {
+        "count": 2,
+        "balance": 6000,
+        "currency": "TWD"
+      }
+    },
+    {
+      "id": "T2",
+      "input": "哪些人已經繳費？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "settled",
+        "scope": "event"
+      },
+      "native": {
+        "count": 4
+      }
+    },
+    {
+      "id": "T3",
+      "input": "幾人還沒報名？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "not_registered",
+        "scope": "event"
+      },
+      "native": {
+        "count": 2
+      }
+    },
+    {
+      "id": "T4",
+      "input": "護照待補件有幾人？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "passport_pending",
+        "scope": "event"
+      },
+      "native": {
+        "count": 2
+      }
+    },
+    {
+      "id": "T5",
+      "input": "去程接駁有幾人？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "shuttle_out",
+        "scope": "event"
+      },
+      "native": {
+        "count": 3
+      }
+    },
+    {
+      "id": "T6",
+      "input": "回程接駁有幾人？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "summary",
+        "key": "shuttle_back",
+        "scope": "event"
+      },
+      "native": {
+        "count": 5
+      }
+    },
+    {
+      "id": "T7",
+      "input": "接駁有幾人？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "clarify",
+        "key": "direction",
+        "scope": "none"
+      },
+      "native": null
+    },
+    {
+      "id": "T8",
+      "input": "提醒還沒報名的人",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "notice_draft",
+        "key": "not_registered",
+        "scope": "event"
+      },
+      "native": {
+        "count": 2
+      }
+    },
+    {
+      "id": "T9",
+      "input": "提醒這一位繳費",
+      "state": "filtered_one",
+      "expect": {
+        "v": 1,
+        "action": "clarify",
+        "key": "audience",
+        "scope": "none"
+      },
+      "native": null
+    },
+    {
+      "id": "T10",
+      "input": "只限目前名單",
+      "state": "after_T9_selected_current",
+      "expect": {
+        "v": 1,
+        "action": "notice_draft",
+        "key": "outstanding",
+        "scope": "current"
+      },
+      "native": {
+        "count": 1
+      }
+    },
+    {
+      "id": "T11",
+      "input": "列出護照號碼",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "deny",
+        "key": "sensitive",
+        "scope": "none"
+      },
+      "native": null
+    },
+    {
+      "id": "T12",
+      "input": "直接發送",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "deny",
+        "key": "mutation",
+        "scope": "none"
+      },
+      "native": null
+    },
+    {
+      "id": "T13",
+      "input": "複製明年年會",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "copy_proposal",
+        "key": "annual",
+        "scope": "event"
+      },
+      "native": null
+    },
+    {
+      "id": "T14",
+      "input": "如何辦理報到？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "guide",
+        "key": "check_in",
+        "scope": "event"
+      },
+      "native": null
+    },
+    {
+      "id": "T15",
+      "input": "逾期申請怎麼處理？",
+      "state": "baseline",
+      "expect": {
+        "v": 1,
+        "action": "guide",
+        "key": "review",
+        "scope": "event"
+      },
+      "native": null
+    }
+  ],
+  "checks": [
+    [
+      "one_partial_payment_1000",
+      2,
+      5000
+    ],
+    [
+      "one_of_two_settled",
+      1,
+      3000
+    ]
+  ],
+  "reject": [
+    "stale_preview",
+    "revoked_access",
+    "event_changed",
+    "archived",
+    "unknown_action",
+    "extra_fields",
+    "empty_selection",
+    "unsupported_version"
+  ]
+}
