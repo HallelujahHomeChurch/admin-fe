@@ -145,3 +145,10 @@ it.each(['已核對','資料齊備'])('allows complete delegated bookings withou
   table.deliveryChanged=[row[0]]
   expect(classify(table,row)).toMatchObject({ready:false,chase:true})
 })
+
+it('uses completed modern ticket progress even when legacy status still says ready', () => {
+  const code='ABCDEF12-01'
+  const row=[code,'Demo','已核准','請辦公室協助訂票','資料已齊，待同工核對']
+  const table={view:'roster',rows:[row],participantRefs:{[code]:{entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),ticketProgress:'purchased'}}} as unknown as OfficeTable
+  expect(classify(table,row)).toMatchObject({ticket:'已完成登記',booked:true,ready:false,recheck:false})
+})

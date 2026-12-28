@@ -8,7 +8,8 @@ import {useDeskAccess} from './useOfficeAccess'
 import {registrationFailureStatus,registrationId} from './registration-receipts'
 import {useOfficeCooldown} from './useOfficeCooldown'
 
-export const progressLabels={pending:'待購票',booking:'訂票中',purchased:'已購票'}
+import {progressLabels} from './ticket-progress'
+export {progressLabels}
 export const methods={office:'辦公室',overseas:'海外',special:'特殊',review:'—'}
 export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string;confirmCost?:boolean;confirmOriginal?:boolean}
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>

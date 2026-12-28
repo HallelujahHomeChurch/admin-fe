@@ -1,4 +1,5 @@
 import { documentReady, matchesFilter, type OfficeTable } from './office-rows'
+import {progressLabels} from './ticket-progress'
 
 const contactChoices = new Set(['有特殊情況，希望另行聯絡','從海外飛行（請洽辦公室）','特殊狀況者（請洽辦公室）'])
 
@@ -6,6 +7,7 @@ const contactChoices = new Set(['有特殊情況，希望另行聯絡','從海�
 // applicant's historical answers, never evidence of document verification.
 export function classify(t:OfficeTable, r:string[]) {
   const [code,,state,flight,check]=r
+  const progress=t.participantRefs?.[code]?.ticketProgress
   const stay=t.stays?.[code]
   const changed=!!t.deliveryChanged?.includes(code)
   const closed=state==='已取消'||state==='已退回'
@@ -20,7 +22,7 @@ export function classify(t:OfficeTable, r:string[]) {
   const waiting=!closed&&!!(missing||confirmContact||returned)
   const restricted=check.includes('資格待確認')||check.includes('暫停')
   const follow=t.tracking?.[code]
-  const eligible=state==='已核准' && documentReady(check) && !review && !waiting &&
+  const eligible=(!progress || progress==='pending') && state==='已核准' && documentReady(check) && !review && !waiting &&
     !follow && !record && !t.flightRequests?.[code] && flight==='請辦公室協助訂票'
   const ready=eligible&&!changed
   // A previously downloaded file can remain stale after the new document was checked.
@@ -41,8 +43,8 @@ export function classify(t:OfficeTable, r:string[]) {
   if (contact) tasks.push('待聯絡')
   if (record?.kind==='order'&&record.outcome&&!issued) tasks.push('查原訂單')
   if (chase) tasks.push('待追蹤異動')
-  const booked=/^已(交辦|出票)/.test(check)
-  const ticket=issued?'已購票':booked?'訂票中':independent?'已確認自行安排':ready?'待購票':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
+  const booked=progress ? progress!=='pending' : /^已(交辦|出票)/.test(check)
+  const ticket=progress ? progressLabels[progress] : issued?'已購票':booked?'訂票中':independent?'已確認自行安排':ready?'待購票':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
   return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,trackable}
 }
 
@@ -56,10 +58,10 @@ export function previewAlignment(t:OfficeTable) {
   for(const row of t.rows) {
     if(row[2]!=='已核准') continue
     people++
-    const {stay,ready,waiting,chase,review}=classify(t,row)
+    const {stay,ready,waiting,chase,review,booked}=classify(t,row)
     if(stay) orders.add(stay.entryId)
     else unknown=true
-    if(/^已(交辦|出票)/.test(row[4])) counts['訂票中或已購票']++
+    if(booked) counts['訂票中或已購票']++
     else if(chase||contactChoices.has(row[3])||!stay) counts['其他例外']++
     else if(ready) counts['資料齊備']++
     else if(row[4]==='不適用') counts['自行安排']++

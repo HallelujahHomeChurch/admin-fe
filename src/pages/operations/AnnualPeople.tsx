@@ -257,7 +257,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   }
   function badge(value:string){
     if(!value)return '—'
-    return <span data-progress={value}><StatusBadge tone={['已購票','已提供'].includes(value)?'success':value==='待補件'?'warning':'neutral'}>{tr(value)}</StatusBadge></span>
+    return <span data-progress={value}><StatusBadge tone={[progressLabels.purchased,'已提供'].includes(value)?'success':value==='待補件'?'warning':'neutral'}>{tr(value)}</StatusBadge></span>
   }
   function apply(k:string,v:string){filter({...filters,[k]:v});go(1)}
   const checked=selected.filter(id=>results.some(p=>p.id===id))

@@ -1223,3 +1223,13 @@ it('filters the embedded table and opens the shared actions menu without a new r
   expect(await screen.findByRole('menuitem',{name:'清除本頁資料'})).toBeVisible()
   expect(api.officeView).toHaveBeenCalledOnce()
 })
+
+it('shows a modern completed registration and never offers a legacy purchase for it', async () => {
+  const api=await setup()
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],ticketProgress:'purchased',registrationManaged:true}]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  expect(await screen.findByText('已完成登記',{selector:'.status-badge'})).toBeVisible()
+  expect(screen.getByText('請至機票登記名單處理')).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  expect(screen.queryByRole('button',{name:'登記購票'})).toBeNull()
+})

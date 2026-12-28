@@ -1,3 +1,4 @@
+import {progressLabels} from '../ticket-progress'
 import {fitAnnualTable} from '../annual-table-size'
 import { TicketDesk } from '../TicketDesk'
 import { Fragment, useId, useMemo, useRef, useState } from 'react'
@@ -228,13 +229,13 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
             <th scope="row" data-sort-excluded="detail">{toolbar ? (
               <button className="annual-name fee-person-btn" aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
                 {names?.get(row.code) ?? row.code}
-                <small>{[names?.has(row.code) ? row.code : '', tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office'?tr(bookingLabels[row.booking]):''].filter(Boolean).join(' · ')}</small>
+                <small>{[names?.has(row.code) ? row.code : '', tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office' ? tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]) : ''].filter(Boolean).join(' · ')}</small>
               </button>
             ) : (
               <button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
                 {open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{who(row.code)}
                   <small>{tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode])}
-                    {row.mode==='office'?' · '+tr(bookingLabels[row.booking]):''}
+                    {row.mode==='office'?' · '+tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]):''}
                     {!draft&&' · '+statusText(row)}</small>
                 </span>
               </button>

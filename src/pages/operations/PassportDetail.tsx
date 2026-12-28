@@ -4,6 +4,7 @@ import {Button} from '@hallelujahhomechurch/ui'
 import {registrationId} from './registration-receipts'
 import {passportDocumentParts, passportName} from './passport-name'
 import {PassportNameRows} from './PassportNameRows'
+import {PassportCorrectionForm, type PassportCorrection} from './PassportCorrectionForm'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {localTime} from './annual-deadlines'
 import {passportLabels} from './passport-status'
@@ -22,7 +23,7 @@ type DocumentFields = {
   Nationality: string
   IssuingCountry: string
 }
-type Action = 'passportRead' | 'passportExtend' | 'passportRestore'
+type Action = 'passportRead' | 'passportExtend' | 'passportRestore' | 'passportCorrect'
 export function PassportDetail({
   api,
   event,
@@ -39,7 +40,7 @@ export function PassportDetail({
   passportTab?: boolean
   busy: (value: boolean) => void
   fail: (message: string) => void
-  reload: () => Promise<void>
+  reload: (corrected?: boolean) => Promise<void>
 }) {
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
@@ -47,6 +48,7 @@ export function PassportDetail({
   const [readFailed, setReadFailed] = useState(false)
   const [selected, select] = useState<Action>()
   const [doc, reveal] = useState<DocumentFields>()
+  const [documentRevision, setDocumentRevision] = useState<string>()
   const [until, change] = useState('')
   const active = useRef<AbortController | null>(null)
   const expires = Date.parse(until + '+08:00')
@@ -58,16 +60,18 @@ export function PassportDetail({
     if (!passportTab) reveal(undefined)
     change('')
   }
-  async function run(action: Action) {
+  async function run(action: Action, correction?: PassportCorrection) {
     if (active.current || !visible() || !(Date.parse(endsAt) > Date.now())) return
-    const writing = action === 'passportExtend' || action === 'passportRestore'
-    if (writing && (!p.CanExtend || (action === 'passportExtend' ? !later : !p.Extended))) return
+    const correcting = action === 'passportCorrect'
+    const writing = action !== 'passportRead'
+    if (correcting ? !correction || !p.CanCorrectPassport || !registrationId(p.PassportVersion) || documentRevision !== p.Revision
+      : writing && (!p.CanExtend || (action === 'passportExtend' ? !later : !p.Extended))) return
     if (action === 'passportRead' && !p.CanRead) return
     const request = new AbortController()
     active.current = request
     pending(true)
     if (writing || !passportTab) busy(true)
-    if (!passportTab) reveal(undefined)
+    if (!passportTab && !correcting) reveal(undefined)
 
     try {
       const value = await api.overseas(
@@ -80,6 +84,7 @@ export function PassportDetail({
           Subject: p.Subject,
           Expected: p.Revision,
           ...(action === 'passportExtend' ? {Expires: new Date(expires).toISOString()} : {}),
+          ...(correcting ? {PassportVersion:p.PassportVersion, ...correction} : {}),
         },
         request.signal,
       )
@@ -96,11 +101,13 @@ export function PassportDetail({
         )
           throw Error()
         reveal(data)
+        setDocumentRevision(p.Revision)
         return
       }
       if ((value as {saved?: boolean})?.saved !== true) throw Error()
       reset()
-      await reload()
+      if (correcting) { reveal(undefined); setDocumentRevision(undefined) }
+      await reload(correcting)
     } catch {
       if (!request.signal.aborted) {
         reset()
@@ -108,7 +115,8 @@ export function PassportDetail({
           setReadFailed(true)
           return
         }
-        fail(writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
+        if (correcting) { reveal(undefined); setDocumentRevision(undefined) }
+        fail(correcting ? '請重新載入護照確認更正結果，勿重複送出。' : writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
       }
     } finally {
       if (active.current === request) {
@@ -129,7 +137,7 @@ export function PassportDetail({
     // Defer until the active tab survives StrictMode setup and cleanup.
     const id = setTimeout(onEnter, 0)
     return () => clearTimeout(id)
-  }, [passportTab, p.CanRead])
+  }, [passportTab, p.CanRead, p.Revision])
   useLayoutEffect(() => () => {
     if(active.current){
       active.current.abort()
@@ -171,7 +179,7 @@ export function PassportDetail({
           <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
         )}
       </p>
-      {p.PhotoOnly && <p>{tr('已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')}</p>}
+      {p.PhotoOnly && <p>{tr(p.TicketProgress ? '機票已完成登記，請補交護照照片。' : '已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')}</p>}
       {p.CareReview && <p>{tr('更正生日後，請核對原照顧安排。')}</p>}
       {passportTab && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
       {readFailed && <p role="alert">{tr('無法讀取護照資料')}</p>}
@@ -180,7 +188,7 @@ export function PassportDetail({
           {tr(passportTab ? '重試' : '查看護照')}
         </Button>
       )}
-      {doc && p.CanRead && (
+      {doc && p.CanRead && documentRevision === p.Revision && (
         <div className={passportTab ? undefined : 'passport-detail'}>
           <dl>
             <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
@@ -190,6 +198,7 @@ export function PassportDetail({
             <div><dt>{tr('核發國')}</dt><dd>{doc.IssuingCountry}</dd></div>
           </dl>
           {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
+          {p.CanCorrectPassport && registrationId(p.PassportVersion) && selected !== 'passportCorrect' && <Button variant="secondary" isDisabled={working} onPress={() => select('passportCorrect')}>{tr('更正護照')}</Button>}
           {!passportTab && <Button variant="ghost" onPress={reset}>{tr('隱藏護照')}</Button>}
         </div>
       )}
@@ -224,7 +233,8 @@ export function PassportDetail({
           </Button>
         )}
       </div>
-      {selected && selected !== 'passportRead' && (
+      {selected === 'passportCorrect' && doc && documentRevision === p.Revision && p.CanCorrectPassport && <PassportCorrectionForm key={[p.Revision,p.PassportVersion].join('/')} document={doc} canKeepPhoto={p.CanKeepPhoto === true} busy={working} close={() => select(undefined)} save={correction => void run('passportCorrect', correction)}/>}
+      {selected && selected !== 'passportRead' && selected !== 'passportCorrect' && (
         <div className="passport-detail">
           {selected === 'passportExtend' ? (
             <>

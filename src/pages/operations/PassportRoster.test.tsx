@@ -253,3 +253,56 @@ it('binds member actions to both ids despite colliding display codes', async () 
   expect(screen.queryByText('機票安排')).toBeNull()
   expect(screen.queryByText('同工備註')).toBeNull()
 })
+
+it('authorizes an exact completed passport correction and reloads the current document', async () => {
+  const PassportVersion=crypto.randomUUID()
+  const current={...ready, PassportVersion, CanCorrectPassport:true, CanKeepPhoto:true, TicketProgress:'purchased'}
+  const updated={...current, PassportVersion:crypto.randomUUID()}
+  const document={Family:'DEMO', Given:'TEST', Nationality:'TW', IssuingCountry:'TW', Number:'TEST0001', Expiry:'2099-03-15'}
+  const call=mount([current])
+  call.mockResolvedValueOnce(document).mockResolvedValueOnce({saved:true}).mockResolvedValueOnce([updated])
+  await screen.findByText('Demo-01')
+  click(/Demo-01/)
+  click('查看護照')
+  await screen.findByText('更正護照')
+  click('更正護照')
+  expect(screen.getByRole('button',{name:'確認更正護照'})).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'CORRECTED'}})
+  fireEvent.change(screen.getByLabelText('更正原因'),{target:{value:'已核對證件'}})
+  fireEvent.click(screen.getByLabelText('我已核對原護照照片，與更正後資料相符。'))
+  click('確認更正護照')
+  await waitFor(()=>expect(call).toHaveBeenCalledTimes(4))
+  expect(call.mock.calls[2][0]).toEqual({Action:'passportCorrect',Event:event,Version:version,Assignment:assignment,
+    Entry:current.Entry,Subject:current.Subject,Expected:current.Revision,PassportVersion,Operation:expect.any(String),
+    Reason:'已核對證件',KeepPhoto:true,Passport:{...document,Given:'CORRECTED',NameBlank:undefined}})
+  expect(screen.queryByText('CORRECTED')).toBeNull()
+  expect(await screen.findByText('已更新護照資料。')).toBeVisible()
+  call.mockResolvedValueOnce({...document,Given:'CORRECTED'})
+  click('查看護照')
+  expect(await screen.findByText('CORRECTED')).toBeVisible()
+})
+
+it('requires a replacement photo when the current locked passport has no matching attachment', async () => {
+  const current={...ready, PassportVersion:crypto.randomUUID(), Status:'missing', Missing:['passportPhoto'],
+    CanCorrectPassport:true, CanKeepPhoto:false, TicketProgress:'purchased'}
+  const document={Family:'DEMO', Given:'TEST', Nationality:'TW', IssuingCountry:'TW', Number:'TEST0001', Expiry:'2099-03-15'}
+  const call=mount([current])
+  call.mockResolvedValueOnce(document).mockResolvedValueOnce({saved:true}).mockResolvedValueOnce([current])
+  vi.stubGlobal('createImageBitmap',vi.fn().mockResolvedValue({width:1000,height:600,close:vi.fn()}))
+  const ctx=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillRect:vi.fn(),drawImage:vi.fn()} as never)
+  const image=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/jpeg;base64,/9j/2Q==')
+  try {
+    await screen.findByText('Demo-01')
+    click(/Demo-01/); click('查看護照'); await screen.findByText('更正護照'); click('更正護照')
+    expect(screen.queryByLabelText('我已核對原護照照片，與更正後資料相符。')).toBeNull()
+    fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'NEW'}})
+    fireEvent.change(screen.getByLabelText('更正原因'),{target:{value:'證件核對'}})
+    expect(screen.getByRole('button',{name:'確認更正護照'})).toBeDisabled()
+    const input=screen.getByRole('dialog').querySelector('input[type=file]')!
+    fireEvent.change(input,{target:{files:[new File([Uint8Array.of(255,216,255,217)],'synthetic.jpg',{type:'image/jpeg'})]}})
+    await screen.findByText('照片已選好'); click('確認更正護照')
+    await waitFor(()=>expect(call).toHaveBeenCalledTimes(4))
+    expect(call.mock.calls[2][0]).toMatchObject({Action:'passportCorrect', PassportVersion:current.PassportVersion,ImageBase64:'_9j_2Q'})
+    expect(call.mock.calls[2][0]).not.toHaveProperty('KeepPhoto')
+  } finally {ctx.mockRestore(); image.mockRestore(); vi.unstubAllGlobals()}
+})
