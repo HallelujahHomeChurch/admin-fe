@@ -47,17 +47,15 @@ it('shows a single disabled Excel operation if the download is unavailable', asy
   expect(screen.queryByText(/原有票務資料匯出|下載原有 Excel/)).toBeNull()
 })
 
-it('requires creation consent and never offers choosing an arbitrary existing document', async()=>{
+it('starts Google authorization on the first click and never offers choosing an arbitrary existing document', async()=>{
   const beginCreate=vi.fn().mockResolvedValue(undefined)
   const getStatus=vi.fn().mockResolvedValueOnce({state:'unlinked',canManage:true}).mockResolvedValue(connected)
   const page=mount({getStatus,beginCreate})
   await page.open()
   await userEvent.click(await screen.findByRole('button',{name:'建立 Google 試算表'}))
-  const confirm=within(await screen.findByRole('alertdialog'))
-  expect(confirm.getByText(/同意將年會工作名冊持續同步至你的 Google Drive/)).toBeVisible()
-  expect(beginCreate).not.toHaveBeenCalled()
+  expect(beginCreate).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
-  await userEvent.click(confirm.getByRole('button',{name:'確認'}))
   await waitFor(()=>expect(screen.getByRole('link',{name:'開啟試算表'})).toHaveAttribute('href',sheet))
   expect(beginCreate).toHaveBeenCalledOnce()
   expect(screen.queryByRole('button',{name:'建立 Google 試算表'})).toBeNull()
@@ -180,7 +178,6 @@ it.each(['popup-blocked','cancelled'] as const)('keeps Excel available after Goo
   const beginCreate=vi.fn().mockRejectedValue(new AnnualWorkbookActionError(reason))
   await mount({download,beginCreate,getStatus:vi.fn().mockResolvedValue({state:'unlinked',canManage:true})}).open()
   await userEvent.click(await screen.findByRole('button',{name:'建立 Google 試算表'}))
-  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'確認'}))
   expect(await screen.findByRole('alert')).toHaveTextContent(reason==='cancelled'?'已取消 Google 授權。':'瀏覽器封鎖 Google 授權視窗')
   expect(screen.getByRole('button',{name:'建立 Google 試算表'})).toBeEnabled()
   await userEvent.click(screen.getByRole('button',{name:'下載 Excel'}))
