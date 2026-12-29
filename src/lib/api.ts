@@ -161,6 +161,11 @@ export class AdminApi {
       body, signal, method:'POST', cache:'no-store', redirect:'error', retry:false, csrfRetry:false,
     })
   }
+  annualWorkbook(body: unknown,signal: AbortSignal) {
+    return this.request<unknown>('/admin/registrations/annual-workbook', {
+      body, signal, method:'POST', cache:'no-store', redirect:'error', retry:false, csrfRetry:false,
+    })
+  }
   readonly registrationOffice = createRegistrationOfficeClient((path, options) => this.request<unknown>(path, {
     ...options, retry: false, csrfRetry: false,
   }))
