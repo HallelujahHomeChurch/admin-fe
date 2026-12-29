@@ -1875,3 +1875,37 @@ it('limits a scoped stay review to the selected participant even when the origin
   expect(screen.getByRole('button',{name:'核准同房調整'})).toBeDisabled()
   expect(decide).not.toHaveBeenCalled()
 })
+
+it.each(['self','affected','whole','duplicate','moved','missing scope','stale','lost member'])('checks the exact scope of a stay beside a restricted participant (%s)',async mode=>{
+  const other='AAAAAAAA-02',data=roster([person(code),person(other)])
+  const id=entryId(code),subjectId=crypto.randomUUID(),revision=crypto.randomUUID()
+  data.rows[1][1]='限制顯名'
+  data.rows[1][4]='帳號或代辦資格待確認'
+  data.participantRefs={[code]:{entryId:id,subjectId}}
+  const pending={choice:'friends' as const,groupId:crypto.randomUUID(),waitReason:'office' as const}
+  data.stays={[code]:{entryId:id,choice:'office',pending},[other]:{entryId:id,choice:'office'}}
+  const target={position:1,state:'active',subjectId,revision}
+  const hidden={position:2,state:'active',subjectId:mode==='duplicate'?subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}
+  const entry={entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed'}
+  const pendingStay=mode==='whole'?undefined:{...pending,affectedPositions:mode==='affected'?[1,2]:mode==='missing scope'?undefined:[1]}
+  const desk=vi.fn().mockResolvedValueOnce({total:1,rows:[{...entry,participants:[
+    {...target,pendingStay,subjectId:mode==='moved'?crypto.randomUUID():subjectId},hidden
+  ]}]}).mockResolvedValueOnce({total:1,rows:[{...entry,participants:[
+    {...target,revision:mode==='stale'?revision:crypto.randomUUID()},...mode==='lost member'?[]:[hidden]
+  ]}]})
+  const decide=vi.fn().mockResolvedValue(entry),failed=vi.fn(),done=vi.fn()
+  render(<WindowApplication table={data} api={{desk,decide} as unknown as WindowProps['api']} entryId={id}
+    binding={{authorityId:event.authorityId!}} selectedCode={code} expectedSubject={mode==='stale'?undefined:subjectId} onBusy={vi.fn()}
+    close={vi.fn()} failed={failed} done={done}/>)
+  if(mode!=='self'&&mode!=='stale'&&mode!=='lost member'){
+    await waitFor(()=>expect(failed).toHaveBeenCalledOnce())
+    expect(decide).not.toHaveBeenCalled()
+    return
+  }
+  fireEvent.click(await screen.findByRole('button',{name:'核准同房調整'}))
+  expect(screen.queryByText(/限制顯名|AAAAAAAA-02/)).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'確認核准同房調整'}))
+  await waitFor(()=>expect(mode==='self'?done:failed).toHaveBeenCalledOnce())
+  expect(decide).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({subjectId,personRevision:revision,entryVersion:entry.entryVersion}),expect.any(AbortSignal))
+  expect(desk).toHaveBeenCalledTimes(2)
+})

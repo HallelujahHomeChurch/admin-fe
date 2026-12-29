@@ -3,7 +3,7 @@ import { annualRoomManagement } from './annual-room-feature'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { WindowAgent } from './WindowAgent'
 import { Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
 import { registrationId } from './registration-receipts'
@@ -31,7 +31,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
   const region=useRef<HTMLElement>(null)
   const selected=useRef<HTMLDivElement>(null)
   useEffect(()=>{ if (!document.hidden) region.current?.focus() },[])
-  const [entry,show]=useState<Row>()
+  const [entry,show]=useState<Row & {hiddenCount?:number}>()
   useEffect(()=>{
     if(entry && selectedCode && !document.hidden)selected.current?.focus()
   },[entry,selectedCode])
@@ -46,6 +46,25 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
   const people=useMemo(()=>entryRows(table,entryId),[table,entryId])
   const query=useMemo(()=>({authorityId:binding.authorityId,assignmentId:binding.assignmentId,eventId,mode:'live' as const,entryId,page:1,size:1}),[binding.authorityId,binding.assignmentId,eventId,entryId])
   const subjects=useMemo(()=>new Map(people.map(([code])=>[table.participantRefs![code].subjectId,code])),[people,table])
+  const staySubject=onBusy&&!toolsOnly&&selectedCode&&table.stays?.[selectedCode]?.pending?table.participantRefs?.[selectedCode]?.subjectId:undefined
+  // Desk includes restricted participants. Only a scoped personal stay can proceed without their refs.
+  const visibleRow=useCallback((row:Row,hiddenCount=0)=>{
+    const all=row.participants
+    if(hiddenCount&&all?.length!==subjects.size+hiddenCount)throw Error()
+    if(!all||all.length<=subjects.size)return row
+    if(!registrationId(staySubject)||row.state!=='confirmed'||new Set(all.map(p=>p.subjectId)).size!==all.length||
+      new Set(all.map(p=>p.position)).size!==all.length)throw Error()
+    const participants=all.filter(p=>{
+      if(subjects.has(p.subjectId))return true
+      const code=entryId.slice(0,8).toUpperCase()+'-'+String(p.position).padStart(2,'0')
+      if(!registrationId(p.subjectId)||!p.position||!Number.isSafeInteger(p.position)||p.position<1||p.position>100||
+        table.participantRefs?.[code]||!table.rows.some(r=>r[0]===code))throw Error()
+      return false
+    })
+    const target=participants.find(p=>p.subjectId===staySubject)
+    if(!target?.position||!registrationId(target.revision)||!hiddenCount&&!target.pendingStay?.affectedPositions?.includes(target.position))throw Error()
+    return {...row,participants,hiddenCount:all.length-participants.length}
+  },[entryId,staySubject,subjects,table])
   const onError=useRef(failed)
   useEffect(()=>{onError.current=failed},[failed])
   useEffect(()=>{
@@ -53,7 +72,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     active.current=controller
     api.desk(query,controller.signal).then(({rows,total})=>{
       if (controller.signal.aborted) return
-      const row=rows[0]
+      const row=visibleRow(rows[0])
       if (!people.length||subjects.size!==people.length||selectedCode&&!people.some(([code])=>code===selectedCode))throw Error()
       if (row.participants && (row.participants.length!==people.length ||
         new Set(row.participants.map(p=>p.subjectId)).size!==people.length ||
@@ -77,7 +96,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       show(row)
     }).catch(error=>{if(!controller.signal.aborted) onError.current(failure(error,'無法核對報名資料，請重新查詢名冊。'))})
     return ()=>controller.abort()
-  },[api,query,entryId,selectedCode,expectedSubject,people,subjects])
+  },[api,query,entryId,selectedCode,expectedSubject,people,subjects,visibleRow])
   const [duplicateChecked,verified]=useState(false)
   const needsReview=individual?.reapply && decision==='approve' && !duplicateChecked
   const cancel=entry?.state==='cancel_pending'
@@ -86,7 +105,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     const signal=active.current!.signal
     const {rows,total}=await api.desk(query,signal)
     signal.throwIfAborted()
-    const fresh=rows[0]
+    const fresh=entry?.hiddenCount?visibleRow(rows[0],entry.hiddenCount):rows[0]
     if(document.hidden||!(Date.parse(table.until)>Date.now())||total!==1||rows.length!==1||fresh.mode!=='live'||
       fresh.entryId!==entryId||!registrationId(fresh.entryVersion)||fresh.participants?.length!==subjects.size||
       new Set(fresh.participants.map(p=>p.subjectId)).size!==subjects.size||
@@ -97,6 +116,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
   async function submit() {
     const signal=active.current?.signal
     if (needsReview || busy || !entry || !signal || signal.aborted || !decision || (individual ? entry.state!=='confirmed' && entry.state!=='canceled':!cancel && entry.state!=='pending')) return
+    if(entry.hiddenCount&&(!individual?.room||individual.subjectId!==staySubject))return
     if(individual?.room){
       const request=entry.participants?.find(p=>p.subjectId===individual.subjectId)?.pendingStay
       if(!request||!canRejectStay(request)||decision==='approve'&&roomDecision(request).blocked)return
@@ -150,7 +170,8 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     tr("拒絕後仍保留原報名及名額。")}</p>
   return <section ref={region} tabIndex={-1} className="registration-office" aria-label={tr("報名明細")}>
     {single&&entry?.state==='pending'&&<p>{tr('待審查')}</p>}
-    {!single&&<h3>{tr("{0} · 報名明細 · 共 {1} 人", receipt, people.length)}</h3>}
+    {!!entry?.hiddenCount&&<p>{tr('可查看的同筆成員')}</p>}
+    {!single&&!entry?.hiddenCount&&<h3>{tr("{0} · 報名明細 · 共 {1} 人", receipt, people.length)}</h3>}
     {selectedMember&&!onBusy&&<p>{tr('報名表編號')} {receipt} · {tr('目前選取的成員')} {selectedCode}</p>}
     {selectedMember&&annualRoomManagement&&people.length>1&&<p>{tr('同單不代表同房。正式房號請逐晚核對。')}</p>}
     {people.map(([code,name,state,flight,status])=>{
@@ -176,7 +197,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tr("特殊需求　{0}", table.needs[code])}</p>}
       {pendingStay?<><p>{tr("申請改為 {0}",requestLabel(pendingStay,tr,groups))}
         {affected.map(r=>' · '+r[1]+'（'+r[0]+'）')}</p>
-        {entry?.state==='confirmed'&&!decision&&canRejectStay(pendingStay)&&(!expectedSubject||expectedSubject===subjectId)&&
+        {entry?.state==='confirmed'&&!decision&&canRejectStay(pendingStay)&&(!entry.hiddenCount||subjectId===staySubject)&&(!expectedSubject||expectedSubject===subjectId)&&
           registrationId(subjectId)&&registrationId(revision)&&<div className="toolbar-actions">
             {(['reject','approve'] as const).map(choice=><Button key={choice} variant={choice==='reject'?'secondary':'primary'}
               isDisabled={choice==='approve'&&roomDecision(pendingStay).blocked}
@@ -186,7 +207,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
           </div>}
       </>:<>
       {!onBusy && !cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
-      {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
+      {!entry?.hiddenCount&&(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['reject','approve'] as const).map(choice=><Button key={choice} variant={choice==='reject'?'secondary':'primary'} isDisabled={choice==='approve'&&!!person?.pendingStay&&roomDecision(person.pendingStay).blocked}
           onPress={()=>{verified(false);pick({subjectId,personRevision:revision,reapply:person?.state==='reapply_pending',cancelCode:operation==='取消報名'?code:undefined,
             label:name+'（'+code+'）'+tr("的")+tr(operation)});choose(choice)}}>
