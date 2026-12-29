@@ -1,5 +1,15 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "待處理 ({0})": "Pending ({0})",
+  "應退合計": "Total refunds",
+  "應補合計": "Total due",
+  "平台扣款淨額": "Net platform charges",
+  "代訂成行": "Office bookings",
+  "代訂": "Office booking",
+  "護照": "Passport",
+  "收退淨額": "Net payments",
+  "訂票方式": "Booking method",
+  "人員": "Name",
   "部分人員已無法查閱，請重新核對選取名單。": "Some people are no longer available. Check your selection.",
   "海外名單待確認，篩選和人數可能不完整。": "Overseas registrations are pending verification. Filters and counts may be incomplete.",
   "機票資料更新中…": "Updating ticket details\u2026",

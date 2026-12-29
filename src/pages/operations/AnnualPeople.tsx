@@ -430,7 +430,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       </AnnualSearch>
       {!tickets&&<Button variant={filters.待處理?'primary':'secondary'} isDisabled={busy} onPress={()=>{
         filter(filters.待處理?{}:{待處理:'1'});search('');go(1)
-      }}>{tr('待處理')} ({pending.size})</Button>}
+      }}>{compact?tr('待處理 ({0})',pending.size):tr('待處理')+' ('+pending.size+')'}</Button>}
       <div className="annual-ops">
         {tab==='名單'&&overseas&&<OverseasLinks {...overseas}/>}
         {!compact&&tickets&&<div className="annual-ticket-tools-slot" ref={setTicketOpsSlot}/>}

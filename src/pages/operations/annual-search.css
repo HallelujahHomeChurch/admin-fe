@@ -174,3 +174,17 @@
   .annual-window .annual-fee-matrix .fee-person-btn small span:not(.annual-secondary-code){display:block}
   .annual-window .annual-fees .admin-section-card:has(.fee-stats){padding-block:10px}
 }
+@media(max-width:640px){
+  .annual-window .person-grid tbody td:has(.annual-name),
+  .annual-window .annual-fee-matrix .fee-table tbody th:has(.fee-person-btn){padding-inline:6px}
+  .annual-window .annual-fee-matrix .fee-person-btn{padding-inline:0;overflow-wrap:anywhere}
+  .annual-window :is(.person-grid,.annual-fee-matrix):not(.annual-multipage) .hhc-pagination-bar__navigation{display:none}
+}
+@media(max-width:640px){
+  .annual-window .fee-code-separator{display:none}
+  .annual-window .annual-query>.hhc-button{padding-inline:8px}
+}
+@media(max-width:410px){
+  .annual-window:lang(en) .annual-query .annual-filter-label{display:none}
+  .annual-window:lang(en) .annual-query .annual-refine{min-width:44px}
+}

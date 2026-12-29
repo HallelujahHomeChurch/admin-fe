@@ -237,7 +237,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
             <th scope="row" data-sort-excluded="detail">{toolbar ? (
               <button className="annual-name fee-person-btn" aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
                 {names?.get(row.code)?.trim() || row.code}
-                <small>{names?.get(row.code)?.trim()&&<span className={unique(names.get(row.code)!)?'annual-secondary-code':undefined}>{row.code} · </span>}{[tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office' ? tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]) : ''].filter(Boolean).join(' · ')}</small>
+                <small>{names?.get(row.code)?.trim()&&<span className={unique(names.get(row.code)!)?'annual-secondary-code':undefined}>{row.code}<span className="fee-code-separator"> · </span></span>}{[tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office' ? tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]) : ''].filter(Boolean).join(' · ')}</small>
               </button>
             ) : (
               <button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
