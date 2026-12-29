@@ -300,7 +300,7 @@ it('shows all group flight progress but only edits completed group flights for a
   expect(grid.getByText(code)).toBeVisible()
   expect(screen.queryByText('海外連結')).toBeNull()
   expect(overseas).toHaveBeenCalledWith({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId},expect.any(AbortSignal))
-  fireEvent.click(grid.getByText(guests[0].code))
+  fireEvent.click(await grid.findByText(guests[0].code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByRole('button',{name:'護照'}))
   expect(await drawer.findByText(passport.Number)).toBeVisible()
@@ -1779,7 +1779,7 @@ it.each([false,true])('opens the working roster dialog without changing the annu
 
 it('uses a fresh proof and explicit workingRoster request while Google sync is disabled, keeping the table intact',async()=>{
   const data=roster()
-  const active={...event,workingRosterEnabled:true}
+  const active={...event,workingRosterEnabled:true as const}
   const challenge=vi.fn(async()=>crypto.randomUUID())
   const accountWorkbook=vi.fn().mockRejectedValue({status:404})
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},annualWorkbook:accountWorkbook}} as unknown as ReturnType<typeof useAuth>)

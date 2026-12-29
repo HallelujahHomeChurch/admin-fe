@@ -103,15 +103,24 @@ function summaries(result: unknown): Person[] {
   })
 }
 
-export function useAnnualRoster(access: PassportAccess | undefined, table: OfficeTable) {
+export function useAnnualRoster(access: PassportAccess | undefined, table: OfficeTable, keepVisible=false, revoked?:()=>void) {
   const tr = useStaffCopy()
   const visible = useVisibleOffice()
-  const [loaded, show] = useState<Person[]>()
+  const [loaded, show] = useState<{people:Person[];table:OfficeTable}>()
+  const [pending,setPending] = useState(false)
+  const [generation,advance] = useState(0)
+  useLayoutEffect(()=>{
+    if(!loaded||!keepVisible)return
+    const timer=setTimeout(()=>show(undefined),Math.min(120000,Date.parse(loaded.table.until)-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[loaded,keepVisible])
   const [notice, tell] = useState('')
-  const rows = usePassportRows(access ? (loaded ?? []) : [])
+  const rows = usePassportRows(access ? (loaded?.people ?? []) : [])
   const active = useRef<AbortController | null>(null)
   async function load(saved = false, corrected = false) {
-    if (!access || !visible() || active.current) return
+    if (!access || !visible()) return
+    active.current?.abort()
+    setPending(true)
     const request = new AbortController()
     active.current = request
     const {api, event, version, assignment} = access
@@ -124,13 +133,17 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
         ),
       )
       if (request.signal.aborted || !visible()) return
-      show(next)
+      if(!(Date.parse(table.until)>Date.now()))return
+      show({people:next,table})
+      advance(n=>n+1)
       if (saved) tell(corrected ? '已更新護照資料。' : '已更新個人護照期限。')
-    } catch {
+    } catch (error) {
+      if(request.signal.aborted)return
+      if(error&&typeof error==='object'&&'status' in error&&(error.status===401||error.status===403))revoked?.()
       if (!request.signal.aborted)
         fail(saved ? '已儲存，請重新載入清單。' : '無法讀取護照資料，請重新載入清單。')
     } finally {
-      if (active.current === request) active.current = null
+      if (active.current === request) {active.current = null;setPending(false)}
     }
   }
   function fail(message: string) {
@@ -143,14 +156,15 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   const enabled = !!access
   // Silent renewals replace the table without remounting the annual desk.
   useLayoutEffect(() => {
-    show(undefined)
+    if(!enabled||!keepVisible)show(undefined)
+    setPending(false)
     tell('')
     start()
     return () => {
       active.current?.abort()
       active.current = null
     }
-  }, [enabled,table])
+  }, [enabled,keepVisible,table,access?.api,access?.event,access?.version,access?.assignment])
   const members = new Map(rows.filter((p) => p.Group === member).map((p) => [passportKey(p), p]))
   const groups = new Map(rows.filter((p) => p.Group !== member).map((p) => [passportKey(p), p]))
   function lookup(code: string) {
@@ -175,6 +189,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
           {p && (
             <PassportDetail
               key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.PassportVersion,p.CanRead,p.CanCreatePassport,p.CanAddPassportPhoto,p.CanCorrectPassport].join('/')}
+              generation={generation}
               passportTab={passportTab}
               {...access}
               p={p}
@@ -191,5 +206,5 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   // not depend on the presence, validity or deadline of a passport.
   const identities = Array.from(groups.values(), ({Entry, Subject, Code, Name, GroupLabel}) =>
     ({Entry, Subject, Code, Name, GroupLabel}))
-  return {groups, identities, lookup, detail, message, reload:()=>load(), loading: !!access && !loaded && !notice}
+  return {groups, identities, lookup, detail, message, reload:()=>load(), complete:!access||loaded?.table===table&&!pending, loading: !!access && (pending||loaded?.table!==table&&!notice)}
 }

@@ -35,7 +35,8 @@ function validCase(value:OfficeCase) {
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
   passportNames?:Record<string,PassportNameParts>
-  participantRefs?:Record<string,{entryId:string;subjectId:string;review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
+  emergencyDeferred?:boolean
+  participantRefs?:Record<string,{emergencyRevision?:string;entryId:string;subjectId:string;review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
@@ -94,11 +95,13 @@ export function validExtras(table:OfficeTable) {
   if (table.view==='roster' && (codes.size!==table.rows.length ||
       table.rows.some(([code])=>!code || code.trim()!==code))) return false
   const refs=table.participantRefs
+  if(table.emergencyDeferred && (table.view!=='roster'||table.emergencyContacts))return false
   if(refs!==undefined){
     if(table.view!=='roster'||!refs||typeof refs!=='object'||Array.isArray(refs))return false
     const seen=new Set<string>()
     for(const [code,ref] of Object.entries(refs)){
       if(!codes.has(code)||!registrationId(ref?.entryId)||!registrationId(ref.subjectId)||
+        (ref.emergencyRevision!==undefined&&(!table.emergencyDeferred||!registrationId(ref.emergencyRevision)))||
         (table.stays?.[code]&&table.stays[code].entryId!==ref.entryId))return false
       const key=ref.entryId+ref.subjectId
       if(seen.has(key))return false

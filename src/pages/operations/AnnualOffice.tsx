@@ -49,6 +49,8 @@ function ticketHold(p:Person) {
 }
 
 export type AnnualOfficeProps={
+  readContact?:import('./EmergencyContact').ReadContact
+  revoked?:()=>void
   itinerary?:ItineraryAccess
   passports?:PassportAccess
   overseas?:Omit<PassportAccess,'endsAt'>&{deadline?:string}

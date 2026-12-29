@@ -1,6 +1,6 @@
 import { AlertDialog, Button, Checkbox, Field, Input, Modal } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff, X } from 'lucide-react'
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import {
@@ -68,6 +68,7 @@ export type TicketWork = {
 }
 
 type Props = {
+  latestRevision?:string|null
   resume?: TicketWork
   capture?: Ref<() => TicketWork | undefined>
   person: Registration
@@ -82,7 +83,7 @@ type Props = {
 }
 
 export function TicketRegistrationDialog({
-  resume, capture,
+  resume, capture, latestRevision,
   person,
   groups,
   title,
@@ -144,6 +145,12 @@ export function TicketRegistrationDialog({
     return () => window.removeEventListener('beforeunload', warn)
   }, [adding, compare, invalidAmount, missingPayer])
   useEffect(() => () => clearTimeout(timer.current), [])
+  useLayoutEffect(()=>{
+    if(latestRevision===undefined||latestRevision===current.current.revision||flight.current||finishId.current)return
+    clearTimeout(timer.current)
+    ask(undefined)
+    setStatus('conflict')
+  },[latestRevision])
 
   async function flush() {
     clearTimeout(timer.current)

@@ -1,9 +1,9 @@
-import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
+import {useContext,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
 import {keyOf,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
 import type {ItineraryAccess} from './ItineraryDesk'
 import type {OfficeTable} from './office-rows'
-import {useVisibleOffice} from './office-session'
+import {OfficeClock,useVisibleOffice} from './office-session'
 import {useDeskAccess} from './useOfficeAccess'
 import {registrationFailureStatus,registrationId} from './registration-receipts'
 import {useOfficeCooldown} from './useOfficeCooldown'
@@ -45,17 +45,23 @@ export function ticketRestriction(p?:Registration){
   }
 }
 
-export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void){
+export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void,revoked?:()=>void){
   const {api:account}=useAuth()
   const visible=useVisibleOffice()
+  const clock=useContext(OfficeClock)
   const {waiting,stop}=useOfficeCooldown()
   const [data,show]=useState<ReturnType<typeof travelers>>()
   const [error,fail]=useState('')
   const active=useRef<AbortController|null>(null)
+  const reading=useRef<AbortController|null>(null)
+  const deferred=useRef(false)
+  const [revision,update]=useState(0)
+  const [refreshing,refresh]=useState(false)
   const batchRetry=useRef<{payload:string;id:string}|undefined>(undefined)
   function clear(hidden=false){
     if(!hidden)discard()
     batchRetry.current=undefined
+    deferred.current=false
     active.current?.abort()
     active.current=null
     show(undefined)
@@ -65,17 +71,28 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
   async function request(action:Write|'tickets'|'exportSelected'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[]){
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     const {authorityId,eventId,eventVersion,assignmentId}=event
-    if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current||waiting('ticketDesk')||waiting('summary'))throw Error()
+    if(waiting('roster')||waiting('ticketDesk')||waiting('summary'))throw Error()
+    if(action!=='tickets'&&reading.current&&active.current===reading.current){
+      reading.current.abort()
+      active.current=null
+      deferred.current=true
+    }
+    if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current)throw Error()
     const controller=new AbortController()
     active.current=controller
+    if(action==='tickets')reading.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
+    // Account issues a roster proof even for tickets. Only the subsequent Office call uses the ticket cooldown.
+    let cooldown:'roster'|'ticketDesk'='roster'
     try{
       const binding={authorityId,eventId,eventVersion,assignmentId}
+      clock?.recordRead()
       const proofId=await issuer.challenge({...binding,action:'roster'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
       const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form}}
+      cooldown='ticketDesk'
       const result=await api.officeView(body,signal)
       signal.throwIfAborted()
       if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
@@ -89,29 +106,72 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     }catch(e){
       if(!controller.signal.aborted){
         const status=registrationFailureStatus(e)
-        if(status===401||status===403)clear()
-        else stop('ticketDesk',e)
+        if(status===401||status===403){clear();revoked?.()}
+        else stop(cooldown,e)
       }
       throw e
     }finally{
-      if(active.current===controller)active.current=null
+      if(reading.current===controller)reading.current=null
+      if(active.current===controller){
+        active.current=null
+        if(deferred.current){
+          deferred.current=false
+          update(n=>n+1)
+        }
+      }
     }
   }
   async function reload(){
+    if(active.current){
+      if(!reading.current)deferred.current=true
+      return
+    }
     fail('')
-    try{show(await request('tickets'))}catch{fail('無法載入機票資料，請重新查詢。')}
+    refresh(true)
+    const result=request('tickets')
+    const signal=reading.current?.signal
+    try{
+      const rows=await result
+      if(!signal?.aborted)show(rows)
+    }catch{
+      if(!signal?.aborted||!active.current)fail('無法載入機票資料，請重新查詢。')
+    }finally{if(!reading.current)refresh(false)}
   }
-  const load=useEffectEvent(reload)
+  const load=useEffectEvent(()=>{
+    if(!visible())return
+    const delay=Math.max(clock?.nextAutomaticRead()??0,waiting('roster')*1000,waiting('ticketDesk')*1000)
+    if(delay){
+      fail('查詢次數較多，請'+Math.ceil(delay/1000)+' 秒後再試。')
+      return
+    }
+    void reload()
+  })
   // Avoid overlapping the passport roster with both time-limited ticket queries.
   const ready=!loading
   const {eventId,eventVersion}=table
   useLayoutEffect(()=>{
-    if(ready&&!active.current)void load()
-  },[ready,eventId,eventVersion,event.authorityId,event.assignmentId])
+    if(ready)void load()
+    return ()=>{
+      if(reading.current&&active.current===reading.current){
+        reading.current.abort()
+        reading.current=null
+        active.current=null
+      }
+    }
+  },[ready,revision,table,event.authorityId,event.assignmentId])
   useLayoutEffect(()=>{
     show(undefined)
-    return ()=>{active.current?.abort();active.current=null;batchRetry.current=undefined}
+    return ()=>{deferred.current=false;active.current?.abort();active.current=null;batchRetry.current=undefined}
   },[eventId,eventVersion,event.authorityId,event.assignmentId])
+  // Only a shorter trip grant needs its own renewal. Longer grants follow the new roster and verified identities.
+  useEffect(()=>{
+    if(!ready||!data)return
+    const until=Date.parse(data.until)
+    const remaining=until-Date.now()
+    if(until>=Date.parse(table.until)||remaining<=20000)return
+    const timer=setTimeout(load,remaining-15000)
+    return ()=>clearTimeout(timer)
+  },[data,ready,table.until])
   const expire=useEffectEvent(clear)
   useEffect(()=>{
     if(!data)return
@@ -134,5 +194,5 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     if(!event.canExportTickets || !rows.length || rows.length>50 || new Set(rows.map(keyOf)).size!==rows.length)throw Error()
     return request('exportSelected',undefined,undefined,undefined,rows.map(({entryId,subjectId,revision})=>({entryId,subjectId,revision})))
   }
-  return {data,error,reload,save,registerBatch,exportSelected}
+  return {data,error,refreshing,reload,save,registerBatch,exportSelected}
 }

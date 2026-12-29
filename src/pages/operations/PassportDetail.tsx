@@ -33,12 +33,14 @@ export function PassportDetail({
   endsAt,
   p,
   passportTab,
+  generation,
   busy,
   fail,
   reload,
 }: PassportAccess & {
   p: Person
   passportTab?: boolean
+  generation?: number
   busy: (value: boolean) => void
   fail: (message: string) => void
   reload: (corrected?: boolean) => Promise<void>
@@ -144,13 +146,15 @@ export function PassportDetail({
     select('passportRead')
     void run('passportRead')
   }
-  const onEnter = useEffectEvent(read)
+  const onEnter = useEffectEvent(()=>{
+    if(!editing&&!working&&(!selected||selected==='passportRead'))read()
+  })
   useEffect(() => {
     if (!passportTab || !p.CanRead) return
     // Defer until the active tab survives StrictMode setup and cleanup.
     const id = setTimeout(onEnter, 0)
     return () => clearTimeout(id)
-  }, [passportTab, p.CanRead, p.Revision])
+  }, [passportTab, p.CanRead, p.Revision,generation])
   useLayoutEffect(() => () => {
     if(active.current){
       active.current.abort()
