@@ -11,6 +11,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "名單暫時無法讀取，請重新查詢。": "The roster is temporarily unavailable. Try again.",
   "核對原單": "Review original",
   "請核對報名編號及整單申請。": "Check the registration number and the whole application.",
+  "排序僅限本頁": "Sorting applies to this page only",
   "報名審核": "Registration review",
   "重查審核名單": "Reload review queue",
   "請{0} 秒後再試。": "Try again in {0} seconds.",

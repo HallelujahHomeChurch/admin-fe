@@ -18,7 +18,8 @@ import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { WindowApplication } from './WindowApplication'
 import { Sheet } from './AnnualGrid'
-import { Button, Modal, PaginationBar, DataTableFrame } from '@hallelujahhomechurch/ui'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
+import { Button, Modal, PaginationBar, DataTableFrame, SortableColumnHeader } from '@hallelujahhomechurch/ui'
 import { AnnualLoading } from './AnnualControls'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
@@ -197,13 +198,21 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   }
   const deskTitle = (row: Row) => annual ? tr('報名編號') + ' ' + row.entryId.slice(0,8).toUpperCase() : row.name
   const reviewTable=useMemo(()=>({eventId,eventVersion,until:event.endsAt,rows:[]}),[eventId,eventVersion,event.endsAt])
+  const columns={entryId:tr('報名編號'),submittedAt:tr('送出時間'),state:tr('報名狀態')}
+  const [sort,setSort]=useState<{key:keyof typeof columns;direction:SortDirection}|null>(null)
   const queue=data&&<>
     <DataTableFrame className="cms-list-frame annual-matrix-frame" footer={data.total>size&&
       <PaginationBar page={page} totalPages={Math.ceil(data.total/size)} countLabel={tr('{0} 筆',data.total)}
         labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={v=>{resetRows();go(v)}}/>}>
-      <table className="data-table" aria-label={tr('報名審核')}>
-        <thead><tr>{['報名編號','送出時間','報名狀態','操作'].map(label=><th key={label} scope="col">{tr(label)}</th>)}</tr></thead>
-        <tbody>{data.rows.map(row=><tr key={row.entryId}>
+      <table className="data-table annual-review-queue" aria-label={tr('報名審核')}>
+        {data.total>size&&<caption>{tr('排序僅限本頁')}</caption>}
+        <thead><tr>{(Object.keys(columns) as (keyof typeof columns)[]).map(key=>
+          <SortableColumnHeader key={key} direction={sort?.key===key?sort.direction:undefined}
+            onSort={()=>setSort(current=>nextSort(current,key))}>{columns[key]}</SortableColumnHeader>)}
+          <th data-sort-excluded="action" scope="col">{tr('操作')}</th>
+        </tr></thead>
+        <tbody>{(sort ? sortTableRows(data.rows,row=>sort.key==='state'?tr(state[row.state]):
+          sort.key==='submittedAt'?Date.parse(row.submittedAt):row.entryId.slice(0,8),sort.direction,tr.locale):data.rows).map(row=><tr key={row.entryId}>
           <td>{row.entryId.slice(0,8).toUpperCase()}</td><td>{taipei(row.submittedAt,tr.locale)}</td>
           <td>{tr(state[row.state])}</td>
           <td><Button variant="ghost" onPress={()=>access.verify(()=>expand(row))}>{tr('核對原單')}</Button></td>

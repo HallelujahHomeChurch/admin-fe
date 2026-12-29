@@ -157,6 +157,7 @@ it.each(['approve','reject','cancel_pending','confirmed','cancel_person'])('rout
   render(<RegistrationWindows api={api} grants={registrationGrants([])} client={{} as WindowProps['client']} events={[]} assigned back={vi.fn()}/>)
   await click('核對原單')
   await screen.findByText('合成答案')
+  expect(screen.getByRole('button',{name:'返回名冊'})).toBeVisible()
   expect(screen.queryByRole('button',{name:/整單取消|取消報名|代填人|退回資料|移交代辦|同房調整/})).toBeNull()
   if(state==='pending'){
     const choice=mode==='approve'?'核准':'拒絕'
@@ -168,4 +169,19 @@ it.each(['approve','reject','cancel_pending','confirmed','cancel_person'])('rout
   }else expect(decide).not.toHaveBeenCalled()
   expect(officeView).not.toHaveBeenCalled()
   expect(challenge).not.toHaveBeenCalled()
+})
+
+it('sorts only the current review page without issuing another sensitive query',async()=>{
+  const {mount,desk}=fixture()
+  const first={...entry,entryId:'10000000-0000-4000-8000-000000000001'}
+  const last={...entry,entryId:'90000000-0000-4000-8000-000000000002'}
+  desk.mockResolvedValue({rows:[last,first],total:11})
+  mount()
+  await screen.findByRole('table',{name:'報名審核'})
+  const column=screen.getByRole('columnheader',{name:/報名編號/})
+  fireEvent.click(column.querySelector('button')!)
+  expect(screen.getAllByRole('row')[1]).toHaveTextContent('10000000')
+  fireEvent.click(column.querySelector('button')!)
+  expect(screen.getAllByRole('row')[1]).toHaveTextContent('90000000')
+  expect(desk).toHaveBeenCalledOnce()
 })

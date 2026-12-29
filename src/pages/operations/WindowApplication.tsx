@@ -202,6 +202,6 @@ export function WindowApplication({api,table,review,entryId,selectedCode,expecte
         <Button onPress={()=>choose('approve')}>{tr("核准{0}", tr(operationLabel))}</Button>
         <Button variant="danger" onPress={()=>choose('reject')}>{tr("拒絕{0}", tr(operationLabel))}</Button>
       </div> : people.some(row=>row[2]==='待審查') && <p role="alert">{tr("報名已更新，請重新查詢名冊。")}</p>}
-    {(!onBusy||!decision)&&<Button isDisabled={busy} variant="secondary" onPress={close}>{tr(onBusy?'返回個人資料':'返回名冊')}</Button>}
+    {(!onBusy||!decision)&&<Button isDisabled={busy} variant="secondary" onPress={close}>{tr(onBusy&&!review?'返回個人資料':'返回名冊')}</Button>}
   </section>
 }
