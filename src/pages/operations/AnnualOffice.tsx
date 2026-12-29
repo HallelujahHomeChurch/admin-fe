@@ -3,11 +3,11 @@ import {passportKey,useAnnualRoster,type PassportAccess} from './usePassports'
 import {OverseasLinks} from './OverseasLinks'
 import {passportDisplay, passportLabels} from './passport-status'
 import { StatusBadge } from '../../components/StatusBadge'
-import { AnnualMore } from './AnnualControls'
+import { AnnualMore, AnnualUpdating } from './AnnualControls'
 import {ChevronDown,Download} from 'lucide-react'
 import {Sheet} from './AnnualGrid'
 import {AnnualMatrix} from './AnnualMatrix'
-import {useRosterBalances} from './fees/useRosterBalances'
+import {useRosterBalancesState} from './fees/useRosterBalances'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
 import { PersonPanel, TicketRoster } from './ticket-roster'
 import { affiliation, minor, useAffiliation } from './Affiliation'
@@ -146,7 +146,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const journeys=tickets&&itinerary&&itineraryFilter!=='office'
   const journal=useTicketPurchases(tickets&&!journeys || !!(person?.booked&&!person.issued),table,verify)
   const purchase=tickets?journal:undefined
-  const balances=useRosterBalances(table,overview)
+  const {statuses:balances,loading:balancesLoading}=useRosterBalancesState(table,overview)
   const payment=person && journal?.paymentState(person.code)
   const canRelease=payment!=='unknown' && payment!=='outstanding'
   const list=people.filter(p=>rooms?!p.closed&&p.stay&&['已核准','取消待審'].includes(p.row[2]):tickets?
@@ -501,10 +501,9 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     <AnnualMatrix sort={sort} direction={direction} onSort={key=>verify(()=>{
       order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');go(1);search(query)
     })} footer={<>
-    {overview&&documentsList.loading&&<p role="status">{tr('讀取中…')}</p>}
     {!results.length&&!(overview&&(documentsList.loading||documentsList.message))&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{org.clear();type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
     {results.length>5&&purchase?.continueBelow}
-    <PaginationBar page={visible} totalPages={pages} countLabel={results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
+    <PaginationBar page={visible} totalPages={pages} countLabel={overview&&(documentsList.loading||balancesLoading)?<AnnualUpdating/>:overview&&!documentsList.complete?'—':results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
     </>} overview={overview} className={[overview?`annual-overview${fees?'':' without-fees'}`:'',table.affiliations?'with-org':''].join(' ')} headers={overview?
       ['姓名／編號','家族／家園','報名','護照','機票','住宿',...(fees?['費用']:[])].map(k=>tr(k)):[
       tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'同房意願':'購票方式'),

@@ -188,3 +188,9 @@
   .annual-window:lang(en) .annual-query .annual-filter-label{display:none}
   .annual-window:lang(en) .annual-query .annual-refine{min-width:44px}
 }
+
+.annual-updating{display:flex;color:var(--admin-primary-text)}
+@media (prefers-reduced-motion:no-preference){
+  .annual-updating svg{animation:annual-spin 1s linear infinite}
+}
+@keyframes annual-spin{to{transform:rotate(360deg)}}
