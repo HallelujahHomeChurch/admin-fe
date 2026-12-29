@@ -1,4 +1,5 @@
 import {useTicketDraft} from './ticket-draft'
+import {registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import {monitorSummary} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
@@ -101,7 +102,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     const request = new AbortController()
     if (apply) interaction.current = request
     else monitor.current = request
-    watchdog.current??=setTimeout(rejectAccess,5000)
+    watchdog.current??=setTimeout(rejectAccess,registrationRefresh.monitorMs)
     try {
       const { rows } = await (apply ? api.query({}, request.signal):monitorSummary(api,request.signal))
       if (request.signal.aborted) return
@@ -127,7 +128,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
   const scopeId=scope?.eventId
   useEffect(() => {
     if (!scopeId) return
-    const timer = setInterval(poll, 5000)
+    const timer = setInterval(poll, registrationRefresh.monitorMs)
     return () => {
       clearInterval(timer)
       cancel()

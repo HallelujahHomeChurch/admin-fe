@@ -19,6 +19,7 @@ import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
 import './office-sort.css'
 import '../../features/registration/registration.css'
+import {createRegistrationRefresh,registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { SearchInput, Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
@@ -129,6 +130,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const current = useRef<AbortController | null>(null)
   const renewal = useRef<AbortController | null>(null)
   const [retryAt,retryRenewal]=useState(0)
+  const [refresh]=useState(createRegistrationRefresh)
   const inheritedWorkbookOAuth=useContext(AnnualWorkbookOAuthContext)
   const [localWorkbookOAuth]=useState(()=>new AnnualWorkbookOAuthSession())
   const workbookOAuth=inheritedWorkbookOAuth??localWorkbookOAuth
@@ -214,8 +216,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const leaveWorkbook=useEffectEvent(()=>workbookOAuth.cancel(workbookScope))
   const discard = useEffectEvent(() => clear())
   useEffect(() => {
-    function leave() { leaveWorkbook();suspendTable() }
-    function hide() { if (document.hidden) suspendTable() }
+    function leave() { refresh.clear();leaveWorkbook();suspendTable() }
+    function hide() { if (document.hidden){refresh.clear();suspendTable()} }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', leave)
     return () => {
@@ -223,7 +225,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', leave)
     }
-  }, [])
+  }, [refresh])
   function revoke(){clear();onRevoked()}
   const readContact=useCallback<ReadContact>(async(emergency,signal)=>{
     if(!table?.emergencyDeferred || !issuer || !api.officeView || !visibleOffice() || Date.parse(table.until)<=Date.now())throw Error()
@@ -245,7 +247,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       throw error
     }
   },[table,issuer,api,visibleOffice,clock,eventId,eventVersion,authorityId,assignmentId,onRevoked])
-  const renew=useEffectEvent(()=>{
+  const renew=useEffectEvent(async(signal:AbortSignal)=>{
     if(!table||!visibleOffice()||Date.parse(table.until)<=Date.now())return
     // Don't spend a proof when the remaining window cannot fit the eight-second release check.
     const wait=Math.max(waiting('roster')*1000,clock?.nextAutomaticRead()??0)
@@ -254,15 +256,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       retryRenewal(Date.now()+Math.max(wait,1000))
       return
     }
-    void run('roster',false,undefined,undefined,undefined,true)
+    await run('roster',false,undefined,undefined,undefined,true,signal)
   })
   useEffect(()=>{
     if(!modern || table?.view!=='roster')return
     const remaining=Date.parse(table.until)-Date.now()
     if(!retryAt&&remaining<=20000)return
-    const timer=setTimeout(renew,retryAt?Math.max(0,retryAt-Date.now()):remaining-15000)
-    return ()=>clearTimeout(timer)
-  },[modern,table,retryAt])
+    refresh.schedule('renew',retryAt?Math.max(0,retryAt-Date.now()):remaining-registrationRefresh.renewBeforeMs,signal=>renew(signal))
+    return ()=>refresh.invalidate('renew')
+  },[modern,table,retryAt,refresh])
   useEffect(() => {
     if (!table) return
     const until = Math.min(Date.parse(table.until), selected?.result ? Date.parse(selected.result.Until) : Infinity)
@@ -272,7 +274,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false,owner?:AbortSignal) {
     const link=target&&'subjectId' in target?target:undefined
     const expectedState=target&&'expectedState' in target?target.expectedState:undefined
     const targetCode=expectedState?target?.code:undefined
@@ -298,7 +300,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     const controller = new AbortController()
     current.current = controller
     if(renewing)renewal.current=controller
-    const { signal } = controller
+    const signal=owner?AbortSignal.any([owner,controller.signal]):controller.signal
     try {
       if(action==='roster')clock?.recordRead()
       const proofId = await issuer.challenge({...binding,eventId, eventVersion, action}, signal)
@@ -438,12 +440,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   }
   const rosterWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,downloadWorkingRoster}:undefined)
   const [opening,setOpening]=useState(!!openRoster)
-  const loadRoster = useEffectEvent(() => !table && !current.current && run('roster'))
+  const loadRoster = useEffectEvent(async(signal:AbortSignal)=>{
+    setOpening(false)
+    if(!table&&!current.current)await run('roster',false,undefined,undefined,undefined,false,signal)
+  })
   useEffect(() => {
     if (!openRoster) return
-    const timer = setTimeout(() => {setOpening(false);void loadRoster()}, clock?.nextAutomaticRead()??0)
-    return () => clearTimeout(timer)
-  }, [openRoster,clock])
+    refresh.schedule('open',clock?.nextAutomaticRead()??0,signal=>loadRoster(signal))
+    return ()=>refresh.invalidate('open')
+  }, [openRoster,clock,refresh])
   async function inspect(person:NonNullable<typeof selected>) {
     takeOverRenewal()
     if (disabled || !issuer || current.current || !grants.logistics || !grants.documents ||
