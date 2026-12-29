@@ -83,15 +83,21 @@ it('refuses a changed original and requires a fresh list',async()=>{
   expect(screen.queryByText('合成答案')).toBeNull()
   expect(decide).not.toHaveBeenCalled()
 })
-it('keeps a failed bound office lookup in the same desk without silent fallback',async()=>{
-  const {mount,officeView,desk}=fixture(entry,false,'documents')
-  officeView.mockRejectedValueOnce({status:503})
+it.each([409,503])('retries a bound roster with a fresh proof and no fallback after %i',async status=>{
+  const {mount,officeView,desk,challenge,decide}=fixture(entry,false,'documents')
+  const first=crypto.randomUUID(),second=crypto.randomUUID()
+  challenge.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+  officeView.mockRejectedValueOnce({status})
   mount()
-  await screen.findByText(/名單暫時無法讀取/)
+  await screen.findByText(status===409?/名單已異動/:/名單暫時無法讀取/)
   expect(screen.queryByText('重新查詢基本審核名單')).toBeNull()
+  expect(officeView).toHaveBeenCalledOnce()
   await click('查詢工作名單')
   expect(await screen.findByRole('table',{name:'總覽'})).toBeVisible()
+  expect(challenge).toHaveBeenCalledTimes(2)
+  expect(officeView.mock.calls.map(([request])=>request.proofId)).toEqual([first,second])
   expect(desk).not.toHaveBeenCalled()
+  expect(decide).not.toHaveBeenCalled()
 })
 
 it.each([409,429,503])('retries a restricted desk read without any sensitive fallback after status %i',async status=>{
