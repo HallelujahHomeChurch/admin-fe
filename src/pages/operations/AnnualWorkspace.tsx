@@ -11,9 +11,9 @@ export function RosterExport({open}:{open:()=>void}) {
   const tr = useStaffCopy()
 
   const {target}=useContext(AnnualWorkspace)
-  return target ? createPortal(<Button variant="secondary" onPress={open} aria-label={tr("匯出名單")}>
+  return target ? createPortal(<Button variant="secondary" onPress={open} aria-haspopup="dialog" aria-label={tr("匯出名單")}>
     <Download size={17} aria-hidden/><span className="annual-export-label">{tr("匯出名單")}</span>
-  </Button>,target) : <button onClick={open}>{tr("匯出名單")}</button>
+  </Button>,target) : <button aria-haspopup="dialog" onClick={open}>{tr("匯出名單")}</button>
 }
 
 export function DeskSettings({modern,children,open,close}:{
