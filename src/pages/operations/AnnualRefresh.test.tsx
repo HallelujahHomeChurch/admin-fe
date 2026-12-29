@@ -95,10 +95,12 @@ it('keeps the table and original selection through renewals and detects changed 
 it.each([401,403,409,503])('handles roster query status %i inside the authorized desk',async status=>{
   const {mount,officeView,revoked}=setup()
   officeView.mockRejectedValueOnce({name:'OperationsApiError',status})
+  if(status===409) officeView.mockRejectedValueOnce({name:'OperationsApiError',status})
   mount()
   if(status===401||status===403)await waitFor(()=>expect(revoked).toHaveBeenCalledOnce())
   else{
     expect(await screen.findByText(status===409?/名單已異動/:/名單暫時無法讀取/)).toBeVisible()
+    expect(officeView).toHaveBeenCalledTimes(status===409?2:1)
     fireEvent.click(screen.getByText('查詢工作名單'))
     expect(await screen.findByText(code)).toBeVisible()
   }

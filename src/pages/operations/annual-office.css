@@ -8,7 +8,7 @@
 .annual-nav details button{display:block;width:100%;text-align:left;padding:.62rem}
 .annual-desk button:focus-visible,.annual-desk summary:focus-visible{outline:2px solid var(--admin-primary-text);outline-offset:2px}
 .annual-query{margin:1rem 0 .35rem;gap:.5rem}
-.annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-query select,.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
+.annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-query select,.annual-sheet input:not([type=checkbox],[type=radio]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);padding:.5rem .65rem;min-width:0;max-width:100%;min-height:44px;font:inherit}
 .annual-query input:where(:not(.resource-directory-search input,.hhc-search-input input)){flex:1}
 .annual-shortcuts{gap:.25rem;flex-wrap:wrap;margin-bottom:.75rem}
 .annual-shortcuts button,.annual-action,.annual-nav summary,.annual-settings summary{font-size:.93rem;padding:.45rem .65rem;min-height:42px;border-radius:var(--admin-radius-md)}
@@ -31,7 +31,7 @@
 .annual-sheet dd{font-weight:550}
 .annual-sheet label,.annual-sheet section{display:block;margin:.75rem 0}
 .annual-sheet details{padding:.75rem 0}
-.annual-sheet input:not([type=checkbox]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{display:block;width:100%}
+.annual-sheet input:not([type=checkbox],[type=radio]):where(:not(.resource-directory-search input,.hhc-search-input input)),.annual-sheet select{display:block;width:100%}
 .annual-edit-deadline{display:grid;gap:.75rem;max-width:36rem;padding:.25rem 0 1rem;margin-bottom:.75rem;border-bottom:1px solid var(--admin-border)}
 .annual-edit-deadline>*{min-width:0}
 .annual-edit-deadline>button{justify-self:start}
@@ -43,10 +43,6 @@
  .annual-query select{flex:auto}
  .annual-shortcuts{gap:.1rem}
  .annual-shortcuts button{padding:.34rem .42rem}
- .annual-line{grid-template-columns:1fr 1fr auto;gap:.1rem .4rem;font-size:.9rem;padding:.85rem 0}
- .annual-line .annual-name{grid-column:1 / 3;grid-row:1;font-size:1.025rem}
- .annual-line .annual-action{grid-column:3;grid-row:1;min-height:44px}
- .annual-line span:nth-child(4){grid-column:1 / -1}
  .annual-head{display:none}
 }
 .annual-settings{display:grid;gap:.5rem;color:var(--color-ink);overflow-wrap:anywhere}
@@ -438,3 +434,39 @@
 }
 
 .annual-tabs button:enabled { cursor: pointer; }
+
+.annual-member-card,.annual-decision-card,.annual-check-card,.annual-agent-panel{
+  display:grid;gap:12px;min-width:0;padding:14px;margin-block:10px;
+  border:1px solid var(--admin-border);border-radius:var(--admin-radius-lg);
+  background:var(--admin-surface);overflow-wrap:anywhere
+}
+.annual-member-card{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.annual-member-card>:not(.annual-member-card__head,.annual-member-code,.status-badge){grid-column:1/-1}
+.annual-member-card[data-current]{border-inline-start:3px solid var(--admin-primary-text);background:var(--admin-primary-soft)}
+.annual-member-code,.annual-time-hint{font-size:13px;color:var(--hhc-text-muted)}
+.annual-member-facts{display:grid;grid-template-columns:minmax(4rem,auto) minmax(0,1fr);gap:8px 12px;font-variant-numeric:tabular-nums}
+.annual-member-facts dt{color:var(--hhc-text-muted)}
+.annual-member-actions,.annual-decision-actions,.annual-agent-search,.annual-manager-row{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.annual-decision-actions{position:sticky;bottom:0;padding-block:12px;background:var(--admin-surface);border-top:1px solid var(--admin-border);z-index:1}
+.annual-decision-summary{font-weight:650}
+.annual-callout,.annual-rule-hint,.annual-rule-disclosure,.stay-diff-box,.annual-agent-panel{background:var(--admin-surface-well);padding:10px 12px;border-radius:var(--admin-radius-md)}
+.annual-callout{border-inline-start:3px solid var(--admin-primary-text)}
+.annual-callout--warning{background:var(--admin-danger-surface);border-color:var(--admin-border-danger);color:var(--color-danger)}
+.annual-rule-hint,.annual-rule-disclosure{font-size:13px;color:var(--hhc-text-muted)}
+.annual-rule-disclosure summary{cursor:pointer;min-height:44px;line-height:1.5;padding-block:12px;color:var(--hhc-text);font-weight:600}
+.annual-agent-search{align-items:flex-end;width:100%}
+.annual-agent-search label,.annual-manager-row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.annual-agent-search input{width:100%}
+.annual-sheet .registration-office fieldset.annual-agent-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.annual-sheet .registration-office label.annual-check-label{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--admin-control-border);border-radius:var(--admin-radius-md);background:var(--admin-surface);cursor:pointer;min-height:44px}
+.annual-sheet .registration-office label.annual-check-label:has(input:checked){border-color:var(--hhc-primary);background:var(--admin-primary-soft)}
+.annual-sheet .registration-office label.annual-check-label input{margin-top:3px;flex:none;width:1rem;height:1rem}
+.annual-manager-row{padding-block:10px;border-bottom:1px solid var(--admin-border-subtle)}
+.stay-diff-box p+p{margin-top:6px;border-top:1px solid var(--admin-border);padding-top:6px;color:var(--admin-primary-text)}
+@media(max-width:640px){
+ .annual-member-actions button,.annual-decision-actions button,.annual-agent-panel button,.annual-manager-row button{min-height:44px}
+ .annual-member-card{grid-template-columns:minmax(0,1fr) auto}
+ .annual-member-card__head{grid-column:1}
+ .annual-member-card .status-badge{grid-area:1/2}
+ .annual-member-code{grid-column:1/-1}
+}

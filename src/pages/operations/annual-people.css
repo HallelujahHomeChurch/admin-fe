@@ -8,7 +8,7 @@
 .person-grid [data-progress="訂票中"] .status-badge,.person-file [data-progress="訂票中"] .status-badge{background:var(--hhc-info-soft,var(--admin-teal-soft));color:var(--hhc-info,var(--hhc-text))}
 .annual-people .ticket-desk .ticket-work{min-width:0;padding:0}
 .annual-people .ticket-work>.toolbar-actions{justify-content:flex-end;flex-wrap:wrap}
-.annual-people .annual-progress{margin-block:0}
+.annual-people .annual-progress{margin-block:0 8px}
 .annual-ticket-tools-slot{display:contents}
 .annual-flight-anchor{display:none}
 .annual-filter-check{display:inline-flex;align-items:center;gap:6px;font-size:.875rem;min-height:40px}
@@ -84,34 +84,28 @@
 .ticket-batch-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--admin-border-subtle)}
 .person-grid.annual-ticket-grid :is(th,td):first-child{width:44px;min-width:44px;max-width:44px;padding-inline:8px}
 .person-grid.annual-ticket-grid .matrix-action{text-align:right}
+.person-grid:not(.annual-ticket-grid) :is(th,td):first-child{position:sticky;left:0;min-width:10rem;z-index:1;background-color:var(--admin-surface);border-right:1px solid var(--admin-border)}
+.person-grid:not(.annual-ticket-grid) tbody:hover td:first-child{background:linear-gradient(var(--admin-row-hover),var(--admin-row-hover)),var(--admin-surface)}
+.person-grid:not(.annual-ticket-grid) thead{z-index:3}
+.person-grid:not(.annual-ticket-grid) thead th:first-child{background-color:var(--admin-surface-well);z-index:4}
+.person-grid.annual-ticket-grid :is(th,td):nth-child(2){min-width:10rem}
+.person-grid.annual-ticket-grid :is(th,td):is(:first-child,:nth-child(2)){position:sticky;z-index:1;background-color:var(--admin-surface)}
+.person-grid.annual-ticket-grid :is(th,td):first-child{left:0}
+.person-grid.annual-ticket-grid :is(th,td):nth-child(2){left:44px;border-right:1px solid var(--admin-border)}
+.person-grid.annual-ticket-grid .matrix-action button{white-space:nowrap}
+.person-grid.annual-ticket-grid thead{z-index:3}
+.person-grid.annual-ticket-grid thead th:is(:first-child,:nth-child(2)){background-color:var(--admin-surface-well);z-index:4}
 @container (width > 48rem){
-  .person-grid:not(.annual-ticket-grid) :is(th,td):first-child{position:sticky;left:0;min-width:10rem;z-index:1;background-color:var(--admin-surface);border-right:1px solid var(--admin-border)}
-  .person-grid:not(.annual-ticket-grid) tbody:hover td:first-child{background:linear-gradient(var(--admin-row-hover),var(--admin-row-hover)),var(--admin-surface)}
-  .person-grid:not(.annual-ticket-grid) thead{z-index:3}
-  .person-grid:not(.annual-ticket-grid) thead th:first-child{background-color:var(--admin-surface-well);z-index:4}
-  .person-grid.annual-ticket-grid :is(th,td):nth-child(2){min-width:10rem}
-  .person-grid.annual-ticket-grid :is(th,td):is(:first-child,:nth-child(2),:last-child){position:sticky;z-index:1;background-color:var(--admin-surface)}
-  .person-grid.annual-ticket-grid :is(th,td):first-child{left:0}
-  .person-grid.annual-ticket-grid :is(th,td):nth-child(2){left:44px;border-right:1px solid var(--admin-border)}
-  .person-grid.annual-ticket-grid .matrix-action button{white-space:nowrap}
-  .person-grid.annual-ticket-grid :is(th,td):last-child{min-width:7rem;right:0;border-left:1px solid var(--admin-border)}
-  .person-grid.annual-ticket-grid thead{z-index:3}
-  .person-grid.annual-ticket-grid thead th:is(:first-child,:nth-child(2),:last-child){background-color:var(--admin-surface-well);z-index:4}
+  .person-grid.annual-ticket-grid :is(th,td):last-child{position:sticky;right:0;min-width:7rem;border-left:1px solid var(--admin-border);background:var(--admin-surface);z-index:1}
+  .person-grid.annual-ticket-grid thead th:last-child{background:var(--admin-surface-well);z-index:4}
 }
 @container (width <= 48rem){
-  .person-grid .data-table,.person-grid .data-table tbody{display:block;min-width:0}
-  .person-grid thead{display:none}
-  .person-grid .data-table tr{display:grid;grid-template-columns:1fr;gap:6px;padding:14px;border-bottom:1px solid var(--admin-border)}
-  .person-grid.annual-ticket-grid .data-table tr{display:grid;grid-template-columns:26px minmax(0,1fr) auto}
-  .person-grid.annual-ticket-grid .data-table td[data-label]:has(.annual-name)::before{content:none}
-  .person-grid.annual-ticket-grid .matrix-action button{background:var(--admin-teal-soft);padding-inline:10px;min-height:44px}
-  .person-grid .data-table tr>td{white-space:pre-wrap;overflow-wrap:anywhere;border:0;padding:0;min-width:0;height:auto;align-self:center}
-  .person-grid .data-table td[data-label]:not(:has(.annual-name)){grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;text-align:right}
-  .person-grid .data-table tr td[data-label][data-empty=true]{display:none}
-  .person-grid.annual-ticket-grid .data-table tr>td:first-child{width:auto;min-width:0;padding:0}
-  .person-grid .annual-name{max-width:100%;grid-template-columns:minmax(0,1fr)}
-  .person-grid td[data-label]:not(:has(.annual-name))::before{content:attr(data-label);color:var(--hhc-text-muted);flex-shrink:0}
-  .person-grid.annual-ticket-grid tr .matrix-action{grid-column:3;grid-row:1}
+  .person-grid .data-table :is(th,td){padding:5px 10px;font-size:13px;line-height:1.45}
+  .person-grid:not(.annual-ticket-grid) :is(th,td):first-child,
+  .person-grid.annual-ticket-grid :is(th,td):nth-child(2){min-width:7.75rem;max-width:8.75rem}
+  .person-grid.annual-ticket-grid .data-table :is(th,td):first-child{padding-inline:0;text-align:center}
+  .person-grid.annual-ticket-grid :is(th,td):first-child label{min-height:44px;min-width:44px;justify-content:center}
+  .person-grid .annual-name{align-content:center;max-width:100%}
 }
 .hhc-modal.hhc-modal--drawer-right:has(.person-file){width:min(560px,100%);height:100dvh;max-height:100dvh;overflow:hidden}
 .hhc-dialog:has(.person-file){width:100%;height:100%;min-height:0;display:flex;flex-direction:column}

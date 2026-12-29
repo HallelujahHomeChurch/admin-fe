@@ -88,7 +88,7 @@ function GuestEditor({ type, onChange, remove }: {
     </label>
   return <fieldset className="operations-editor-card">
     <legend>{type.labels['zh-Hant'] || tr("新類型")}</legend>
-    {type.typeId === 'spouse' && <p>{tr(spouseNotice)}</p>}
+    {type.typeId === 'spouse' && <p className="annual-rule-hint">{tr(spouseNotice)}</p>}
     <div className="toolbar-actions">
       <label><input type="checkbox" checked={type.enabled} onChange={e => onChange({ enabled:e.target.checked })} /> {tr("允許代報")}</label>
       <label><input type="checkbox" checked={type.remindMembership} onChange={e => onChange({ remindMembership:e.target.checked })} /> {tr("提醒辦會員")}</label>
@@ -109,6 +109,7 @@ function GuestEditor({ type, onChange, remove }: {
         <input type="number" disabled={type.typeId === 'spouse'} min={0} max={99} value={Number.isNaN(type.maxPerEntry) ? '' : type.maxPerEntry}
           onChange={e => onChange({maxPerEntry:e.target.valueAsNumber})}/>
       </label>
+      {type.typeId!=='spouse'&&<small>{tr('0 = 不另設限')}</small>}
     </div>
     <details><summary>{tr("其他語言名稱（選填）")}</summary>
       <div className="operations-form-grid">{label('zh-Hans')}{label('en')}{label('ja')}{label('ko')}</div>
@@ -209,7 +210,7 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
           const changes = differences(tr, t, before)
           return changes.length > 0 && <div key={t.typeId}>
             <h3>{!before && tr("新增 ·") + ' '}{t.labels['zh-Hant']}</h3>
-            {t.typeId === 'spouse' && <p>{tr(spouseNotice)}</p>}
+            {t.typeId === 'spouse' && <p className="annual-rule-hint">{tr(spouseNotice)}</p>}
             <ul>{changes.map(text => <li key={text}>{text}</li>)}</ul>
           </div>
         })}
@@ -218,7 +219,7 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
           <Button isDisabled={busy} onPress={() => run('apply')}>{tr("確認套用家屬設定")}</Button>
         </div>
       </> : <>
-        <p>{tr("順序由小到大。上限填 0 表示不另設限，仍受每筆總人數與活動容量限制。類型儲存後可停用，行為規則無法變更。")}</p>
+        <p className="annual-rule-hint">{tr("順序由小到大。上限填 0 表示不另設限，仍受每筆總人數與活動容量限制。類型儲存後可停用，行為規則無法變更。")}</p>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
           {draft.map((type, i) => <GuestEditor key={type.typeId || i} type={type}
             onChange={patch => { notify(''); setDraft(draft.map((t,j) => i === j ? {...t,...patch} : t)) }}

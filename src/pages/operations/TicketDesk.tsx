@@ -1,5 +1,5 @@
 import {progressLabels} from './ticket-progress'
-import { AnnualLoading,AnnualMore,AnnualRefresh } from './AnnualControls'
+import { type DeskAction, AnnualLoading,AnnualMore,AnnualRefresh } from './AnnualControls'
 import { MessageSquare, Plane } from 'lucide-react'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ticketColumns as columns, verifiedTicketRow, type PassportNameParts } from './passport-name'
@@ -451,6 +451,21 @@ function PassengerDocument({person,read,confirmName,children}:{person:Passenger;
   </section>
 }
 type QueueProps={compact:boolean;refreshList?:()=>void;clearList:()=>void;readDetail:ReadDetail;busy:boolean;renewing:boolean;notice:string;capture:React.Ref<()=>void>;recheckRow?:Props['recheckRow'];preview?:Command;resumeActions?:React.ReactNode;operationScope:string;start?:string;position?:ViewPosition;remember:(p:ViewPosition)=>void;restore?:DraftFields;draftKey:string;initialEdit?:Purchase|null;reconciled:boolean;selectedCodes:string[];desk:Result;focusCode?:string;person?:string;manager:boolean;allowExport?:boolean;run:(c:Command,shortcut?:Purchase|null,rejected?:TicketDraft)=>void;verify:(f:()=>void,delay?:number)=>void}
+function MobileTicketActions({publish,flight,report,open,reconcile}:{
+  publish:(items:DeskAction[])=>void;flight?:string;report?:string;open:()=>void;reconcile:()=>void
+}){
+  const latest=useRef({open,reconcile})
+  useLayoutEffect(()=>{latest.current={open,reconcile}})
+  useLayoutEffect(()=>{
+    publish([
+      ...(flight?[{id:'flights',label:flight,run:()=>latest.current.open()}]:[]),
+      ...(report?[{id:'reconcile',label:report,run:()=>latest.current.reconcile()}]:[]),
+    ])
+    return ()=>publish([])
+  },[publish,flight,report])
+  return null
+}
+
 function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,capture,recheckRow,preview,resumeActions,operationScope,start,position,remember,restore,draftKey,focusCode,initialEdit,desk,reconciled,selectedCodes,person,manager,run:request,verify,allowExport}:QueueProps){
   const tr=useStaffCopy()
   const drafts=useTicketDraft()
@@ -762,7 +777,10 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     return <>
       {panel?.target&&createPortal(editor,panel.target)}
       <div className="annual-flight-anchor" ref={flightPanel}>
-        {tools.toolbarSlot?createPortal(actions,tools.toolbarSlot):<div className="toolbar-actions">{actions}</div>}
+        {tools.compact ? tools.tickets&&tools.setActions&&!busy&&<MobileTicketActions
+          publish={tools.setActions} flight={changeEnabled?flightActionLabel:undefined}
+          report={allowExport?tr('匯出與對帳'):undefined} open={openFlights} reconcile={()=>submit({action:'reconcile'})}/>
+          : tools.toolbarSlot?createPortal(actions,tools.toolbarSlot):<div className="toolbar-actions">{actions}</div>}
       </div>
       {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
         <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>

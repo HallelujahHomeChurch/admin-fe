@@ -134,7 +134,7 @@
   .annual-fees .fee-steps { padding:.6rem .4rem; font-size:.74rem; gap:.2rem; }
   .fee-steps li { flex-direction:column; flex:1; text-align:center; }
   .fee-steps li:not(:last-child)::after { display:none; }
-  .fee-table :is(td,th):not(:first-child):not(:last-child) { display:none; }
+  .fee-table:not(.annual-matrix) :is(td,th):not(:first-child):not(:last-child) { display:none; }
   .fee-table :is(td,th) { padding-inline:.18rem; }
   .fee-table td:last-child { width:36%; }
   .fee-table tbody th button, .fee-form .fee-picks button, .annual-fees :is(input,select) { min-height:44px; }

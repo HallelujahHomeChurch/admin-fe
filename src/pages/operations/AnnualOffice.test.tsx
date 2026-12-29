@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
+import { TicketDesk } from './TicketDesk'
 import { TicketRoster } from './ticket-roster'
 import { AnnualOffice } from './AnnualOffice'
 import { AnnualRooms } from './AnnualRooms'
@@ -1668,7 +1669,7 @@ it('waits for the fresh passport roster before requesting tickets for overseas i
   expect(screen.queryByRole('table')).toBeNull()
   finish([{Entry:id.entryId,Subject:id.subjectId,Group:crypto.randomUUID(),GroupLabel:'測試團',Code:code,Name:'合成旅客'}])
   const grid=within(await screen.findByRole('table'))
-  expect(grid.getByText('已完成登記')).toBeVisible()
+  expect(await grid.findByText('已完成登記')).toBeVisible()
   expect(grid.getByText('合成旅客')).toBeVisible()
   expect(officeView).toHaveBeenCalledOnce()
 })
@@ -1814,4 +1815,73 @@ it('uses a fresh proof and explicit workingRoster request while Google sync is d
     expect(screen.getByText(code)).toBeVisible()
     expect(officeView).toHaveBeenCalledTimes(1)
   }finally{save.mockRestore();vi.unstubAllGlobals()}
+})
+
+it('keeps the compact toolbar scoped to the current tab and opens authorized tools',async()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(max-width: 640px)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+  try{
+    const table=roster()
+    table.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
+    const active={...event,ticketRegistrationEnabled:true,ticketDeskEnabled:true,itineraryEnabled:true}
+    const group={id:crypto.randomUUID(),version:crypto.randomUUID(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}
+    const desk={...active,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),
+      batchId:table.batchId,until:table.until,rows:[{code,name:'合成同名',englishName:'TEST NAME',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[]}]}
+    const api={officeView:async(body:{ticketDesk?:unknown})=>body.ticketDesk?desk:({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+    vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+    const overseas=vi.fn().mockResolvedValue([])
+    const user=userEvent.setup()
+    render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=><TicketDesk api={api} event={active} back={vi.fn()} allowExport/>}
+      overseas={{api:{overseas},event:event.eventId,version:event.eventVersion}} download={vi.fn()}
+      verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+    const more=()=>user.click(screen.getByRole('button',{name:'更多'}))
+    const select=async(name:string)=>user.click(await screen.findByRole('menuitem',{name}))
+    expect(document.querySelectorAll('.annual-ops button')).toHaveLength(3)
+    await user.click(screen.getByRole('button',{name:'匯出名單'}))
+    expect(await screen.findByRole('dialog',{name:'匯出名單'})).toBeVisible()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button',{name:'海外連結'}))
+    expect(await screen.findByRole('dialog')).toBeVisible()
+    expect(overseas).toHaveBeenCalledOnce()
+    await user.keyboard('{Escape}')
+    await user.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+    await more()
+    expect(screen.queryByRole('menuitem',{name:'海外連結'})).toBeNull()
+    await select('管理航班')
+    expect(await screen.findByRole('dialog',{name:'管理航班'})).toBeVisible()
+    await user.keyboard('{Escape}')
+    await more()
+    await select('欄位')
+    expect(await screen.findByRole('dialog',{name:'顯示欄位'})).toBeVisible()
+  }finally{vi.unstubAllGlobals()}
+})
+
+it.each(['生日','聯絡手機'])('isolates a reapplication and only displays a verified birthday column (%s)',async header=>{
+  const table=roster([person(code),person('AAAAAAAA-02'),person(second),person('CCCCCCCC-01')])
+  table.headers=[...headers]
+  table.headers[10]=header
+  table.rows[0][2]='重新報名待審'
+  table.rows[0][10]='1990-05-12'
+  table.rows[1][1]='其他家人'
+  table.rows[2][1]=' 合成同名 '
+  table.rows[3][2]='已取消'
+  const id=entryId(code)
+  const participants=[1,2].map(position=>({position,state:position===1?'reapply_pending':'active',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}))
+  table.participantRefs=Object.fromEntries(participants.map((p,i)=>[table.rows[i][0],{entryId:id,subjectId:p.subjectId}]))
+  const entry={entryId:id,entryVersion:crypto.randomUUID(),state:'confirmed',mode:'live',participants}
+  render(<WindowApplication api={{desk:async()=>({rows:[entry],total:1})} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId}} table={table} entryId={id} selectedCode={code} expectedSubject={participants[0].subjectId}
+    close={vi.fn()} done={vi.fn()} failed={vi.fn()} onBusy={vi.fn()}/>)
+  fireEvent.click(await screen.findByRole('button',{name:'核准重新報名'}))
+  if(header==='生日')expect(screen.getByText('1990-05-12')).toBeVisible()
+  else expect(screen.queryByText('1990-05-12')).toBeNull()
+  expect(screen.getByText(/同名提醒/)).toHaveTextContent(second)
+  expect(screen.queryByText(/CCCCCCCC|其他家人$/)).toBeNull()
+  expect(screen.queryByRole('button',{name:'返回個人資料'})).toBeNull()
+  expect(screen.getByRole('button',{name:'確認核准重新報名'})).toBeDisabled()
+  fireEvent.click(screen.getByLabelText(/已核對本場所有報名資料/))
+  await click('取消')
+  expect(screen.getByText('其他家人')).toBeVisible()
+  expect(screen.getByRole('button',{name:'核准重新報名'})).toHaveFocus()
+  await click('核准重新報名')
+  expect(screen.getByRole('button',{name:'確認核准重新報名'})).toBeDisabled()
 })
