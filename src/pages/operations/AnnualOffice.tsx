@@ -25,21 +25,22 @@ import { Button, PaginationBar, Select } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
 import {progressLabels} from './ticket-progress'
 import { annualFlightLabel } from './annual-flight-copy'
-import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
-import { groupLabels, roomProgress, stayChoices } from './annual-stay'
+import { verifyingParticipant, verifyingLabel, roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type OfficeCase, type OfficeTable } from './office-rows'
+import { groupLabels, roomProgress, stayChoices, canRejectStay } from './annual-stay'
 import './annual-office.css'
+import {AnnualStaySummary} from './AnnualStaySummary'
 import {AnnualPeople} from './AnnualPeople'
 import {AnnualWorkbookDialog,type AnnualWorkbookPort} from './AnnualWorkbookDialog'
 
 type Tab='名單'|'訂票'|'住宿'
-type Person=ReturnType<typeof classify>&{row:string[]}
+type Person=ReturnType<typeof classify>&{row:string[];verifying:boolean}
 const normalize=(value:string)=>value.normalize('NFKC').trim().toLowerCase()
 const nameKey=(value:string)=>normalize(value).replace(/\s+/g,'')
 
 // Registration and room decisions remain on the roster. The ticket desk
 // receives an explanation, never a second way to approve those requests.
 function ticketHold(p:Person) {
-  if(p.row[2]!=='已核准')return p.row[2]
+  if(p.row[2]!=='已核准')return p.verifying?verifyingLabel:p.row[2]
   if(p.tasks.includes('待審核異動')){
     if(p.row[4].includes('改自購待審'))return '改自購待審'
     return p.stay?.pending?'住宿異動待審':'購票方式異動待審'
@@ -90,7 +91,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const guests=[...documentsList.groups.values()]
   const guest=guestKey?documentsList.groups.get(guestKey):undefined
   useLayoutEffect(()=>{if(guestKey&&!guest)selectGuest(undefined)},[guestKey,guest])
-  const people=table.rows.map(row=>({...classify(table,row),row}))
+  const people=table.rows.map(row=>({...classify(table,row),row,verifying:verifyingParticipant(table,row[0],row[2])}))
   const canExport=!!(workbook?.download||workbook?.getStatus)
   const names=new Map<string,number>()
   for(const p of people){
@@ -139,8 +140,6 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const preview=mode==='preview'
   const person=people.find(p=>p.code===focus)
   const detailsFields=[1,7,8,9,10,5,6,11]
-  const entry=person?.stay?.entryId
-  const companions=entry?people.filter(p=>p.stay?.entryId===entry&&p!==person):[]
   const rooms=tab==='住宿',tickets=tab==='訂票',overview=tab==='名單'
   // Check the same journal when an open order is reached via the roster.
   const journeys=tickets&&itinerary&&itineraryFilter!=='office'
@@ -265,20 +264,20 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     verify(()=>{org.clear();setTab('住宿');onTab?.('住宿');onlyGroup(id);filter('全部');type('');search('');go(1);select(undefined)})
   }
   function reviewLabel(p:Person){
-    if(!p.stay||p.restricted||!p.tasks.includes('待審核異動'))return
+    if(p.verifying||!table.participantRefs?.[p.code]||p.restricted||!p.tasks.includes('待審核異動'))return
     if(p.row[2]==='取消待審')return '審核取消申請'
     if(p.row[2]==='重新報名待審')return '審核重新報名'
     if(p.row[2]==='待審查')return '審核報名申請'
     if(table.flightRequests?.[p.code]||p.row[4].includes('改自購待審'))return '審核機票異動'
-    if(annualRoomManagement&&p.stay.pending)return '審核同房調整'
+    if(p.stay?.pending&&canRejectStay(p.stay.pending))return '審核同房調整'
   }
   function action(p:Person) {
     if(p.closed&&!p.chase)return
-    if(rooms)return p.stay?.pending?(['審核','original'] as const):undefined
+    if(rooms)return reviewLabel(p)==='審核同房調整'?(['審核','original'] as const):undefined
     if(p.restricted)return
     const review=reviewLabel(p)
     if(review)return [review,'original'] as const
-    if((scope==='已退件待補正'||scope==='待確認聯絡方式')&&p.stay&&p.tasks.includes(scope))return [scope==='已退件待補正'?'重開補件期限':'變更代填人','tools'] as const
+    if((scope==='已退件待補正'||scope==='待確認聯絡方式')&&table.participantRefs?.[p.code]&&p.tasks.includes(scope))return [scope==='已退件待補正'?'重開補件期限':'變更代填人','tools'] as const
     if(documents&&p.review&&(scope==='待同工核對'||scope==='待核對'))return ['核對','missing'] as const
     if(p.booked&&!p.issued)return [p.record?.kind==='order'?'查原訂單':'查看詳情','details'] as const
     if(p.trackable)return ['處理異動','details'] as const
@@ -305,7 +304,8 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       remember(p)
       if(task[1]==='details'){details(p);return}
       if(task[1]==='original'||task[1]==='tools'){
-        if(p.stay){details(p);original(p.stay.entryId,p.code,task[1]==='tools')}
+        const ref=table.participantRefs?.[p.code]
+        if(ref){details(p);original(ref.entryId,p.code,task[1]==='tools')}
         return
       }
       select(undefined)
@@ -355,6 +355,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     return {code:p.code,name:p.row[1],groups:table.affiliations?.[p.code],state:'blocked' as const,mine:false,tasks:p.tasks,
       status:p.ticket,blockedReason:ticketHold(p),open:(section='profile',records=false)=>verify(()=>details(p,section,records))}
   }
+  const personRef=person&&table.participantRefs?.[person.code]
   const pendingReview=person&&reviewLabel(person)
   const summary=useRef<HTMLDivElement>(null)
   const wasManaging=useRef(false)
@@ -364,19 +365,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   },[application])
   const profile=person&&<>
       <dl>
-        {detailsFields.map(i=><div key={i}><dt>{tr(table.headers[i])}</dt><dd>{person.row[i]?.trim().replace(/^[-—]$/,'')||'—'}</dd></div>)}
-        {companions.length>0&&<div><dt>{tr('一起報名')}</dt><dd>
-          <ul className="annual-companions">{companions.map(p=><li key={p.code}>
-            <button type="button" disabled={personBusy} onClick={()=>{
-              if(!canLeavePurchase()||!discard())return
-              verify(()=>{
-                details(p)
-                summary.current?.focus()
-              })
-            }}>{p.row[1]}{sameName(p)&&' · '+p.code}</button>
-            <StatusBadge>{tr(p.row[2]==='已核准'?'已報名':p.row[2])}</StatusBadge>
-          </li>)}</ul>
-        </dd></div>}
+        {detailsFields.map(i=><div key={i}><dt>{tr(i===5?'活動同行組':table.headers[i])}</dt><dd>{person.row[i]?.trim().replace(/^[-—]$/,'')||'—'}</dd></div>)}
         {table.needs?.[person.code]&&<div><dt>{tr("特殊需求")}</dt><dd>{table.needs[person.code]}</dd></div>}
         {table.emergencyContacts?.[person.code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[person.code].name}</dd></div>
           <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[person.code].phone}</dd></div></>}
@@ -390,14 +379,12 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
         {person.row[4]&&person.row[4]!=='不適用'&&person.row[4]!==person.ticket&&person.row[4]!=='已出票'&&(!table.participantRefs?.[person.code]?.ticketProgress||!/^已(交辦|出票)/.test(person.row[4]))&&<div><dt>{tr('目前狀態')}</dt><dd>{tr(person.row[4])}</dd></div>}
         {table.flightRequests?.[person.code]&&<div><dt>{tr("申請變更")}</dt><dd>{tr(annualFlightLabel(table.flightRequests[person.code]))}</dd></div>}
       </dl>
-      {annualRoomManagement&&person.stay&&<><h4 className="annual-block-title">{tr('住宿')}</h4>
-        <dl><div><dt>{tr('同房意願')}</dt><dd>{tr(stayChoices[person.stay.choice])}</dd></div>
-          {person.stay.groupId&&<div><dt>{tr('有效同房組別')}</dt><dd>
-            <button className="annual-group" onClick={()=>showGroup(person.stay!.groupId!)}>{groups.get(person.stay.groupId)}</button>
-          </dd></div>}
-          {person.stay.pending&&<div><dt>{tr("同房調整待審")}</dt><dd>{tr(stayChoices[person.stay.pending.choice])}{roomIntentLabel(person.stay.pending,tr)} {person.stay.pending.groupId&&groups.get(person.stay.pending.groupId)}</dd></div>}
-          <div><dt>{tr('逐晚配房紀錄')}</dt><dd>{person.stay.room||tr('尚無配房紀錄')}</dd></div>
-        </dl></>}
+      <AnnualStaySummary table={table} code={person.code} busy={personBusy}
+        showGroup={annualRoomManagement?showGroup:undefined} visit={code=>{
+          const other=people.find(p=>p.code===code)
+          if(!other||!canLeavePurchase()||!discard())return
+          verify(()=>{details(other);summary.current?.focus()})
+        }}/>
       {purchase?.payment(person.code,close)}
       {(person.booked&&!person.issued&&(['unknown','outstanding','returned'].includes(payment??'')||person.chase)||
         person.chase&&(person.changed||person.booked)||person.review&&!documents||person.contact&&!person.record||withheld)&&
@@ -526,7 +513,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       const name=<button className="annual-name" ref={results[index]===p?target:undefined} aria-haspopup="dialog" onClick={()=>verify(()=>details(p))}>
           {row[1]}<small>{code} {minor(table.ages?.[code])}</small>
           {sameName(p)&&<small data-attention="true">{tr('同名 · 請核對編號')}</small>}
-          {!overview&&row[2]!=='已核准'&&<small data-attention="true">{tr(row[2])}</small>}
+          {!overview&&row[2]!=='已核准'&&<small data-attention="true">{tr(p.verifying?verifyingLabel:row[2])}</small>}
         </button>
       if(overview){
         const passport=p.tasks.includes('待補護照資料')?(p.row[4]==='待補照片'?'待補照片':'待補件'):p.review?'待同工核對':p.changed?'資料有異動':
@@ -534,7 +521,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
         return <tr key={code}>
           <td>{name}</td>
           <td>{affiliation(table.affiliations?.[code])||'—'}</td>
-          <td>{tr(row[2]==='已核准'?'已報名':row[2])}
+          <td>{tr(row[2]==='已核准'?'已報名':p.verifying?verifyingLabel:row[2])}
             {reviewLabel(p)&&<button className="annual-action" onClick={()=>handle(p)}>{tr(reviewLabel(p)!)}</button>}</td>
           <td data-label={tr('護照')}>{passports&&!p.closed?<>{documentsList.loading?'…':tr(statusFor(code))}
             {['待同工核對','資料有異動','已核對'].includes(passport)&&<small>{tr(passport)}</small>}</>:tr(passport)}</td>
@@ -583,21 +570,21 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       {documentsList.detail(guest,setPersonBusy)}
     </Sheet>}
     {person&&<Sheet title={person.row[1]} code={person.code} busy={personBusy||application?.busy} close={close}>
-      <div className="person-summary" ref={summary} tabIndex={-1}><h4>{tr('報名狀態')}</h4>
-        <StatusBadge>{tr(person.row[2]==='已核准'?'已報名':person.row[2])}</StatusBadge>
-      </div>
+      {(!application||person.row[2]!=='待審查')&&<div className="person-summary" ref={summary} tabIndex={-1}><h4>{tr('報名狀態')}</h4>
+        <StatusBadge>{tr(person.row[2]==='已核准'?'已報名':person.verifying?verifyingLabel:person.row[2])}</StatusBadge>
+      </div>}
       {application?application.content:<>
-        {pendingReview&&<div className="person-review"><Button onPress={()=>canLeavePurchase()&&discard()&&verify(()=>original(person.stay!.entryId,person.code))}>{tr(pendingReview)}</Button></div>}
+        {pendingReview&&personRef&&<div className="person-review"><Button onPress={()=>canLeavePurchase()&&discard()&&verify(()=>original(personRef.entryId,person.code))}>{tr(pendingReview)}</Button></div>}
         {ticketDesk?<>
           {section('profile','個人資料',profile)}
           {(person.row[4]!=='不適用'||person.booked||personSection==='ticket')&&section('ticket','訂票資料',<div ref={setSlot}/>)}
           {section('notes','同工備註',<div ref={setNotesSlot}/>)}
         </>:profile}
-        {!pendingReview&&person.stay&&!person.closed&&!person.restricted&&
+        {!pendingReview&&!person.verifying&&personRef&&!person.closed&&!person.restricted&&
           (person.row[3]==='請辦公室協助訂票'||person.row[3]==='辦公室代訂'||!person.code.endsWith('-01')||person.tasks.includes('已退件待補正'))&&
           <div className="person-actions">
             <Button variant="ghost" onPress={()=>canLeavePurchase()&&discard()&&verify(()=>{
-              setPersonSection('profile');original(person.stay!.entryId,person.code,true)
+              setPersonSection('profile');original(personRef.entryId,person.code,true)
             })}>{tr('更多操作')}</Button>
           </div>}
       </>}

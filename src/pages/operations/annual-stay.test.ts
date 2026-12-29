@@ -1,6 +1,6 @@
 import {currentRoomLabel,requestLabel,validRoom,roomLabel} from './office-rows'
 import { expect,it } from 'vitest'
-import { roomDecision,groupLabels } from './annual-stay'
+import { roomDecision,groupLabels,stayWait,officeReview,canRejectStay } from './annual-stay'
 
 it('keeps invalid and unresolved joins out of approval while allowing rejections',()=>{
   const join={choice:'friends' as const,groupId:'abc'}
@@ -40,4 +40,19 @@ it('prioritizes an expired invitation over the earlier waiting state at the desk
   const label=currentRoomLabel(expired,s=>s)
   expect(label).toContain('已截止，未配對')
   expect(label).not.toContain('等待配對')
+})
+
+it.each([['host','等邀請人完成報名'],['self','等本人處理'],['verifying','已收到，系統核對中']] as const)('identifies a wait for %s without offering approval', (waitReason,label)=>{
+  const pending={choice:'friends' as const,waitReason}
+  expect(roomDecision(pending).blocked).toBe(true)
+  expect(canRejectStay(pending)).toBe(waitReason==='host')
+  expect(requestLabel(pending,v=>v)).toContain(label)
+})
+
+it('uses a legacy pending host flag without inferring office responsibility from a missing reason',()=>{
+  const pending={choice:'friends',awaitingHost:true} as const
+  expect(stayWait(pending)).toBe('等邀請人完成報名')
+  expect(officeReview(pending)).toBe(false)
+  expect(canRejectStay(pending)).toBe(true)
+  expect(stayWait({})).toBe('已收到，待確認')
 })

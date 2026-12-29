@@ -6,16 +6,35 @@ import type { WindowProps } from './RegistrationWindows'
 import type { AnnualEvent } from './EditDeadline'
 import { registrationId } from './registration-receipts'
 import type { OfficeTable } from './office-rows'
-import type { AnnualRoom as Room, AnnualRoomPlan } from '@hallelujahhomechurch/operations-client'
+import type { AnnualRoom as Room, AnnualRoomPlan as Plan } from '@hallelujahhomechurch/operations-client'
 import { groupLabels } from './annual-stay'
 import './annual-rooms.css'
 
-type Occupant=AnnualRoomPlan['people'][number] & {careReview?:boolean}
-type Plan=Omit<AnnualRoomPlan,'people'> & {people:Occupant[]}
+type Occupant=Plan['people'][number]
+const reasons:Record<string,string>={
+  care:'照顧安排待確認',change:'調整待審',cancellation:'取消待審',group:'同組有人待確認',
+  locked:'已鎖房',ineligible:'請其他同工確認資格',capacity:'床位不足',unconfigured:'當晚尚無房間。',vacancy:'保留空位',
+}
+const roles:Record<string,string>={self:'等本人處理',host:'等邀請人完成報名',system:'已收到，系統核對中',office:'等辦公室確認'}
+function carePending(p:Occupant){return p.careReview===true||p.reason==='care'}
+function validSource(p:Occupant,known:boolean){
+  if(typeof p.code!=='string'||!p.code.trim()||p.code.trim()!==p.code||
+    !('source' in p)||p.careReview!==undefined&&typeof p.careReview!=='boolean'||
+    p.reason!==undefined&&(typeof p.reason!=='string'||!Object.hasOwn(reasons,p.reason))||
+    p.actor!==undefined&&(typeof p.actor!=='string'||!Object.hasOwn(roles,p.actor))||
+    p.blocksLock!==undefined&&typeof p.blocksLock!=='boolean')return false
+  if(p.vacancy)return p.source==='vacancy'&&!p.eligible&&!p.draftRoom
+  return p.source===(known?'member':'overseas')
+}
 type Command={action:'rooms'} | ({action:'roomAdd'} & Room) |
  {action:'roomPublish'|'roomDraft';codes:string[];name:string;requiresAccessible:boolean}
 
-export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;api:WindowProps['api'];table:OfficeTable;reload:()=>void;onBusy?:(value:boolean)=>void}) {
+type RoomProps={event:AnnualEvent;api:WindowProps['api'];table:OfficeTable;reload:()=>void;onBusy?:(value:boolean)=>void}
+export function AnnualRooms(props:RoomProps){
+  const {eventId,eventVersion,authorityId,assignmentId}=props.event
+  return <NightlyRooms key={[eventId,eventVersion,authorityId,assignmentId].join('/')} {...props}/>
+}
+function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
   const tr = useStaffCopy()
 
   const [night,date]=useState('')
@@ -32,12 +51,11 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
   const [term,search]=useState('')
   const active=useRef<AbortController|null>(null)
   useEffect(()=>()=>active.current?.abort(),[])
-  const enabled=!!event.roomsEnabled&&!!event.authorityId
-  const byCode=new Map(table.rows.map(r=>[r[0],r[1]]))
-  const states=new Map(table.rows.map(r=>[r[0],r[2]]))
+  const enabled=!!event.roomsEnabled&&!!event.authorityId&&table.eventId===event.eventId&&table.eventVersion===event.eventVersion
+  const byCode=new Map(table.rows.map(([code,name])=>[code,table.participantRefs?.[code]?name:'']))
   const labels=groupLabels(Object.values(table.stays??{}))
   const unique=uniqueAnnualNames(byCode.values())
-  const personLabel=(code:string)=>byCode.get(code)+' · '+code
+  const personLabel=(code:string)=>[byCode.get(code)??tr('海外'),code].filter(Boolean).join(' · ')
   // The server's nightly group may be a party or a single participant.
   // Never merge missing roommate IDs, or display internal party references.
   const members=new Map<string,string[]>()
@@ -49,21 +67,17 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
     if(!members.has(p.groupId))members.set(p.groupId,[])
     members.get(p.groupId)!.push(p.code)
     if(!p.eligible)blockedGroups.add(p.groupId)
-    if(p.careReview)careGroups.add(p.groupId)
+    if(carePending(p))careGroups.add(p.groupId)
     if(p.room||p.draftRoom)placedGroups.add(p.groupId)
   }
   const placed = new Map<string,number>()
   for(const p of plan?.people??[])if(!p.vacancy&&p.room)placed.set(p.groupId,(placed.get(p.groupId)??0)+1)
   function reason(p:Occupant) {
     if (p.vacancy) return tr('保留空位')
-    if (p.careReview) return tr('照顧安排待確認')
-    const stay=table.stays?.[p.code]
-    if (!p.eligible) {
-      if (states.get(p.code)==='取消待審') return tr('取消待審')
-      if (stay?.pending) return tr('調整待審')
-      if (stay && stay.choice!=='office'&&!stay.groupId) return tr('待成組')
-      return tr('請其他同工確認資格')
-    }
+    if (carePending(p)) return tr('照顧安排待確認')
+    if (typeof p.reason==='string')return [tr(reasons[p.reason]),
+      typeof p.actor==='string'&&tr(roles[p.actor])].filter(Boolean).join(' · ')
+    if (!p.eligible) return tr('請其他同工確認資格')
     if (blockedGroups.has(p.groupId)||careGroups.has(p.groupId)) return tr('同組有人待確認')
     return plan?.locked ? tr('已鎖房') : tr('可安排')
   }
@@ -84,12 +98,12 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
       !Array.isArray(next.rooms)||new Set(next.rooms.map(r=>r.name)).size!==next.rooms.length||
       next.rooms.some(r=>typeof r.name!=='string'||!r.name.trim()||!Number.isSafeInteger(r.capacity)||r.capacity<1||typeof r.accessible!=='boolean')||
       !Array.isArray(next.people)||new Set(next.people.map(p=>p.code)).size!==next.people.length||
-      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||p.careReview!==undefined&&typeof p.careReview!=='boolean'||!byCode.has(p.code)&&!p.vacancy))throw Error()
+      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||!validSource(p,byCode.has(p.code))))throw Error()
     const names=new Set(next.rooms.map(r=>r.name))
     for(const p of next.people)if((p.room&&!names.has(p.room))||(p.draftRoom&&!names.has(p.draftRoom)))throw Error()
   }
   async function send(command:Command) {
-    if(document.hidden||active.current||busy||!event.roomsEnabled||!night||!event.authorityId)return
+    if(document.hidden||active.current||busy||!enabled||!night||!event.authorityId||!(Date.parse(table.until)>Date.now()))return
     if(command.action!=='rooms'&&(!plan||plan.locked||plan.night!==night))return
     if(command.action==='roomAdd'&&(!command.name||plan?.rooms.some(r=>r.name===command.name))){
       fail(tr('請輸入當晚尚未使用的房號。'));return
@@ -108,7 +122,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
       if(command.action!=='rooms'&&!plan)throw Error()
       let next=await api.rooms(command.action==='rooms'?{...scope,...command}:{...scope,...command,revision:plan!.revision},controller.signal)
       if(controller.signal.aborted||document.hidden)return
-      if(controller.signal.aborted)return
+      if(!(Date.parse(table.until)>Date.now()))throw Error()
       validate(next)
       if(command.action==='roomAdd'&&!next.rooms.some(r=>r.name===command.name&&r.capacity===command.capacity&&r.accessible===command.accessible&&r.lowFloor===command.lowFloor&&r.nearElevator===command.nearElevator))throw Error()
       if(command.action!=='rooms'&&next.revision===plan?.revision)throw Error()
@@ -126,7 +140,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
         search('')
         next=await api.rooms({...scope,action:'rooms'},controller.signal)
         if(controller.signal.aborted||document.hidden)return
-        if(controller.signal.aborted)return
+        if(!(Date.parse(table.until)>Date.now()))throw Error()
         validate(next)
         const fresh=new Map(next.people.map(p=>[p.code,p]))
         if (next.revision===plan?.revision || command.codes.some(code=>{
@@ -182,6 +196,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
     {plan&&<>
       <div className="room-stats"><p>{tr("{0} · {1} 間 · 保留空位 {2} 位", plan.locked ? tr("已鎖房") : tr("可調整"), plan.rooms.length, plan.people.filter(p=>p.vacancy&&p.room).length)}</p>
       <p>{tr('當晚正式配房 {0} 人，暫配 {1} 人。',plan.people.filter(p=>!p.vacancy&&p.room).length,plan.people.filter(p=>!p.vacancy&&p.draftRoom).length)}</p></div>
+      {plan.people.some(p=>p.blocksLock===true)&&<p role="status">{tr('鎖房前需處理 {0} 人',plan.people.filter(p=>p.blocksLock===true).length)}</p>}
       {plan.locked&&<p>{tr('如需調整，請全域管理員先核對保留床位再解除同房鎖定。')}</p>}
       {!plan.locked&&<details key={plan.revision}><summary>{tr("新增房間")}</summary>
         <form onSubmit={e=>{e.preventDefault();const v=new FormData(e.currentTarget)
@@ -214,7 +229,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
           {[...new Set(visible.filter(p=>!p.vacancy).map(p=>p.groupId))].map(id=>
             <option key={id} value={members.get(id)![0]}>{labels.has(id)?labels.get(id)+' · ':''}{members.get(id)!.map(personLabel).join('、')}</option>)}
         </select></label>
-        {selected.map(p=><p key={p.code}>{personLabel(p.code)} · {reason(p)} {table.needs?.[p.code]} · {tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'}</p>)}
+        {selected.map(p=><p key={p.code}>{personLabel(p.code)} · {reason(p)} {byCode.get(p.code)&&table.needs?.[p.code]} · {tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'}</p>)}
         {blocked&&<p role="status">{tr("組內有成員待審或無權安排，請先核對整組資格。")}</p>}
         {careBlocked&&<p role="status">{tr('請先確認照顧安排，再安排房間。')}</p>}
       </>}
