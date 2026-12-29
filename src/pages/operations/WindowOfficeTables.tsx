@@ -319,7 +319,18 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       }
       const peopleOnly=modern&&event?.ticketRegistrationEnabled&&(!event.boundAnnualOffice||event.itineraryEnabled)&&grants.documents&&action==='roster'&&!command&&!link
       const deferEmergency=peopleOnly&&event.emergencyDetailEnabled===true&&event.itineraryEnabled&&event.ticketDeskEnabled
-      const response = await api.officeView({ ...body, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
+      const read=(proofId:string)=>api.officeView!({ ...body, proofId, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
+      // A concurrent edit may invalidate a read. Never replay a command or reuse a proof.
+      const response=await read(proofId).catch(async(error:unknown)=>{
+        if(!modern||action!=='roster'||command||target||preserve||canceled||!error||typeof error!=='object'||!('status' in error)||error.status!==409)throw error
+        signal.throwIfAborted()
+        if(!visibleOffice()||document.hidden||waiting('roster'))throw error
+        clock?.recordRead()
+        const fresh=await issuer.challenge({...binding,eventId,eventVersion,action},signal)
+        signal.throwIfAborted()
+        if(!registrationId(fresh)||fresh===proofId||!visibleOffice()||document.hidden)throw error
+        return read(fresh)
+      })
       const result = action==='tickets' ? ticketTable(response) : response
       signal.throwIfAborted()
       if (result.view !== action || result.eventId !== eventId || result.eventVersion !== eventVersion ||

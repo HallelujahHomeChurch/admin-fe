@@ -1,3 +1,4 @@
+import {uniqueAnnualNames} from './annual-names'
 import {passportLabels, passportDisplay, usePassportRows} from './passport-status'
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
@@ -147,21 +148,17 @@ export function OverseasLinks({
       }
     }
   }
+  function openLinks() {
+    if (busy || open) return
+    setOpen(true)
+    void run('links')
+  }
+  const unique=uniqueAnnualNames(people.map(p=>p.Name))
   return (
     <>
-      <Button
-        variant="secondary"
-        isDisabled={busy}
-        onPress={() => {
-          if (open) close()
-          else {
-            setOpen(true)
-            void run('links')
-          }
-        }}
-      >
+      <Button aria-haspopup="dialog" aria-label={tr('海外連結')} variant="secondary" isDisabled={busy} onPress={open ? close : openLinks}>
         <Link2 size={16} aria-hidden />
-        {tr('海外連結')}
+        <span className="annual-tool-label">{tr('海外連結')}</span>
       </Button>
       {open && (
         <Sheet title={tr('海外連結')} busy={busy} close={close}>
@@ -289,7 +286,7 @@ export function OverseasLinks({
                             </p>
                             {people.map((p) => (
                               <p key={p.Code}>
-                                {p.Code} · {p.Name} · {tr(passportLabels[passportDisplay(p)])} ·{' '}
+                                <span className={unique(p.Name)?'annual-secondary-code':undefined}>{p.Code} · </span>{p.Name} · {tr(passportLabels[passportDisplay(p)])} ·{' '}
                                 {tr(
                                   p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
                                 )}{' '}

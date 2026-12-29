@@ -388,6 +388,9 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
           verify(()=>{details(other);summary.current?.focus()})
         }}/>
       {purchase?.payment(person.code,close)}
+      {(person.booked&&!person.issued&&(['unknown','outstanding','returned'].includes(payment??'')||person.chase)||
+        person.chase&&(person.changed||person.booked)||person.review&&!documents||person.contact&&!person.record||withheld)&&
+      <div className="annual-callout">
       {person.booked&&!person.issued&&<>
         {payment==='unknown'&&<p role="status">{tr('票款尚未核對，請先查帳再解除訂票。')}
           {journal?.error&&<Button isDisabled={!!journal.delay} onPress={journal.retry}>{tr('重新查詢票款')}</Button>}</p>}
@@ -399,6 +402,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       {person.contact&&!person.record&&<p>{tr('請聯絡本人確認購票方式，未確認前請勿代訂。')}</p>}
       {withheld&&<p>{tr('這筆訂票目前僅供查看，請其他有權同工核實原訂單。')}</p>}
       {person.booked&&!person.issued&&person.chase&&<p>{tr('請查證原訂單。若已付款或已購票，請聯絡平台處理變更，不可重複下單。')}</p>}
+      </div>}
       {!person.restricted&&person.record&&(person.contact||person.booked&&!person.issued)&&followUp?followUp(person.code,person.record,orderActions,canRelease):orderActions}
       {person.follow&&person.trackable&&track?.(person.follow)}
       <footer>

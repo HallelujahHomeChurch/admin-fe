@@ -34,28 +34,18 @@
  .annual-ticket-grid .annual-matrix th:is(:first-child,:nth-child(2),:last-child){z-index:4}
  .annual-ticket-grid .annual-matrix td:is(:first-child,.matrix-name,.matrix-action):not(.matrix-receipt){z-index:1}
 }
+.annual-matrix-frame>.hhc-data-table-frame__body{overflow:auto}
+.annual-matrix-frame thead{position:sticky;top:0;z-index:3}
+.annual-overview .annual-matrix :is(th,td):first-child{position:sticky;left:0;background:var(--admin-surface);z-index:1}
 @container(max-width:48rem){
- .annual-matrix{display:block;min-width:0!important}
- .annual-matrix :is(thead,colgroup){display:none}
- .annual-matrix tbody{display:block}
- .annual-matrix tr{display:grid;align-items:center;gap:0 8px;padding:6px 12px;border-bottom:1px solid var(--admin-border-subtle);grid-template-columns:minmax(0,1fr) fit-content(36%) fit-content(27%)}
- .annual-matrix-frame .annual-matrix tbody tr>td{height:auto;padding:0;min-width:0;border:none;font-size:13px;background:none}
- .annual-matrix :is(button,.annual-name,.matrix-action button,.matrix-name>button:first-child){min-height:44px;align-items:center}
- .annual-overview td:is(:nth-child(2),:nth-child(6)){display:none}
- .annual-overview td:nth-child(3){grid-column:2/4;justify-self:end}
- .annual-overview td[data-label]::before{content:attr(data-label) ' ';color:var(--hhc-text-muted)}
- .annual-ticket-grid tr{grid-template-columns:28px minmax(0,1fr) fit-content(32%)}
- .annual-ticket-grid .matrix-action{grid-column:3;grid-row:1}
- .annual-ticket-grid .matrix-flight{grid-column:2;grid-row:2}
- .annual-ticket-grid .matrix-progress{grid-column:3;grid-row:2}
- .annual-ticket-grid .matrix-passport{grid-column:2/-1;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px}
- .annual-ticket-grid .matrix-passport::before{content:attr(data-label);color:var(--hhc-text-muted)}
- .annual-ticket-grid .matrix-toggle{display:block;font-size:12px;color:var(--admin-primary-text)}
- .annual-ticket-grid tbody[data-expanded=false] :is(.matrix-receipt,tr:not(:first-child)){display:none}
- .annual-ticket-grid .matrix-receipt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
- .annual-ticket-grid .matrix-receipt::before{content:attr(data-label);color:var(--hhc-text-muted);flex-shrink:0}
+ .annual-matrix-frame .annual-matrix{min-width:48rem;table-layout:auto}
+ .annual-matrix-frame :is(th,td){font-size:13px;font-variant-numeric:tabular-nums}
+ .annual-matrix-frame button{min-height:44px}
+ .annual-ticket-grid .annual-matrix :is(th,td):first-child:not(.matrix-receipt){position:sticky;left:0;width:44px;min-width:44px;background:var(--admin-surface);z-index:1}
+ .annual-ticket-grid .annual-matrix :is(th:nth-child(2),.matrix-name){position:sticky;left:44px;background:var(--admin-surface);z-index:1}
+ .annual-ticket-grid .annual-matrix :is(th:nth-child(2),.matrix-name),.annual-overview .annual-matrix :is(th,td):first-child{min-width:7.75rem;border-right:1px solid var(--admin-border)}
+ .annual-ticket-grid .annual-matrix thead th:is(:first-child,:nth-child(2)),.annual-overview .annual-matrix thead th:first-child{background:var(--admin-surface-well);z-index:4}
 }
-@container(max-width:48rem){.annual-matrix-frame>.hhc-data-table-frame__body{max-height:none}}
 .annual-matrix-frame .matrix-action,.annual-ticket-grid thead th:last-child{text-align:end}
 .annual-matrix .matrix-name:has(.matrix-note)>button:first-child{display:inline-flex;max-width:calc(100% - 32px);vertical-align:middle}
 .annual-matrix .matrix-note{display:inline-flex;align-items:center;justify-content:center;width:32px;min-height:32px;color:var(--admin-primary-text);vertical-align:middle}

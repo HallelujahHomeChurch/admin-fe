@@ -1,3 +1,4 @@
+import {uniqueAnnualNames} from './annual-names'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState,useEffect,useRef } from 'react'
 import { SearchInput, Button } from '@hallelujahhomechurch/ui'
@@ -53,6 +54,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
   const enabled=!!event.roomsEnabled&&!!event.authorityId&&table.eventId===event.eventId&&table.eventVersion===event.eventVersion
   const byCode=new Map(table.rows.map(([code,name])=>[code,table.participantRefs?.[code]?name:'']))
   const labels=groupLabels(Object.values(table.stays??{}))
+  const unique=uniqueAnnualNames(byCode.values())
   const personLabel=(code:string)=>[byCode.get(code)??tr('海外'),code].filter(Boolean).join(' · ')
   // The server's nightly group may be a party or a single participant.
   // Never merge missing roommate IDs, or display internal party references.
@@ -186,7 +188,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
   return <fieldset disabled={busy} className="annual-plan">
     <div className="room-lookup"><label>{tr("住宿日期（每晚分開安排）")}<input type="date" value={night} onChange={e=>{date(e.target.value);load(undefined);selectGroup('');search('');fail('');receipt('')}}/></label>
     <Button isDisabled={!night||busy} onPress={()=>send({action:'rooms'})}>{tr("查詢房況")}</Button></div>
-    {plan&&<p className="night-context">{tr('同房意願不是配房紀錄。以下僅顯示所選當晚的正式房號與暫配。')}</p>}
+
     {busy&&<p role="status">{tr('正在核對當晚房況…')}</p>}
     {saved&&<p ref={result} tabIndex={-1} role="status">{saved}</p>}
     {error&&<p role="alert">{error} {!plan&&tr('請使用「查詢房況」，確認前不要重送。')}</p>}
@@ -215,7 +217,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
       <div className="annual-night-list">
         {!visible.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
         {visible.map(p=><div key={p.code} data-selected={!p.vacancy&&p.groupId===group}>
-          <strong>{p.vacancy?tr('保留空位'):personLabel(p.code)}</strong>
+          <strong>{p.vacancy?tr('保留空位'):unique(byCode.get(p.code)??'')?<>{byCode.get(p.code)}<span className="annual-secondary-code"> · {p.code}</span></>:personLabel(p.code)}</strong>
           {!p.vacancy&&labels.has(p.groupId)&&<span>{tr('同房組')} {labels.get(p.groupId)} · {tr('整組 {0} 人，當晚實配 {1} 人',members.get(p.groupId)?.length??0,placed.get(p.groupId)??0)} · {tr('符合 {0} 人',matchesByGroup.get(p.groupId)??0)}</span>}
           <p>{tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'} · {reason(p)}</p>
           {!plan.locked&&!p.vacancy&&firstMatch.get(p.groupId)===p.code&&<button type="button" aria-pressed={p.groupId===group} aria-label={tr('選取同住組')+' · '+personLabel(p.code)} onClick={()=>selectGroup(p.groupId)}>{tr('選取整組')} · {members.get(p.groupId)?.length}</button>}
@@ -240,7 +242,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
           {rooms.map(r=><div key={r.name} data-selected={name===r.name}>
             <strong>{r.name} · {tr('可用')} {r.free} {tr('床')} / {r.capacity}</strong>
             <span>{[r.accessible&&tr('無障礙'),r.lowFloor&&tr('低樓層'),r.nearElevator&&tr('近電梯')].filter(Boolean).join(' · ')}</span>
-            <p>{r.occupants.map(p=>p.vacancy?tr('保留空位'):personLabel(p.code)+'（'+tr(p.room===r.name?'正式':'暫配')+'）').join('、')||tr('空房')}</p>
+            <p>{r.occupants.map(p=>p.vacancy?tr('保留空位'):unique(byCode.get(p.code)??'')?<>{byCode.get(p.code)}<span className="annual-secondary-code"> · {p.code}</span></>:personLabel(p.code)+'（'+tr(p.room===r.name?'正式':'暫配')+'）').join('、')||tr('空房')}</p>
             {!plan.locked&&!blocked&&!careBlocked&&codes.length>0&&(r.ok?<button type="button" aria-pressed={name===r.name} onClick={()=>{pick(r.name);ask(false)}}>{tr('選擇房間')} {r.name}</button>:<span>{tr(accessible&&!r.accessible?'不符無障礙需求':'床位不足')}</span>)}
           </div>)}
         </div>
@@ -253,8 +255,8 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
       {!plan.locked&&!blocked&&codes.length>0&&<footer className="night-actions">
           <strong>{night} · {tr('{0} 人',codes.length)} {name&&`→ ${name}`}</strong>
           {confirm&&canSave?<><p>{tr("{0} 將 {1} 安排至 {2}。後續相關異動可能需要人工審核。", night, codes.map(personLabel).join('、'), name)}</p>
-            <Button onPress={()=>send({action:'roomPublish',codes,name,requiresAccessible:accessible})}>{tr("確認正式配房")}</Button>
-            <Button variant="secondary" onPress={()=>ask(false)}>{tr("取消")}</Button></>:<>
+            <Button variant="secondary" onPress={()=>ask(false)}>{tr("取消")}</Button>
+            <Button onPress={()=>send({action:'roomPublish',codes,name,requiresAccessible:accessible})}>{tr("確認正式配房")}</Button></>:<>
             <Button variant="secondary" isDisabled={!canSave} onPress={()=>send({action:'roomDraft',codes,name,requiresAccessible:accessible})}>{tr("儲存暫配")}</Button>
             {selected.some(p=>p.draftRoom)&&<Button variant="ghost" onPress={()=>send({action:'roomDraft',codes,name:'',requiresAccessible:false})}>{tr("清除暫配")}</Button>}
             <Button isDisabled={!canSave} onPress={()=>ask(true)}>{tr("正式配房")}</Button></>}

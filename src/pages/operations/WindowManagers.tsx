@@ -1,3 +1,4 @@
+import { StatusBadge } from '../../components/StatusBadge'
 import { OperationsSearch } from './OperationsSearch'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
@@ -88,19 +89,19 @@ export function WindowManagers({ api, event, feeScope, discard }:Props) {
       {confirm ? <>
         <p>{tr("確定{0} {1}？", confirm.action==='add' ? tr("加入") : tr("移除"), confirm.label)}</p>
         <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票、費用收退及結案。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
-        <Button isDisabled={busy} onPress={()=>run('update')}>{tr("確認{0}", confirm.action==='add' ? tr("加入") : tr("移除"))}</Button>
         <Button isDisabled={busy} variant="secondary" onPress={()=>feeScope?choose(undefined):access.verify(()=>choose(undefined))}>{tr("取消")}</Button>
+        <Button isDisabled={busy} onPress={()=>run('update')}>{tr("確認{0}", confirm.action==='add' ? tr("加入") : tr("移除"))}</Button>
       </> : <>
         {data.managerIds.map(id=>{
           const user=directory.find(u=>u.id===id)
           const label=user?identify(user):id
-          return <p key={id}>{label} {user?.roles.includes('admin')?tr("全域及單場管理員"):tr("單場管理員")}
-            <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>{tr("移除")}</Button></p>
+          return <div className="annual-manager-row" key={id}><span>{label}</span><StatusBadge>{user?.roles.includes('admin')?tr("全域及單場管理員"):tr("單場管理員")}</StatusBadge>
+            <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>{tr("移除")}</Button></div>
         })}
         {!feeScope&&<><OperationsSearch label={tr("姓名或電子郵件")} placeholder={tr("姓名或電子郵件")} disabled={busy} value={keyword} onChange={value=>{search(value);show([])}}/>
         <Button isDisabled={busy||!keyword.trim()} onPress={()=>run('search')}>{tr("搜尋帳號")}</Button>
-        {users.map(u=><p key={u.id}>{identify(u)} {u.roles.includes('admin')?tr("全域管理員"):''}
-          {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</p>)}</>}
+        {users.map(u=><div className="annual-manager-row" key={u.id}><span>{identify(u)}</span>{u.roles.includes('admin')&&<StatusBadge>{tr("全域管理員")}</StatusBadge>}
+          {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</div>)}</>}
       </>}
     </AdminSectionCard>}
   </div>

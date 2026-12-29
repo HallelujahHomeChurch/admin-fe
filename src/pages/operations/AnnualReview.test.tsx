@@ -89,10 +89,12 @@ it.each([409,503])('retries a bound roster with a fresh proof and no fallback af
   challenge.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
   officeView.mockRejectedValueOnce({status})
   mount()
-  await screen.findByText(status===409?/名單已異動/:/名單暫時無法讀取/)
+  if(status===503){
+    await screen.findByText(/名單暫時無法讀取/)
+    expect(officeView).toHaveBeenCalledOnce()
+    await click('查詢工作名單')
+  }
   expect(screen.queryByText('重新查詢基本審核名單')).toBeNull()
-  expect(officeView).toHaveBeenCalledOnce()
-  await click('查詢工作名單')
   expect(await screen.findByRole('table',{name:'總覽'})).toBeVisible()
   expect(challenge).toHaveBeenCalledTimes(2)
   expect(officeView.mock.calls.map(([request])=>request.proofId)).toEqual([first,second])
