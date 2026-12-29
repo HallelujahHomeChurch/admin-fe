@@ -42,7 +42,3 @@ export function useRosterBalancesState(table:OfficeTable,overview:boolean){
   },[api,client,enabled,event,table])
   return {statuses:enabled?statuses:undefined,loading:enabled&&loading}
 }
-
-export function useRosterBalances(table:OfficeTable,overview:boolean){
-  return useRosterBalancesState(table,overview).statuses
-}
