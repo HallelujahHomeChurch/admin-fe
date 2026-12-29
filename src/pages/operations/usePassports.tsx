@@ -110,10 +110,10 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   const [pending,setPending] = useState(false)
   const [generation,advance] = useState(0)
   useLayoutEffect(()=>{
-    if(!loaded)return
-    const timer=setTimeout(()=>show(undefined),Date.parse(loaded.table.until)-Date.now())
+    if(!loaded||!keepVisible)return
+    const timer=setTimeout(()=>show(undefined),Math.min(120000,Date.parse(loaded.table.until)-Date.now()))
     return ()=>clearTimeout(timer)
-  },[loaded])
+  },[loaded,keepVisible])
   const [notice, tell] = useState('')
   const rows = usePassportRows(access ? (loaded?.people ?? []) : [])
   const active = useRef<AbortController | null>(null)
