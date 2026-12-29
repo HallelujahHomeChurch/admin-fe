@@ -1219,7 +1219,7 @@ it.each([true,false])('opens the scoped passport roster from the annual list and
   const active={...event,globalAdmin,eventAdmin:!globalAdmin,assignmentId,passportUntil:'2090-04-02T16:00:00Z',stayChangeUntil:'2090-03-31T16:00:00Z'}
   const overseas=vi.fn().mockResolvedValue([])
   const challenge=vi.fn(async()=>crypto.randomUUID())
-  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas}} as unknown as ReturnType<typeof useAuth>)
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas},profile:{permissions:['operations:registrations:overseas-links']}} as unknown as ReturnType<typeof useAuth>)
   const api={officeView:vi.fn().mockResolvedValue(roster()),query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
   render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
     binding={{authorityId:event.authorityId!,assignmentId}} event={active} eventId={event.eventId}
@@ -1287,17 +1287,17 @@ it('uses the same loading state for the roster and ticket lookup without flashin
   expect(screen.queryByRole('button',{name:'查詢機票名單'})).toBeNull()
 })
 
-it.each(['global','assigned','unassigned','noAuthority'])('allows the first overseas link only after an empty desk loads (%s)',async role=>{
+it.each(['global','assigned','assignedWithoutGrant','unassigned','noAuthority'])('allows the first overseas link only after an empty desk loads (%s)',async role=>{
   const live={...event,annual:true,officeTables:false,stayLocked:false,liveCount:0,phase:'open',closesAt:event.endsAt,
     authorityId:role==='noAuthority'?undefined:event.authorityId,globalAdmin:role==='global'||role==='noAuthority',
-    eventAdmin:role==='assigned',assignmentId:role==='assigned'?crypto.randomUUID():undefined} as AnnualEvent
+    eventAdmin:role.startsWith('assigned'),assignmentId:role.startsWith('assigned')?crypto.randomUUID():undefined} as AnnualEvent
   const overseas=vi.fn().mockResolvedValue([])
-  vi.mocked(useAuth).mockReturnValue({api:{overseas}} as unknown as ReturnType<typeof useAuth>)
+  vi.mocked(useAuth).mockReturnValue({api:{overseas},profile:{permissions:role==='assigned'?['operations:registrations:overseas-links']:[]}} as unknown as ReturnType<typeof useAuth>)
   const api={desk:vi.fn().mockResolvedValue({rows:[],total:0}),query:vi.fn().mockResolvedValue({rows:[live]})} as unknown as WindowProps['api']
   render(<WindowDesk event={live} api={api} grants={{...registrationGrants([]),logistics:true}} back={vi.fn()}/>)
   expect(screen.queryByText('海外連結')).toBeNull()
   await screen.findByText(/正式共 0 筆/)
-  if(role==='unassigned'||role==='noAuthority')expect(screen.queryByText('海外連結')).toBeNull()
+  if(role==='unassigned'||role==='noAuthority'||role==='assignedWithoutGrant')expect(screen.queryByText('海外連結')).toBeNull()
   else {
     await click('海外連結')
     expect(await screen.findByText('建立連結')).toBeVisible()
@@ -1350,7 +1350,10 @@ it('reads the current document on tab entry and verified renewal without disclos
     passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>
   const {rerender}=render(view(table))
-  expect(within(await screen.findByRole('table')).getByText('已提供')).toBeVisible()
+  const grid=within(await screen.findByRole('table'))
+  expect(grid.getByText('已提供')).toBeVisible()
+  expect(grid.queryByText('護照外文別名')).toBeNull()
+  expect(grid.queryByText('ORIGINAL ALIAS')).toBeNull()
   fireEvent.click(screen.getByText(code))
   const drawer=within(await screen.findByRole('dialog'))
   const tab=(name:string)=>fireEvent.click(drawer.getByRole('button',{name}))
@@ -1524,13 +1527,13 @@ it('automatically reads a corrected passport on the existing tab with unchanged 
   let doc={Group:'00000000-0000-0000-0000-000000000000',Entry:id.entryId,Subject:id.subjectId,Code:code,Name:'合成',
     Status:'provided',Revision:crypto.randomUUID(),PassportVersion:crypto.randomUUID(),CanRead:true,CanCorrectPassport:true,CanKeepPhoto:true,
     TicketProgress:'purchased',PassportMode:'booking',PassportUntil:event.endsAt}
-  let result={Family:'SAMPLE',Given:'FIRST',Number:'TEST123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
+  let result={Family:'SAMPLE',Given:'FIRST',PassportAlias:'ORIGINAL ALIAS',Number:'TEST123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
   const overseas=vi.fn(async (q:{Action:string})=>{
     if(q.Action==='passportList')return [doc]
     if(q.Action==='passportRead')return result
     if(q.Action==='passportCorrect'){
       doc={...doc,PassportVersion:crypto.randomUUID()}
-      result={...result,Given:'REVISED'}
+      result={...result,Given:'REVISED',PassportAlias:'UPDATED ALIAS'}
       return {saved:true}
     }
     throw Error()
@@ -1541,12 +1544,16 @@ it('automatically reads a corrected passport on the existing tab with unchanged 
   expect(within(await screen.findByRole('table')).getByText('已提供')).toBeVisible()
   fireEvent.click(screen.getByText(code))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'護照'}))
+  expect(await screen.findByText('ORIGINAL ALIAS')).toBeVisible()
   fireEvent.click(await screen.findByRole('button',{name:'更正護照'}))
   fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'REVISED'}})
+  fireEvent.change(screen.getByLabelText('護照外文別名（選填）'),{target:{value:'UPDATED ALIAS'}})
   fireEvent.change(screen.getByLabelText('更正原因'),{target:{value:'已核對證件'}})
   fireEvent.click(screen.getByLabelText('我已核對原護照照片，與更正後資料相符。'))
   fireEvent.click(screen.getByRole('button',{name:'確認更正護照'}))
   expect(await screen.findByText('REVISED')).toBeVisible()
+  expect(screen.getByText('UPDATED ALIAS')).toBeVisible()
+  expect(screen.queryByText('ORIGINAL ALIAS')).toBeNull()
   expect(screen.queryByText('FIRST')).toBeNull()
   expect(overseas.mock.calls.map(([q])=>q.Action)).toEqual(['passportList','passportRead','passportCorrect','passportList','passportRead'])
 })

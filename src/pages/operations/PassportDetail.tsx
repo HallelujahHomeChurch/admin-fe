@@ -13,6 +13,7 @@ import type {Person, PassportAccess} from './usePassports'
 
 type DocumentFields = {
   PassportName?: string
+  PassportAlias?: string
   NameBlank?: string
   UnsplitName?: string
   NameNeedsCorrection?: boolean
@@ -97,7 +98,7 @@ export function PassportDetail({
           !['Number', 'Expiry', 'Nationality', 'IssuingCountry'].every(
             (k) => typeof data?.[k as keyof DocumentFields] === 'string',
           ) ||
-          !data.Number
+          !data.Number || (data.PassportAlias !== undefined && typeof data.PassportAlias !== 'string')
         )
           throw Error()
         reveal(data)
@@ -173,7 +174,7 @@ export function PassportDetail({
         {tr(passportLabels[passportDisplay(p)])}
         {p.Status==='overdue' && onlyPhotoMissing(p) && <small> · {tr('待補照片')}</small>}
         {p.Status!=='provided'&&p.Status!=='unverified'&&!onlyPhotoMissing(p)&&Array.isArray(p.Missing)&&p.Missing.map(key=>{
-          const reason=new Map([['passportName','請依護照補填英文姓、名'],['passportNumber','護照號碼'],['nationality','國籍'],['issuingCountry','核發國'],['passportExpiry','護照效期無效或已過期'],['shortValidity','活動開始日後效期不足六個月'],['passportPhoto','護照照片']]).get(key)
+          const reason=new Map([['passportName','請依護照補填英文姓、名'],['passportAlias','護照外文別名'],['passportNumber','護照號碼'],['nationality','國籍'],['issuingCountry','核發國'],['passportExpiry','護照效期無效或已過期'],['shortValidity','活動開始日後效期不足六個月'],['passportPhoto','護照照片']]).get(key)
           return reason?<small key={key}> · {tr(reason)}</small>:null
         })}
         {(p.PassportMode === 'booking' || p.PassportMode === 'event') && (
@@ -193,6 +194,7 @@ export function PassportDetail({
         <div className={passportTab ? undefined : 'passport-detail'}>
           <dl>
             <PassportNameRows name={passportName(doc) || doc.Family || doc.Given} parts={passportDocumentParts(doc)} copy={!doc.NameNeedsCorrection} />
+            <div><dt>{tr('護照外文別名')}</dt><dd dir="auto">{doc.PassportAlias || '—'}</dd></div>
             <div><dt>{tr('護照號碼')}</dt><dd>{doc.Number}</dd></div>
             <div><dt>{tr('護照效期')}</dt><dd>{doc.Expiry}</dd></div>
             <div><dt>{tr('國籍')}</dt><dd>{doc.Nationality}</dd></div>

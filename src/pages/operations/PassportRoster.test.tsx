@@ -263,28 +263,31 @@ it('authorizes an exact completed passport correction and reloads the current do
   const PassportVersion=crypto.randomUUID()
   const current={...ready, PassportVersion, CanCorrectPassport:true, CanKeepPhoto:true, TicketProgress:'purchased'}
   const updated={...current, PassportVersion:crypto.randomUUID()}
-  const document={Family:'DEMO', Given:'TEST', Nationality:'TW', IssuingCountry:'TW', Number:'TEST0001', Expiry:'2099-03-15'}
+  const document={Family:'DEMO', Given:'TEST', PassportAlias:'ALIAS BEFORE', Nationality:'TW', IssuingCountry:'TW', Number:'TEST0001', Expiry:'2099-03-15'}
   const call=mount([current])
   call.mockResolvedValueOnce(document).mockResolvedValueOnce({saved:true}).mockResolvedValueOnce([updated])
   await screen.findByText('Demo-01')
   click(/Demo-01/)
   click('查看護照')
   await screen.findByText('更正護照')
+  expect(screen.getByText('ALIAS BEFORE')).toBeVisible()
   click('更正護照')
   expect(screen.getByRole('button',{name:'確認更正護照'})).toBeDisabled()
   fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'CORRECTED'}})
+  fireEvent.change(screen.getByLabelText('護照外文別名（選填）'),{target:{value:'ALIAS AFTER'}})
   fireEvent.change(screen.getByLabelText('更正原因'),{target:{value:'已核對證件'}})
   fireEvent.click(screen.getByLabelText('我已核對原護照照片，與更正後資料相符。'))
   click('確認更正護照')
   await waitFor(()=>expect(call).toHaveBeenCalledTimes(4))
   expect(call.mock.calls[2][0]).toEqual({Action:'passportCorrect',Event:event,Version:version,Assignment:assignment,
     Entry:current.Entry,Subject:current.Subject,Expected:current.Revision,PassportVersion,Operation:expect.any(String),
-    Reason:'已核對證件',KeepPhoto:true,Passport:{...document,Given:'CORRECTED',NameBlank:undefined}})
+    Reason:'已核對證件',KeepPhoto:true,Passport:{...document,Given:'CORRECTED',PassportAlias:'ALIAS AFTER',NameBlank:undefined}})
   expect(screen.queryByText('CORRECTED')).toBeNull()
   expect(await screen.findByText('已更新護照資料。')).toBeVisible()
-  call.mockResolvedValueOnce({...document,Given:'CORRECTED'})
+  call.mockResolvedValueOnce({...document,Given:'CORRECTED',PassportAlias:'ALIAS AFTER'})
   click('查看護照')
   expect(await screen.findByText('CORRECTED')).toBeVisible()
+  expect(screen.getByText('ALIAS AFTER')).toBeVisible()
 })
 
 it('requires a replacement photo when the current locked passport has no matching attachment', async () => {

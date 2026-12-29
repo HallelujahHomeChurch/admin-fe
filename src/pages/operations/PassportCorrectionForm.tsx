@@ -9,6 +9,7 @@ export type CorrectionDocument = {
   Family: string
   Given: string
   NameBlank?: string
+  PassportAlias?: string
   Number: string
   Expiry: string
   Nationality: string
@@ -60,7 +61,7 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
   const locale = useStaffLocale()
   const countries = passportCountries(locale)
   const [document, setDocument] = useState<CorrectionDocument>(() => ({
-    Family: original.Family || '', Given: original.Given || '', NameBlank: original.NameBlank,
+    Family: original.Family || '', Given: original.Given || '', NameBlank: original.NameBlank, PassportAlias: original.PassportAlias || '',
     Number: original.Number, Expiry: original.Expiry, Nationality: original.Nationality, IssuingCountry: original.IssuingCountry,
   }))
   const initial = useRef(document)
@@ -110,7 +111,7 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
   return <form className="passport-detail" autoComplete="off" onSubmit={e => {
     e.preventDefault()
     if (!valid) return
-    const Passport = {...document, NameBlank:document.NameBlank || undefined}
+    const Passport = {...document, NameBlank:document.NameBlank || undefined, PassportAlias:document.PassportAlias?.trim() || undefined}
     save({Passport, Reason:reason.trim(), Operation:operation.current, ...(canKeepPhoto && keep ? {KeepPhoto:true} : {ImageBase64:image})})
   }}>
     <p>{tr('逐項核對護照與照片後儲存更正。')}</p>
@@ -127,6 +128,7 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
         <option value="given">{tr('已確認護照名欄空白')}</option>
       </select>
     </label>
+    <label>{tr('護照外文別名（選填）')}<Input value={document.PassportAlias ?? ''} maxLength={128} disabled={busy} onChange={e => field('PassportAlias', e.target.value)}/></label>
     <label>{tr('護照號碼')}<Input value={document.Number} disabled={busy} maxLength={32} onChange={e => field('Number', e.target.value)}/></label>
     <label>{tr('護照效期')}<input type="date" value={document.Expiry} disabled={busy} onChange={e => field('Expiry', e.target.value)}/></label>
     {countrySelect('Nationality','國籍')}{countrySelect('IssuingCountry','核發國')}
