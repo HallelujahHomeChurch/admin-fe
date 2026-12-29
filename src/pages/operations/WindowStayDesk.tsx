@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
 import { failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
-import { groupLabels,roomDecision,officeReview,stayWait,type RoomIntent } from './annual-stay'
+import { groupLabels,roomDecision,officeReview,canRejectStay,stayWait,type RoomIntent } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
 
 type Request = RoomIntent & {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
@@ -65,7 +65,8 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
   async function decide(){
     const signal=active.current?.signal
     if(busy||!selection||!signal||signal.aborted||document.hidden||rooms?.locked)return
-    const {room:{entryId,entryVersion,revision},decision}=selection
+    const {room:{entryId,entryVersion,revision,pending},decision}=selection
+    if(!pending||!canRejectStay(pending)||decision==='approve'&&roomDecision(pending).blocked)return
     setDecisionResult('')
     working(true);original?.busy(true)
     try {
@@ -107,7 +108,7 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
             {officeReview(room.pending)&&roomDecision(room.pending).label && <p>{tr(roomDecision(room.pending).label)}</p>}
             {selectionChange(room,room.pending,tr) && <p>{selectionChange(room,room.pending,tr)}</p>}</>}
         </div>
-        {room.pending&&officeReview(room.pending)&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
+        {room.pending&&canRejectStay(room.pending)&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
           <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?tr("確認核准調整"):tr("確認拒絕調整")}</Button>
           <Button isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
         </div>:<div className="toolbar-actions">

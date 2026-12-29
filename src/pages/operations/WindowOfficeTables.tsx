@@ -30,7 +30,7 @@ import { registrationId } from './registration-receipts'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { useOfficeAccess } from './useOfficeAccess'
 import { WindowApplication } from './WindowApplication'
-import { documentReady, failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
+import { rosterStatus, documentReady, failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
 import type { WindowProps } from './RegistrationWindows'
 
 const labels = { roster: '報名總表', tickets: '代訂機票', missing: '補件與例外' }
@@ -74,13 +74,14 @@ function checkTicket(roster:Table|undefined,result:Table,row:string[]) {
   return recheck||!!result.deliveryChanged?.includes(row[0])
 }
 function rosterValue(table: Table, row: string[], key: string, tr: (source: string) => string = text => text) {
+  if (key === '2') return tr(rosterStatus(table,row[0],row[2]))
   if (key === '4' && table.flightRequests?.[row[0]]) return tr(row[4].replace(/^已交辦/,'訂票中')) + ' · ' + tr('申請改為') + ' ' + tr(annualFlightLabel(table.flightRequests[row[0]]))
   if (key === 'stay') {
     const stay = table.stays?.[row[0]]
     return stay ? roomLabel(stay,tr) : '—'
   }
   if (key === '3') return tr(annualFlightLabel(row[3]))
-  return ['2','4'].includes(key) ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : row[Number(key)]
+  return key==='4' ? tr(row[4].replace(/^已交辦/,'訂票中')) : row[Number(key)]
 }
 
 export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, workbook, onDecided, onRevoked, fallback }: Scope & {

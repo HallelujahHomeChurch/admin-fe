@@ -13,6 +13,7 @@ import { Studio, type StudioGuard } from './Studio'
 import { eligible, hasStudio } from './StudioApi'
 import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
+import { verifyingEntry, verifyingLabel } from './office-rows'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, Modal, PaginationBar } from '@hallelujahhomechurch/ui'
@@ -178,7 +179,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const basic=data && <>
         <h2>{tr("正式共 {0} 筆", data.total)}</h2>
         {data.rows.map(row => <AdminSectionCard key={row.entryId} title={deskTitle(row)}
-          description={tr(state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + (annual ? '' : ' · ' + row.entryId.slice(0, 8))}>
+          description={tr(verifyingEntry(row)?verifyingLabel:state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + (annual ? '' : ' · ' + row.entryId.slice(0, 8))}>
           {row.answers.length > 0 && <>
             <Button variant="secondary" aria-expanded={expanded === row} onPress={() => {
               if (expanded === row) { access.cancelInteraction(); expand(undefined) }
@@ -189,7 +190,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
               return <p key={i}><strong>{label}</strong>　{flight === value ? value : tr(flight)}</p>
             })}
           </>}
-          {(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
+          {!verifyingEntry(row)&&(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
             <Button onPress={() => confirm({ row, decision: 'approve' })}>{tr("核准{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
             <Button variant="danger" onPress={() => confirm({ row, decision: 'reject' })}>{tr("拒絕{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
           </div>}

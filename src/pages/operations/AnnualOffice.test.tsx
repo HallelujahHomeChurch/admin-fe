@@ -1775,8 +1775,14 @@ it('opens enabled review and nightly allocation from the people desk and returns
   const challenge=vi.fn(async()=>crypto.randomUUID())
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
   const officeView=vi.fn(async({view})=>view==='roster'?data:{...active,until:data.until,rows:[]})
+  const entry={entryId:entryId(code),entryVersion:crypto.randomUUID(),revision:crypto.randomUUID(),choice:'family',
+    groupId:crypto.randomUUID(),state:'confirmed',people:1}
+  const pending={choice:'friends',groupId:crypto.randomUUID(),awaitingHost:true}
+  const stayDesk=vi.fn().mockResolvedValueOnce({rows:[{...entry,pending}],total:1,locked:false})
+    .mockResolvedValue({rows:[{...entry,revision:crypto.randomUUID()}],total:1,locked:false})
+  const decide=vi.fn().mockResolvedValue({...entry,mode:'live'})
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]}),desk:vi.fn().mockResolvedValue({rows:[],total:1}),
-    stayDesk:vi.fn().mockResolvedValue({rows:[],total:0,locked:false})} as unknown as WindowProps['api']
+    stayDesk,decide} as unknown as WindowProps['api']
   render(<WindowDesk event={active} api={api} grants={{...registrationGrants([]),logistics:true,documents:true}} back={vi.fn()} />)
   await click('住宿')
   await click('安排房間')
@@ -1784,6 +1790,16 @@ it('opens enabled review and nightly allocation from the people desk and returns
   await click('關閉')
   await click('同房審核')
   expect(await screen.findByText(/可調整同房/)).toBeVisible()
+  expect(screen.getByRole('button',{name:'核准調整'})).toBeDisabled()
+  await click('拒絕調整')
+  expect(decide).not.toHaveBeenCalled()
+  await click('確認拒絕調整')
+  expect(await screen.findByText(/已拒絕調整，保留原同房安排/)).toBeVisible()
+  expect(decide).toHaveBeenCalledTimes(1)
+  expect(decide.mock.calls[0][0]).toMatchObject({entryId:entry.entryId,entryVersion:entry.entryVersion,
+    stayRevision:entry.revision,decision:'reject',authorityId:event.authorityId})
+  expect(await screen.findByText(/與家人同住/)).toHaveTextContent(entry.groupId.slice(0,8).toUpperCase())
+  expect(screen.queryByText('拒絕調整')).toBeNull()
   await click('正式名單')
   await click('總覽')
   expect(await screen.findByRole('table',{name:'總覽'})).toBeVisible()
@@ -1820,4 +1836,20 @@ it('clears nightly assignments on an event change and never derives a restricted
   view.rerender(<AnnualRooms event={{...event,eventId}} api={api} table={{...data,eventId}} reload={vi.fn()}/>)
   expect(screen.getByLabelText(/住宿日期/)).toHaveValue('')
   expect(screen.queryByText(new RegExp(code))).toBeNull()
+})
+
+it('rechecks initial verification on the live application before offering a decision',async()=>{
+  const data=roster()
+  data.rows[0][2]='待審查'
+  const id=entryId(code)
+  data.participantRefs={[code]:{entryId:id,subjectId:crypto.randomUUID()}}
+  const {original,decide}=await desk(data)
+  original.mockResolvedValue({total:1,rows:[{entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'pending',waitReason:'verifying'}]})
+  await openPerson()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'審核報名申請'}))
+  const application=within(await screen.findByRole('region',{name:'報名明細'}))
+  expect(await application.findByText('已收到，系統核對中')).toBeVisible()
+  expect(within(screen.getByRole('dialog')).queryByText('待審查')).toBeNull()
+  expect(application.queryByRole('button',{name:/核准|拒絕/})).toBeNull()
+  expect(decide).not.toHaveBeenCalled()
 })

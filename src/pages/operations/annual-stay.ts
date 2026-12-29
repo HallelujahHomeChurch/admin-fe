@@ -32,6 +32,10 @@ export function stayWait(intent:RoomIntent) {
 export function officeReview(intent:RoomIntent & Pick<Stay,'choice'>) {
   return intent.waitReason===undefined?!intent.awaitingHost:intent.waitReason==='office'
 }
+// A pending issuer blocks approval, but staff can still decline the request.
+export function canRejectStay(intent:RoomIntent & Pick<Stay,'choice'>) {
+  return intent.waitReason===undefined||intent.waitReason==='office'||intent.waitReason==='host'
+}
 export function roomDecision(intent:RoomIntent & Pick<Stay,'choice'|'groupId'>) {
   if (intent.invitationInvalid) return {blocked:true,label:'邀請碼已失效，請拒絕此申請'}
   if (!officeReview(intent)) return {blocked:true,label:stayWait(intent)}

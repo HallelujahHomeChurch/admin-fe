@@ -1,5 +1,5 @@
 import {roomDecision,type RoomIntent} from './annual-stay'
-import type { components } from '@hallelujahhomechurch/operations-client'
+import type { components, RegistrationWindowDeskRow } from '@hallelujahhomechurch/operations-client'
 import { registrationId } from './registration-receipts'
 import type { PassportNameParts } from './passport-name'
 
@@ -35,7 +35,7 @@ function validCase(value:OfficeCase) {
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
   passportNames?:Record<string,PassportNameParts>
-  participantRefs?:Record<string,{entryId:string;subjectId:string;ticketProgress?:import('./ticket-progress').TicketProgress}>
+  participantRefs?:Record<string,{entryId:string;subjectId:string;waitReason?:'verifying'|'office';ticketProgress?:import('./ticket-progress').TicketProgress}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
@@ -48,6 +48,16 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   emergencyContacts?:Record<string,{name:string;phone:string}>
   needs?:Record<string,string>
   deliveryChanged?:string[]
+}
+export const verifyingLabel='已收到，系統核對中'
+export function verifyingParticipant(table:OfficeTable,code:string,state:string) {
+  return state==='待審查'&&table.participantRefs?.[code]?.waitReason==='verifying'
+}
+export function rosterStatus(table:OfficeTable,code:string,state:string) {
+  return verifyingParticipant(table,code,state)?verifyingLabel:state
+}
+export function verifyingEntry(row:RegistrationWindowDeskRow) {
+  return row.state==='pending'&&'waitReason' in row&&row.waitReason==='verifying'
 }
 export function entryRows(table:OfficeTable,entryId:string) {
   return table.rows.filter(([code])=>table.participantRefs?.[code]?.entryId===entryId)
@@ -141,7 +151,7 @@ export function documentReady(status?:string) {
 export function matchesFilter(table:OfficeTable, row:string[], task:Filter) {
   const stay=table.stays?.[row[0]]
   switch(task) {
-    case '待審': return !!table.flightRequests?.[row[0]] || !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])
+    case '待審': return !!table.flightRequests?.[row[0]] || !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])&&!verifyingParticipant(table,row[0],row[2])
     case '待補照片': return (table.view==='missing'?row[5]:row[4])==='待補照片'
     case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]!=='待補照片' && (row[4]==='待補件'||!!table.documentTasks?.[row[0]]?.includes('missing'))
     case '待核對': return table.view==='missing'?row[6]==='待同工核對':row[4].includes('待同工核對')||!!table.documentTasks?.[row[0]]?.includes('review')

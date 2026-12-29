@@ -1,6 +1,6 @@
 import {StatusBadge} from '../../components/StatusBadge'
 import {useStaffCopy} from '../../preferences/staff-copy'
-import {entryRows,requestLabel,roomLabel,currentRoomLabel,type OfficeTable} from './office-rows'
+import {rosterStatus,entryRows,requestLabel,roomLabel,currentRoomLabel,type OfficeTable} from './office-rows'
 import {groupLabels,officeReview,stayWait} from './annual-stay'
 
 // Names come only from the protected roster. Room groups can span registrations.
@@ -16,7 +16,7 @@ export function AnnualStaySummary({table,code,visit,busy,showGroup}:{
     {(!ref||companions.length>0)&&<div><dt>{tr('可查看的同筆成員')}</dt><dd>
       {!ref?tr('目前無法確認'):<ul className="annual-companions">{companions.map(([other,name,state])=><li key={other}>
         <button type="button" disabled={busy} onClick={()=>visit(other)}>{name} · {other}</button>
-        <StatusBadge>{tr(state==='已核准'?'已報名':state)}</StatusBadge>
+        <StatusBadge>{tr(state==='已核准'?'已報名':rosterStatus(table,other,state))}</StatusBadge>
       </li>)}</ul>}
     </dd></div>}
     <div><dt>{tr('同房意願')}</dt><dd>{stay?currentRoomLabel({...stay,room:undefined},tr,groups):tr('目前無法確認')}</dd></div>

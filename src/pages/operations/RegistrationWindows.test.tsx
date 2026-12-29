@@ -1914,13 +1914,17 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
 it.each([
   [false,false,'approve'],[true,false,'reject'],[false,true,'reject'],[true,true,'approve'],
   [true,true,'lost'],[false,false,'stale'],[false,true,'unchanged'],
+  [false,false,'host'],[true,false,'host'],[false,true,'host'],[true,true,'host'],
 ] as const)('reviews a stay from the protected roster with rooms off, people=%s individual=%s result=%s',async(people,individual,result)=>{
   const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,
     itineraryEnabled:people,ticketDeskEnabled:people,ticketRegistrationEnabled:people}
   const api=await setup(['logistics','documents'],false,summary)
   const {entryId}=row
   const code=entryId.slice(0,8).toUpperCase()+'-01',subjectId=crypto.randomUUID(),revision=crypto.randomUUID(),stayRevision=crypto.randomUUID()
-  const pending={choice:'friends',create:true,waitReason:'office'}
+  const awaiting=result==='host',reject=awaiting||result==='reject'
+  const pending=awaiting?{choice:'friends',groupId:crypto.randomUUID(),...people?{waitReason:'host'}:{awaitingHost:true}}:
+    {choice:'friends',create:true,waitReason:'office'}
+  const current=awaiting?{choice:'family',groupId:crypto.randomUUID()}:{choice:'office'}
   const person={subjectId,revision,position:1,state:'active'}
   const active={...row,mode:'live' as const,state:'confirmed'}
   const until=new Date(Date.now()+60000).toISOString()
@@ -1930,13 +1934,13 @@ it.each([
     const latest=sent&&result!=='unchanged'?{...person,revision:crypto.randomUUID()}:person
     return {rows:[{...active,participants:[!sent&&individual?{...person,pendingStay:pending}:latest]}],total:1}
   })
-  const stayDesk=vi.fn(async()=>({locked:false,total:1,rows:[{...active,choice:'office',revision:sent?crypto.randomUUID():stayRevision,
+  const stayDesk=vi.fn(async()=>({locked:false,total:1,rows:[{...active,...current,revision:sent?crypto.randomUUID():stayRevision,
     people:1,pending:!individual&&!sent?pending:undefined}]}))
   Object.assign(api,{desk,stayDesk})
   api.officeView.mockImplementation(async({view})=>view==='tickets'?{...summary,until,rows:[]}:{
     ...summary,view:'roster',until,headers:Array(14).fill('欄位'),
     participantRefs:{[code]:{entryId,subjectId}},
-    stays:{[code]:{entryId,choice:'office',pending:sent?undefined:pending,room:'05/18 · 203'}},
+    stays:{[code]:{entryId,...current,pending:sent?undefined:pending,room:'05/18 · 203'}},
     rows:[[code,'合成家人','已核准','自行安排','不適用','無',...Array(8).fill('-')]]})
   api.decide.mockImplementation(async()=>{
     sent=true
@@ -1950,12 +1954,18 @@ it.each([
   expect(drawer.getByText('活動同行組')).toBeVisible()
   expect(drawer.getByText('05/18 · 203')).toBeVisible()
   fireEvent.click(drawer.getByRole('button',{name:'審核同房調整'}))
-  const label=(result==='reject'?'拒絕':'核准')+(individual?'同房調整':'調整')
+  const operation=individual?'同房調整':'調整'
+  if(awaiting){
+    expect(await screen.findByRole('button',{name:'核准'+operation},{timeout:4000})).toBeDisabled()
+    expect(screen.getByText(/等邀請人完成報名/)).toBeVisible()
+    expect(api.decide).not.toHaveBeenCalled()
+  }
+  const label=(reject?'拒絕':'核准')+operation
   fireEvent.click(await screen.findByRole('button',{name:label},{timeout:4000}))
   await click('確認'+label)
   await waitFor(()=>expect(api.decide).toHaveBeenCalledTimes(1))
   expect(api.decide.mock.calls[0][0]).toMatchObject({entryId,entryVersion:row.entryVersion,authorityId:officeAuthority,
-    decision:result==='reject'?'reject':'approve',...individual?{subjectId,personRevision:revision}:{stayRevision}})
+    decision:reject?'reject':'approve',...individual?{subjectId,personRevision:revision}:{stayRevision}})
   if(result==='lost'||result==='stale'||result==='unchanged'){
     await screen.findByText(/請重新查詢|請重查/)
     expect(screen.queryByRole('button',{name:'確認'+label})).toBeNull()
@@ -1968,7 +1978,53 @@ it.each([
     await screen.findAllByText(code)
     expect(screen.queryByText('審核同房調整')).toBeNull()
     if(!individual)expect(stayDesk).toHaveBeenCalledWith(expect.objectContaining({entryId,stay:true}),expect.any(AbortSignal))
+    if(awaiting){
+      if(!screen.queryByRole('dialog'))fireEvent.click(screen.getByText(code))
+      const refreshed=within(await screen.findByRole('dialog'))
+      expect(refreshed.getByText(/與家人同住/)).toHaveTextContent(current.groupId!.slice(0,8).toUpperCase())
+      expect(refreshed.queryByText(/等邀請人完成報名/)).toBeNull()
+    }
   }
   expect(api.decide).toHaveBeenCalledTimes(1)
   expect(screen.queryByText('安排房間')).toBeNull()
 },15000)
+
+it.each([false,true])('shows initial verification only on the authorized pending participant, people=%s',async people=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,
+    itineraryEnabled:people,ticketDeskEnabled:people,ticketRegistrationEnabled:people}
+  const api=await setup(['logistics','documents'],false,summary)
+  const until=new Date(Date.now()+60000).toISOString()
+  const first=row.entryId.slice(0,8).toUpperCase()+'-01',otherId=crypto.randomUUID(),other=otherId.slice(0,8).toUpperCase()+'-01'
+  api.officeView.mockImplementation(async({view})=>view==='tickets'?{...summary,until,rows:[]}:{
+    ...summary,view:'roster',until,headers:Array(14).fill('欄位'),
+    participantRefs:{[first]:{entryId:row.entryId,subjectId:crypto.randomUUID(),waitReason:'verifying'},
+      [other]:{entryId:otherId,subjectId:crypto.randomUUID(),waitReason:'office'}},
+    rows:[first,other].map(code=>[code,'同名申請人','待審查','自行安排','不適用','無',...Array(8).fill('-')])})
+  const code=await screen.findByText(first)
+  const checking=within(code.closest('tr')!)
+  expect(checking.getByText('已收到，系統核對中')).toBeVisible()
+  expect(checking.queryByText('待審查')).toBeNull()
+  expect(checking.queryByText('審核報名申請')).toBeNull()
+  const manual=within(screen.getByText(other).closest('tr')!)
+  expect(manual.queryByText('已收到，系統核對中')).toBeNull()
+  if(!people)expect(manual.getByText('審核報名申請')).toBeVisible()
+  fireEvent.click(code)
+  const drawer=within(await screen.findByRole('dialog'))
+  expect(drawer.getByText('已收到，系統核對中')).toBeVisible()
+  expect(drawer.queryByText('審核報名申請')).toBeNull()
+  expect(drawer.queryByText('待審查')).toBeNull()
+  expect(api.decide).not.toHaveBeenCalled()
+})
+
+it('keeps initial verification read-only on the authorized fallback desk',async()=>{
+  const api=await setup(['logistics'],true)
+  api.challenge.mockRejectedValueOnce({status:404})
+  await screen.findByText(/無法確認資料或權限/)
+  api.desk.mockImplementationOnce(async({mode})=>({rows:[{...row,mode,waitReason:'verifying'}],total:1}))
+  await click('重新查詢基本審核名單')
+  await screen.findByText(annualReceipt)
+  expect(screen.getByText(/已收到，系統核對中/)).toBeVisible()
+  expect(screen.queryByText(/待審查/)).toBeNull()
+  expect(screen.queryByRole('button',{name:/核准|拒絕/})).toBeNull()
+  expect(api.decide).not.toHaveBeenCalled()
+})

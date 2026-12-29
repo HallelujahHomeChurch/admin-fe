@@ -9,7 +9,8 @@ import {useStaffCopy} from '../../preferences/staff-copy'
 import {AnnualLoading,AnnualMore} from './AnnualControls'
 import {AnnualStaySummary} from './AnnualStaySummary'
 import {annualRoomManagement} from './annual-room-feature'
-import {officeReview} from './annual-stay'
+import {canRejectStay} from './annual-stay'
+import {verifyingParticipant,verifyingLabel} from './office-rows'
 import {classify} from './annual-queue'
 import {AnnualTabs} from './AnnualTabs'
 import {AnnualWorkspace} from './annual-context'
@@ -162,8 +163,9 @@ export function AnnualPeople({original,application,allocation,finishAllocation,r
   const rows=results.slice((current-1)*20,current*20)
   const person=people.find(p=>p.id===focus)
   const ref=person?.row&&table.participantRefs?.[person.code]
+  const verifying=person?.row&&verifyingParticipant(table,person.code,person.row[2])
   const pending=person?.row&&table.stays?.[person.code]?.pending
-  const reviewStay=ref&&pending&&officeReview(pending)&&person?.row&&person.row[2]==='已核准'&&!classify(table,person.row).restricted
+  const reviewStay=ref&&pending&&canRejectStay(pending)&&person?.row&&person.row[2]==='已核准'&&!classify(table,person.row).restricted
   const editing=dialog&&people.find(p=>p.id===keyOf(dialog))
   const action=actionLabel(person?.trip)
   // The session owns only this short-lived position. Rehydrate from newly authorized rows.
@@ -401,7 +403,9 @@ export function AnnualPeople({original,application,allocation,finishAllocation,r
             {headings.map(k=><td key={k} data-label={tr(k)} data-empty={tickets&&columns.indexOf(k)>=3&&!p.cells[k].replace(/[—\s]/g,'')||undefined}>
               {k==='人員'?<button className="annual-name" data-code={p.code} disabled={busy} onClick={e=>{
                 anchor.current=e.currentTarget;choose(tickets?'機票':'個人');inspect(p.id)
-              }}>{p.name}<small>{p.code}</small></button>:
+              }}>{p.name}<small>{p.code}</small>
+                {p.row&&verifyingParticipant(table,p.code,p.row[2])&&<small>{tr(verifyingLabel)}</small>}
+              </button>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
               k==='護照英文姓名'?<span className="annual-copy-cell">{p.english||'—'}{p.english&&<CopyField value={p.english} label="複製護照英文姓名"/>}</span>:
               tickets&&k==='付款人'?renderPayerCell(p):
@@ -448,6 +452,7 @@ export function AnnualPeople({original,application,allocation,finishAllocation,r
         <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
         <div className="person-detail" key={section} ref={panel}>
           {section==='個人'&&<>
+            {verifying&&<StatusBadge>{tr(verifyingLabel)}</StatusBadge>}
             <h3>{tr('基本資料')}</h3>
             <dl>{[1,9,10,5,6,11].map(i=>person.row&&table.headers[i]&&<div key={i}><dt>{tr(i===5?'活動同行組':table.headers[i])}</dt><dd>{person.row[i]||'—'}</dd></div>)}
               <div><dt>{tr('家族／家園')}</dt><dd>{person.group||'—'}</dd></div>
