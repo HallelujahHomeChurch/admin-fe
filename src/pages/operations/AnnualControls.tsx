@@ -6,7 +6,7 @@ import { FeeReturn } from './fees/entry'
 import { AnnualWorkspace } from './annual-context'
 import { AnnualTabs } from './AnnualTabs'
 import { Button, Menu, Skeleton } from '@hallelujahhomechurch/ui'
-import { Ellipsis, RefreshCw } from 'lucide-react'
+import { Ellipsis, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 
 export type DeskAction={id:string;label:string;run:()=>void}
@@ -20,6 +20,11 @@ export function AnnualMore({items,disabled}:{items:DeskAction[];disabled?:boolea
 export function AnnualRefresh({reload,disabled}:{reload:()=>void;disabled:boolean}){
   const tr=useStaffCopy()
   return <Button variant="ghost" isDisabled={disabled} onPress={reload} aria-label={tr('重新查詢')}><RefreshCw size={16} aria-hidden/></Button>
+}
+
+export function AnnualUpdating(){
+  const tr=useStaffCopy()
+  return <span role="status" aria-label={tr('名單更新中')} className="annual-updating"><LoaderCircle size={16} aria-hidden/></span>
 }
 
 export function AnnualLoading(){
