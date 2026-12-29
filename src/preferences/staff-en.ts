@@ -1,5 +1,15 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "資料已異動，請重新選取。": "Details have changed. Select these people again.",
+  "無法核對報名，請重新查詢。": "Unable to verify registration. Reload the roster.",
+  "無法定位此人，請重新核對報名編號。": "Cannot locate this person. Check the registration code.",
+  "代辦與補正": "Delegation and corrections",
+  "審核申請": "Review request",
+  "部分人員無法批次登記，請查看已選名單。": "Some travelers are not eligible for batch entry. Check the selection.",
+  "查看已選": "Review selection",
+  "目前篩選外 {0} 人": "{0} outside current filter",
+  "追加家屬待審": "Dependent addition pending",
+  "待處理": "Pending review",
   "保留個人護照展延、退件、訂票限制、房位與原報名。": "Individual passport extensions, returned cases, booking restrictions, accommodation and registrations are preserved.",
   "修改設定": "Edit settings",
   "僅交給團體負責人。請分開傳送連結與密碼。變更設定會登出負責人。": "Share the link only with the group organizer. Send the password separately. Changing settings signs the organizer out.",
