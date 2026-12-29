@@ -18,7 +18,7 @@ import {affiliation,minor} from './Affiliation'
 import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
 import {keyOf,exportTrips,arrangement,commonDirections} from './itinerary'
-import {actionLabel,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
+import {actionLabel,canRegisterInOffice,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
 import type {TicketProgress} from './ticket-progress'
 import {TicketRegistrationDialog,type TicketWork} from './TicketRegistrationDialog'
 import {CopyField} from './PassportNameRows'
@@ -266,6 +266,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     return true
   }
   async function begin(p:Registration,confirmed=false,local?:TicketWork){
+    if(!actionLabel(p))return
     if(!local && position?.people?.editor){
       void service.reload()
       return
@@ -284,6 +285,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
     }catch{tell('無法開啟登記，請重新載入。');restore()}finally{working(false)}
   }
   function restriction(trip?:Registration){
+    if(trip?.group!==undefined&&trip.progress!=='purchased'&&!trip.restriction&&trip.mode!=='review')return null
     return <><StatusBadge tone="warning">{tr(ticketRestriction(trip))}</StatusBadge>
       {!trip&&<Button variant="ghost" isDisabled={busy} onPress={()=>void service.reload()}>{tr('重新載入')}</Button>}</>
   }
@@ -309,10 +311,10 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   const reviewRef=person?.row&&table.participantRefs?.[person.code]
   const canOpen=person&&reviewRef&&table.stays?.[person.code]?.entryId===reviewRef.entryId
   const actionable=person&&waiting(person)
-  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p?.canRegister&&!p.hasDraft?[p]:[]})
+  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p&&canRegisterInOffice(p)&&!p.hasDraft?[p]:[]})
   const batchChanged=batch?.some(p=>{
     const current=trips.get(keyOf(p))
-    return !current?.canRegister || current.hasDraft || current.revision!==p.revision
+    return !current||!canRegisterInOffice(current)||current.hasDraft||current.revision!==p.revision
   })
   const noDirection=checked.length>1 && candidates.length===checked.length && !commonDirections(candidates).length
   async function exportSelected(){
@@ -414,7 +416,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
       {noDirection&&<span>{tr('沒有共同缺少的航段，請將缺去程與缺回程的人分批登記。')}</span>}
       {checked.length>1&&<Button variant="secondary" size="sm" isDisabled={busy||!!stale.length||noDirection||checked.length>50||candidates.length!==checked.length}
         onPress={()=>{report(false);group(candidates)}}>{tr('批次登記行程')}</Button>}
-      {checked.length>1&&checked.some(id=>trips.get(id)?.hasDraft)&&<span role="status" className="annual-bulk-hint">{tr('已有草稿，請逐人繼續登記。')}</span>}
+      {checked.length>1&&checked.some(id=>{const p=trips.get(id);return p?.group===undefined&&p?.hasDraft})&&<span role="status" className="annual-bulk-hint">{tr('已有草稿，請逐人繼續登記。')}</span>}
       {checked.length>50&&<span>{tr('一次最多 50 人，請分批選取。')}</span>}
       {itinerary.event.canExportTickets&&<Button variant="secondary" size="sm" isDisabled={busy||!!stale.length||checked.length>50} onPress={()=>void exportSelected()}>{tr('匯出所選行程')} ({checked.length})</Button>}
       <Button variant="ghost" size="sm" isDisabled={busy} onPress={()=>select([])}>{tr('清除選取')}</Button>
