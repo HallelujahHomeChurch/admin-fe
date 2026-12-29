@@ -35,7 +35,7 @@ function validCase(value:OfficeCase) {
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
   passportNames?:Record<string,PassportNameParts>
-  participantRefs?:Record<string,{entryId:string;subjectId:string;review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
+  participantRefs?:Record<string,{entryId:string;subjectId:string;waitReason?:RegistrationWindowDeskRow['waitReason'];review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
@@ -52,13 +52,13 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
 export const verifyingLabel='已收到，系統核對中'
 export function verifyingParticipant(table:OfficeTable,code:string,state:string) {
   const ref=table.participantRefs?.[code]
-  return state==='待審查'&&!!ref&&'waitReason' in ref&&ref.waitReason==='verifying'
+  return state==='待審查'&&ref?.waitReason==='verifying'
 }
 export function rosterStatus(table:OfficeTable,code:string,state:string) {
   return verifyingParticipant(table,code,state)?verifyingLabel:state
 }
 export function verifyingEntry(row:RegistrationWindowDeskRow) {
-  return row.state==='pending'&&'waitReason' in row&&row.waitReason==='verifying'
+  return row.state==='pending'&&row.waitReason==='verifying'
 }
 export function entryRows(table:OfficeTable,entryId:string) {
   return table.rows.filter(([code])=>table.participantRefs?.[code]?.entryId===entryId)

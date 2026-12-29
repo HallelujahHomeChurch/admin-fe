@@ -1,3 +1,4 @@
+import type { RegistrationStayResult } from '@hallelujahhomechurch/operations-client'
 import type { Stay } from './office-rows'
 
 // Keep short labels unambiguous across the whole result, including pending moves.
@@ -21,7 +22,7 @@ export function roomProgress(state:string,stay:Stay) {
 
 export const stayChoices = { office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人' } as const
 
-export type RoomIntent = {waitReason?:'self'|'host'|'office'|'verifying'; invitationExpired?:boolean; create?:boolean; invitationInvalid?:boolean; awaitingHost?:boolean}
+export type RoomIntent = Pick<NonNullable<RegistrationStayResult['pending']>, 'waitReason'|'create'|'invitationInvalid'|'awaitingHost'> & {invitationExpired?:boolean}
 export function stayWait(intent:RoomIntent) {
   if(intent.waitReason==='self')return '等本人處理'
   if(intent.waitReason==='host'||intent.waitReason===undefined&&intent.awaitingHost)return '等邀請人完成報名'

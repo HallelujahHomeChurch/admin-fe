@@ -15,13 +15,13 @@ const reasons:Record<string,string>={
   locked:'已鎖房',ineligible:'請其他同工確認資格',capacity:'床位不足',unconfigured:'當晚尚無房間。',vacancy:'保留空位',
 }
 const roles:Record<string,string>={self:'等本人處理',host:'等邀請人完成報名',system:'已收到，系統核對中',office:'等辦公室確認'}
-function carePending(p:Occupant){return 'careReview' in p&&p.careReview===true||'reason' in p&&p.reason==='care'}
+function carePending(p:Occupant){return p.careReview===true||p.reason==='care'}
 function validSource(p:Occupant,known:boolean){
   if(typeof p.code!=='string'||!p.code.trim()||p.code.trim()!==p.code||
-    !('source' in p)||'careReview' in p&&p.careReview!==undefined&&typeof p.careReview!=='boolean'||
-    'reason' in p&&p.reason!==undefined&&(typeof p.reason!=='string'||!Object.hasOwn(reasons,p.reason))||
-    'actor' in p&&p.actor!==undefined&&(typeof p.actor!=='string'||!Object.hasOwn(roles,p.actor))||
-    'blocksLock' in p&&p.blocksLock!==undefined&&typeof p.blocksLock!=='boolean')return false
+    !('source' in p)||p.careReview!==undefined&&typeof p.careReview!=='boolean'||
+    p.reason!==undefined&&(typeof p.reason!=='string'||!Object.hasOwn(reasons,p.reason))||
+    p.actor!==undefined&&(typeof p.actor!=='string'||!Object.hasOwn(roles,p.actor))||
+    p.blocksLock!==undefined&&typeof p.blocksLock!=='boolean')return false
   if(p.vacancy)return p.source==='vacancy'&&!p.eligible&&!p.draftRoom
   return p.source===(known?'member':'overseas')
 }
@@ -73,8 +73,8 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
   function reason(p:Occupant) {
     if (p.vacancy) return tr('保留空位')
     if (carePending(p)) return tr('照顧安排待確認')
-    if ('reason' in p&&typeof p.reason==='string')return [tr(reasons[p.reason]),
-      'actor' in p&&typeof p.actor==='string'&&tr(roles[p.actor])].filter(Boolean).join(' · ')
+    if (typeof p.reason==='string')return [tr(reasons[p.reason]),
+      typeof p.actor==='string'&&tr(roles[p.actor])].filter(Boolean).join(' · ')
     if (!p.eligible) return tr('請其他同工確認資格')
     if (blockedGroups.has(p.groupId)||careGroups.has(p.groupId)) return tr('同組有人待確認')
     return plan?.locked ? tr('已鎖房') : tr('可安排')
@@ -194,7 +194,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
     {plan&&<>
       <div className="room-stats"><p>{tr("{0} · {1} 間 · 保留空位 {2} 位", plan.locked ? tr("已鎖房") : tr("可調整"), plan.rooms.length, plan.people.filter(p=>p.vacancy&&p.room).length)}</p>
       <p>{tr('當晚正式配房 {0} 人，暫配 {1} 人。',plan.people.filter(p=>!p.vacancy&&p.room).length,plan.people.filter(p=>!p.vacancy&&p.draftRoom).length)}</p></div>
-      {plan.people.some(p=>'blocksLock' in p&&p.blocksLock===true)&&<p role="status">{tr('鎖房前需處理 {0} 人',plan.people.filter(p=>'blocksLock' in p&&p.blocksLock===true).length)}</p>}
+      {plan.people.some(p=>p.blocksLock===true)&&<p role="status">{tr('鎖房前需處理 {0} 人',plan.people.filter(p=>p.blocksLock===true).length)}</p>}
       {plan.locked&&<p>{tr('如需調整，請全域管理員先核對保留床位再解除同房鎖定。')}</p>}
       {!plan.locked&&<details key={plan.revision}><summary>{tr("新增房間")}</summary>
         <form onSubmit={e=>{e.preventDefault();const v=new FormData(e.currentTarget)
