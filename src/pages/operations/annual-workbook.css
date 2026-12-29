@@ -20,7 +20,11 @@
 }
 .annual-workbook-title {justify-content:space-between}
 .annual-workbook-actions a {text-decoration:none}
-.annual-workbook-body section>.hhc-button {justify-self:start}
+.annual-workbook-body section:first-child>.hhc-button {width:100%}
+@media(max-width:480px) {
+  .annual-workbook-actions>* {flex:1 1 100%;min-height:44px}
+  .annual-workbook-body section:first-child>.hhc-button {min-height:44px}
+}
 .annual-workbook-body dl {
   display:grid;
   gap:8px;

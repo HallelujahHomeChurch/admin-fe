@@ -85,8 +85,8 @@ function rosterValue(table: Table, row: string[], key: string, tr: (source: stri
   return ['2','4'].includes(key) ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : row[Number(key)]
 }
 
-export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, workbook, onDecided, onRevoked, fallback }: Scope & {
-  modern?:boolean; event?:AnnualEvent; reviewRooms?:()=>void; workbook?:AnnualWorkbookPort
+export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, workbook, onDecided, onRevoked, fallback }: Scope & {
+  modern?:boolean; workbookOnly?:boolean; event?:AnnualEvent; reviewRooms?:()=>void; workbook?:AnnualWorkbookPort
   binding:OfficeAuthority & {authorityId:string}
   onRevoked: () => void
   openRoster?: boolean
@@ -144,7 +144,6 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     }
   }
   const resumePage = useRef<number|undefined>(undefined)
-  const download = grants.documents && grants.export && api.officeDownload
   const workbookEnabled = !!(event?.workingRosterEnabled===true&&grants.logistics&&grants.export&&typeof api.officeDownload==='function'&&issuer)
   const {authorityId,assignmentId}=binding
   const workbookScope=JSON.stringify([eventId,eventVersion,authorityId,assignmentId])
@@ -274,7 +273,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false,owner?:AbortSignal) {
+  async function run(action: View, preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false,owner?:AbortSignal) {
     const link=target&&'subjectId' in target?target:undefined
     const expectedState=target&&'expectedState' in target?target.expectedState:undefined
     const targetCode=expectedState?target?.code:undefined
@@ -294,7 +293,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     if(link && (!modern || !grants.documents || (action!=='roster' && action!=='missing'))) return
     if(!renewing)takeOverRenewal()
     if(current.current)return
-    if(action!=='download' && !preserve && !renewing) clearTable()
+    if(!preserve && !renewing) clearTable()
     if(preserve){access.cancel();resetTarget();show(undefined);expand(undefined);typeQuery(search ?? '');filter(search ?? '')}
     if(!renewing){tell(''); working(true)}
     const controller = new AbortController()
@@ -307,15 +306,6 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       signal.throwIfAborted()
       if (!registrationId(proofId) || !visibleOffice()) throw Error()
       const body = { ...binding,eventId, eventVersion, proofId,...(command?'outcome' in command?{followUp:command}:{booking:command}:{}) }
-      if (action === 'download') {
-        if (!download) return
-        const request=modern&&event?.ticketRegistrationEnabled?{...body,peopleOnly:true}:body
-        const file = await download(request, signal)
-        signal.throwIfAborted()
-        saveRoster(file,'年會報名與代訂機票-' + eventId.slice(0, 8) + '.xlsx')
-        tell(tr("已送出下載，全場名單可能含護照，請妥善保管。"))
-        return
-      }
       const peopleOnly=modern&&event?.ticketRegistrationEnabled&&(!event.boundAnnualOffice||event.itineraryEnabled)&&grants.documents&&action==='roster'&&!command&&!link
       const deferEmergency=peopleOnly&&event.emergencyDetailEnabled===true&&event.itineraryEnabled&&event.ticketDeskEnabled
       const read=(proofId:string)=>api.officeView!({ ...body, proofId, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
@@ -424,7 +414,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     try{link.href=url;link.download=filename;link.click()}
     finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
   }
-  async function downloadWorkingRoster(signal:AbortSignal){
+  async function downloadRoster(signal:AbortSignal){
     signal.throwIfAborted()
     const downloader=api.officeDownload
     if(!workbookEnabled||!issuer||!downloader||!visibleOffice()||waiting('download')||busy)throw Error()
@@ -449,17 +439,17 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       throw error
     }finally{if(current.current===request)current.current=null}
   }
-  const rosterWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,downloadWorkingRoster}:undefined)
-  const [opening,setOpening]=useState(!!openRoster)
+  const rosterWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,download:downloadRoster}:undefined)
+  const [opening,setOpening]=useState(!!openRoster&&!workbookOnly)
   const loadRoster = useEffectEvent(async(signal:AbortSignal)=>{
     setOpening(false)
     if(!table&&!current.current)await run('roster',false,undefined,undefined,undefined,false,signal)
   })
   useEffect(() => {
-    if (!openRoster) return
+    if (!openRoster||workbookOnly) return
     refresh.schedule('open',clock?.nextAutomaticRead()??0,signal=>loadRoster(signal))
     return ()=>refresh.invalidate('open')
-  }, [openRoster,clock,refresh])
+  }, [openRoster,workbookOnly,clock,refresh])
   async function inspect(person:NonNullable<typeof selected>) {
     takeOverRenewal()
     if (disabled || !issuer || current.current || !grants.logistics || !grants.documents ||
@@ -526,7 +516,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   }
   const cooldown=(['roster','tickets','missing','download','inspect','confirm'] as const).map(action=>{
     const seconds=waiting(action)
-    const label=action==='inspect'?'核對護照':action==='confirm'?'確認核對':action==='download'?'下載完整 Excel':labels[action]
+    const label=action==='inspect'?'核對護照':action==='confirm'?'確認核對':action==='download'?'下載 Excel':labels[action]
     return seconds>0 && <p key={action} role="status">{tr(label)} · {tr('查詢次數較多，請{0} 秒後再試。',String(seconds))}</p>
   })
   const doc=selected?.result?.Document
@@ -582,6 +572,12 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const hasExtras = roster || table?.view === 'tickets' || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)
+  const exportButton=rosterWorkbook&&<Button variant="primary" aria-haspopup="dialog" isDisabled={disabled} onPress={()=>{
+    if(table)access.verify(()=>setFallbackExportOpen(true))
+    else if(visibleOffice())setFallbackExportOpen(true)
+  }}>{tr('匯出名單')}</Button>
+  const exportDialog=fallbackExportOpen&&rosterWorkbook&&<AnnualWorkbookDialog workbook={rosterWorkbook} close={()=>setFallbackExportOpen(false)}/>
+  if(workbookOnly)return <><div className="toolbar-actions">{exportButton}</div>{exportDialog}</>
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     const passportAccess = annualPassportAccess(account, event)
@@ -619,7 +615,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
             expectedSubject={event.boundAnnualOffice||event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
             failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
         }:undefined} reviewRooms={reviewRooms}
-        download={download?()=>void run('download'):undefined} workbook={rosterWorkbook} hide={clear}
+        workbook={rosterWorkbook} hide={clear}
         reloadRoster={()=>void run('roster')} openTable={view=>void run(view)}
         resolve={(action,code)=>{
           if(action==='close'){
@@ -662,8 +658,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           {!table&&!busy&&<Button isDisabled={!!waiting('roster')} onPress={()=>run('roster')}>{tr("查詢工作名單")}</Button>}</>:<>
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
           <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled || !!waiting(view)} onPress={() => run(view)}>{tr(labels[view])}</Button>)}
-        {rosterWorkbook&&table ? <Button variant="primary" aria-haspopup="dialog" isDisabled={disabled} onPress={()=>access.verify(()=>setFallbackExportOpen(true))}>{tr('匯出名單')}</Button> :
-          download && <Button variant="primary" isDisabled={disabled || !!waiting('download')} onPress={() => run('download')}>{tr("下載完整 Excel（全場，含可訂票者護照）")}</Button>}</>}
+        </>}
+        {exportButton}
         {(table || busy) && <Button variant="ghost" onPress={clear}>{tr("隱藏名單")}</Button>}</>}
       </div>
       {cooldown}
@@ -781,7 +777,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       </>}
     </div>
   </AdminSectionCard>
-    {fallbackExportOpen&&rosterWorkbook&&table&&<AnnualWorkbookDialog workbook={rosterWorkbook} legacyDownload={download?()=>void run('download'):undefined} close={()=>setFallbackExportOpen(false)}/>}
+    {exportDialog}
     {!table && !busy && fallback}
   </>
 }

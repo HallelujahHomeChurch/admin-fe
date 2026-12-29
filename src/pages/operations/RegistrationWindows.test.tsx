@@ -25,7 +25,7 @@ const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook }: { supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
+async function setup(scopes: string[] = [], assigned = false, summary:Omit<typeof event,'officeTables'> & {officeTables?:boolean;annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook }: { supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
   const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     guestPolicy: vi.fn(),
@@ -33,7 +33,7 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
     query: vi.fn().mockResolvedValue({ rows: [scopes.includes('logistics')?{...summary,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}:summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
     save: vi.fn(async input => ({ ...input, eventVersion: crypto.randomUUID() })),
-    desk: vi.fn(async ({ mode }) => ({ rows: [{ ...row, mode }], total: 1 })),
+    desk: vi.fn(async ({ mode }) => summary.workingRosterEnabled&&summary.liveCount===0?{rows:[],total:0}:({ rows: [{ ...row, mode }], total: 1 })),
     decide: vi.fn(async ({ mode, decision }) => ({ ...row, mode, state: decision === 'approve' ? 'confirmed' : 'rejected' })),
     reset: vi.fn().mockResolvedValue({ removed: 1 }),
   }
@@ -60,7 +60,7 @@ async function click(name: string | RegExp) {
 }
 
 it.each([false,true])('opens the annual workspace directly and preserves allowed exports, assigned=%s',async assigned=>{
-  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:!assigned}
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:!assigned,workingRosterEnabled:true}
   const api=await setup(['logistics','documents','export'],assigned,summary)
   api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
@@ -289,7 +289,7 @@ it('paginates one authorized result locally, clears it on pagehide and drops lat
   const api = await setup(['logistics','documents','export'])
   await click(/管理名單/)
   await screen.findByText('正式報名表格')
-  expect(screen.getByText(/下載完整 Excel/)).toBeVisible()
+  expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
   const result = {...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),
     rows:Array.from({length:21},(_,i)=>['合成人員'+(i+1),...Array(13).fill('-')])}
@@ -459,7 +459,7 @@ it('requires confirmation and only submits the assigned intake control', async (
 })
 
 it('opens the assigned live roster and obtains a fresh download proof independent of the filter', async () => {
-  const api = await setup(['logistics','documents','export'], true)
+  const api = await setup(['logistics','documents','export'], true,{...event,workingRosterEnabled:true})
   const scope = {assignmentId,authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion}
   const proofId = crypto.randomUUID()
   api.challenge.mockResolvedValueOnce(crypto.randomUUID()).mockResolvedValueOnce(proofId)
@@ -470,12 +470,14 @@ it('opens the assigned live roster and obtains a fresh download proof independen
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'不存在'}})
   expect(screen.queryByText('合成甲')).toBeNull()
   api.officeDownload.mockRejectedValueOnce(Error('revoked'))
-  await click(/下載完整 Excel/)
-  expect(await screen.findByText(/無法確認資料或權限/)).toBeVisible()
+  await click('匯出名單')
+  await click('下載 Excel')
+  expect(await screen.findByText('無法下載工作名冊，請重試。')).toBeVisible()
   expect(api.challenge).toHaveBeenLastCalledWith({...scope,action:'download'},expect.any(AbortSignal))
-  expect(api.officeDownload).toHaveBeenCalledWith({...scope,proofId},expect.any(AbortSignal))
+  expect(api.officeDownload).toHaveBeenCalledWith({...scope,proofId,workingRoster:true},expect.any(AbortSignal))
   expect(api.officeDownload).toHaveBeenCalledTimes(1)
-  expect(screen.queryByLabelText('搜尋本表')).toBeNull()
+  await click('關閉')
+  expect(screen.getByLabelText('搜尋本表')).toHaveValue('不存在')
 })
 
 it('does not open an office view on the assigned desk without logistics permission', async () => {
@@ -499,9 +501,10 @@ it('clears the assigned roster on leave without requesting a new proof on return
 })
 
 it('downloads the single server workbook once for a double click, regardless of roster pagination', async () => {
-  const api = await setup(['logistics','documents','export'])
+  const api = await setup(['logistics','documents','export'],false,{...event,workingRosterEnabled:true})
   await click(/管理名單/)
-  const button = await screen.findByRole('button', {name:/下載完整 Excel/})
+  await click('匯出名單')
+  const button = await screen.findByRole('button', {name:'下載 Excel'})
   const file = new Blob(['synthetic workbook'])
   api.officeDownload.mockResolvedValueOnce(file)
   const create = vi.fn(() => 'blob:synthetic')
@@ -510,7 +513,7 @@ it('downloads the single server workbook once for a double click, regardless of 
   try {
     fireEvent.click(button)
     fireEvent.click(button)
-    await screen.findByText(/已送出下載/)
+    await waitFor(()=>expect(save).toHaveBeenCalledOnce())
     expect(api.challenge).toHaveBeenCalledTimes(1)
     expect(api.officeDownload).toHaveBeenCalledTimes(1)
     expect(create).toHaveBeenCalledWith(file)
@@ -693,8 +696,8 @@ it('checks current assignment again before showing a basic desk after office den
   expect(api.desk.mock.calls.at(-1)?.[0]).toMatchObject({eventId:event.eventId,assignmentId,authorityId:officeAuthority})
 })
 
-async function assignedRoster() {
-  const api = await setup(['logistics'], true)
+async function assignedRoster(exportEnabled=false) {
+  const api = await setup(exportEnabled?['logistics','export']:['logistics'], true,exportEnabled?{...event,workingRosterEnabled:true}:event)
   api.officeView.mockResolvedValueOnce({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),
     needs:{'1':'合成特殊需求'},
@@ -723,10 +726,11 @@ it.each([
 })
 
 it('revokes a visible inactive roster and aborts a late office download', async () => {
-  const api = await assignedRoster()
+  const api = await assignedRoster(true)
   let finish!: (value: Blob) => void
   api.officeDownload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  await click(/下載完整 Excel/)
+  await click('匯出名單')
+  await click('下載 Excel')
   await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledTimes(1))
   api.query.mockRejectedValueOnce(new Error('revoked'))
   await screen.findByText(/無法確認本場最新權限/,{}, {timeout:8000})
@@ -738,7 +742,7 @@ it('revokes a visible inactive roster and aborts a late office download', async 
 }, 12000)
 
 it('does not render special needs until the same assignment is revalidated, or after hiding', async () => {
-  const api = await assignedRoster()
+  const api = await assignedRoster(true)
   let finish!: (value: unknown) => void
   api.query.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   await click('特殊需求')
@@ -1899,6 +1903,26 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
     fireEvent(document,new Event('visibilitychange'))
     expect(await screen.findByText('合成手機名單')).toBeVisible()
     await click('匯出名單')
-    expect(await screen.findByText('自動同步已啟用')).toBeVisible()
+    expect(await screen.findByText('已連結')).toBeVisible()
   }finally{hidden.mockRestore();opener.mockRestore()}
+})
+
+
+it('opens the unified export for an empty enabled annual roster without office tables or roster reads',async()=>{
+  const {officeTables:_,...emptyEvent}=event
+  const summary={...emptyEvent,annual:true,liveCount:0,workingRosterEnabled:true,globalAdmin:true,boundAnnualOffice:true}
+  const workbook=vi.fn().mockResolvedValue({state:'unlinked',canManage:true})
+  const api=await setup(['logistics','export'],false,summary,{workbook})
+  await click('匯出名單')
+  const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+  expect(dialog.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
+  expect(await dialog.findByRole('button',{name:'建立 Google 試算表'})).toBeVisible()
+  expect(workbook).toHaveBeenCalledWith({action:'status',eventId:event.eventId,eventVersion:event.eventVersion,authorityId:officeAuthority},expect.any(AbortSignal))
+  api.officeDownload.mockRejectedValueOnce(Error())
+  await click('下載 Excel')
+  await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledOnce())
+  expect(api.officeDownload).toHaveBeenCalledWith(expect.objectContaining({workingRoster:true}),expect.any(AbortSignal))
+  expect(api.officeView).not.toHaveBeenCalled()
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+  expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({action:'download'}),expect.any(AbortSignal))
 })
