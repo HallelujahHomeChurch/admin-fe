@@ -1,4 +1,4 @@
-import { overseasManagement } from './usePassports'
+import { annualPassportAccess, overseasManagement } from './usePassports'
 import { AnnualLoading, AnnualReturn } from './AnnualControls'
 import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
 import { PassportNameRows } from './PassportNameRows'
@@ -471,13 +471,14 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const columnCount = columns.length + Number(hasExtras)
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
+    const passportAccess = annualPassportAccess(account, event)
     const management = overseasManagement(account, event, profile?.permissions)
     const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
       <AnnualOffice key={authorityKey}
-        passports={management && event.passportUntil ? {...management,endsAt:event.endsAt}:undefined}
+        passports={passportAccess && event.passportUntil ? {...passportAccess,endsAt:event.endsAt}:undefined}
         overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         itinerary={event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
