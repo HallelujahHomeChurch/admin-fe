@@ -58,6 +58,7 @@ it('completes through the state-scoped channel after cross-origin navigation sev
     await new Promise(resolve=>setTimeout(resolve,350))
     expect(call).toHaveBeenCalledOnce()
     vi.stubGlobal('opener',null)
+    const closeCallback=vi.spyOn(window,'close').mockImplementation(()=>{})
     const root=document.createElement('div');root.id='root';document.body.append(root)
     history.pushState({},'',`${annualWorkbookCallbackPath}?state=${state}&code=${encodeURIComponent(code)}`)
     finishAnnualWorkbookCallback()
@@ -66,6 +67,7 @@ it('completes through the state-scoped channel after cross-origin navigation sev
     expect(location.search).toBe('')
     expect(call.mock.calls[1][0]).toEqual({action:'complete',state,code})
     expect(call).toHaveBeenCalledTimes(2)
+    expect(closeCallback).toHaveBeenCalledOnce()
   } finally {channel.close()}
 })
 
