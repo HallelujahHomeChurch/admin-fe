@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { OfficeClock, useOfficeClock } from './office-session'
 import { AnnualWorkbookOAuthContext,AnnualWorkbookOAuthSession } from './annual-workbook-oauth-session'
 import { createTicketDraftStore, DraftContext } from './ticket-draft'
@@ -113,6 +114,7 @@ function RegistrationSession(props: Session) {
   },[memory,feeMemory,draftStore,workbookOAuth])
   const {clock,state}=useOfficeClock(lock)
   const [hidden, setHidden] = useState(document.hidden)
+  const [returned,setReturned] = useState(false)
   const [page, setPage] = useState(1)
   useLayoutEffect(() => {
     // A single restoration can dispatch both visibilitychange and pageshow.
@@ -121,15 +123,16 @@ function RegistrationSession(props: Session) {
       if (suspended) return
       memory.suspend()
       suspended = true
-      setHidden(true)
+      // Finish removing protected DOM even if the browser restores in the same turn.
+      flushSync(()=>setHidden(true))
     }
     function resume() {
       if (document.hidden) return suspend()
       if (!suspended) return
       memory.checkExpiry()
       suspended = false
+      setReturned(true)
       setHidden(false)
-      setRevision(value => value + 1)
     }
     const leave=()=>{workbookOAuth.cancel();suspend()}
     window.addEventListener('pagehide', leave)
@@ -155,7 +158,7 @@ function RegistrationSession(props: Session) {
   </AdminSectionCard>
   return <OfficeClock.Provider value={clock}>
     {state==='warning' && <p role="alert">{tr('已閒置 14 分鐘，請操作畫面以繼續工作。')}</p>}
-    <AnnualWorkbookOAuthContext.Provider value={workbookOAuth}><DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+    <AnnualWorkbookOAuthContext.Provider value={workbookOAuth}><DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={!returned && revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider></AnnualWorkbookOAuthContext.Provider></OfficeClock.Provider>
 }

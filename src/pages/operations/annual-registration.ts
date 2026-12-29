@@ -45,17 +45,22 @@ export function ticketRestriction(p?:Registration){
   }
 }
 
-export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void){
+export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void,revoked?:()=>void){
   const {api:account}=useAuth()
   const visible=useVisibleOffice()
   const {waiting,stop}=useOfficeCooldown()
   const [data,show]=useState<ReturnType<typeof travelers>>()
   const [error,fail]=useState('')
   const active=useRef<AbortController|null>(null)
+  const reading=useRef<AbortController|null>(null)
+  const deferred=useRef(false)
+  const [revision,update]=useState(0)
+  const [refreshing,refresh]=useState(false)
   const batchRetry=useRef<{payload:string;id:string}|undefined>(undefined)
   function clear(hidden=false){
     if(!hidden)discard()
     batchRetry.current=undefined
+    deferred.current=false
     active.current?.abort()
     active.current=null
     show(undefined)
@@ -65,9 +70,15 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
   async function request(action:Write|'tickets'|'exportSelected'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[]){
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     const {authorityId,eventId,eventVersion,assignmentId}=event
+    if(action!=='tickets'&&reading.current&&active.current===reading.current){
+      reading.current.abort()
+      active.current=null
+      deferred.current=true
+    }
     if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current||waiting('ticketDesk')||waiting('summary'))throw Error()
     const controller=new AbortController()
     active.current=controller
+    if(action==='tickets')reading.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
     try{
       const binding={authorityId,eventId,eventVersion,assignmentId}
@@ -89,28 +100,54 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     }catch(e){
       if(!controller.signal.aborted){
         const status=registrationFailureStatus(e)
-        if(status===401||status===403)clear()
+        if(status===401||status===403){clear();revoked?.()}
         else stop('ticketDesk',e)
       }
       throw e
     }finally{
-      if(active.current===controller)active.current=null
+      if(reading.current===controller)reading.current=null
+      if(active.current===controller){
+        active.current=null
+        if(deferred.current){
+          deferred.current=false
+          update(n=>n+1)
+        }
+      }
     }
   }
   async function reload(){
+    if(active.current){
+      if(!reading.current)deferred.current=true
+      return
+    }
     fail('')
-    try{show(await request('tickets'))}catch{fail('無法載入機票資料，請重新查詢。')}
+    refresh(true)
+    const result=request('tickets')
+    const signal=reading.current?.signal
+    try{
+      const rows=await result
+      if(!signal?.aborted)show(rows)
+    }catch{
+      if(!signal?.aborted||!active.current)fail('無法載入機票資料，請重新查詢。')
+    }finally{if(!reading.current)refresh(false)}
   }
   const load=useEffectEvent(reload)
   // Avoid overlapping the passport roster with both time-limited ticket queries.
   const ready=!loading
   const {eventId,eventVersion}=table
   useLayoutEffect(()=>{
-    if(ready&&!active.current)void load()
-  },[ready,eventId,eventVersion,event.authorityId,event.assignmentId])
+    if(ready)void load()
+    return ()=>{
+      if(reading.current&&active.current===reading.current){
+        reading.current.abort()
+        reading.current=null
+        active.current=null
+      }
+    }
+  },[ready,revision,table,event.authorityId,event.assignmentId])
   useLayoutEffect(()=>{
     show(undefined)
-    return ()=>{active.current?.abort();active.current=null;batchRetry.current=undefined}
+    return ()=>{deferred.current=false;active.current?.abort();active.current=null;batchRetry.current=undefined}
   },[eventId,eventVersion,event.authorityId,event.assignmentId])
   const expire=useEffectEvent(clear)
   useEffect(()=>{
@@ -134,5 +171,5 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     if(!event.canExportTickets || !rows.length || rows.length>50 || new Set(rows.map(keyOf)).size!==rows.length)throw Error()
     return request('exportSelected',undefined,undefined,undefined,rows.map(({entryId,subjectId,revision})=>({entryId,subjectId,revision})))
   }
-  return {data,error,reload,save,registerBatch,exportSelected}
+  return {data,error,refreshing,reload,save,registerBatch,exportSelected}
 }

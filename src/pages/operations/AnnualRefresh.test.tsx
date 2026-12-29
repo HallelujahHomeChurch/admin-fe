@@ -1,0 +1,168 @@
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { useAuth } from '../../auth/auth-context'
+import { WindowOfficeTables } from './WindowOfficeTables'
+import type { WindowProps } from './RegistrationWindows'
+import type { AnnualEvent } from './annual-deadlines'
+import { registrationGrants } from './registration-finance'
+import { DraftContext,createTicketDraftStore } from './ticket-draft'
+import { AnnualWorkspace, type AnnualPosition } from './annual-context'
+
+vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+const scope={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),authorityId:crypto.randomUUID()}
+const code='AAAAAAAA-01'
+const ref={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+const revision=crypto.randomUUID()
+const deadline=()=>new Date(Date.now()+120000).toISOString()
+function setup(position:AnnualPosition={},defer=false){
+  const event={...scope,endsAt:new Date(Date.now()+86400000).toISOString(),passportUntil:deadline(),
+    emergencyDetailEnabled:defer,roomsEnabled:true,officeTables:true,liveCount:1,globalAdmin:true,
+    paused:false,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true} as AnnualEvent
+  const overseas=vi.fn().mockResolvedValue([])
+  const challenge=vi.fn().mockImplementation(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas}} as unknown as ReturnType<typeof useAuth>)
+  const traveler={...ref,code,mode:'special',editable:true,revision,out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]}
+  const emergency=vi.fn()
+  const officeView=vi.fn(async(body,signal)=>{
+    if(body.emergency)return emergency(body,signal)
+    if(body.view==='roster')return {...scope,view:'roster',headers:Array(14).fill('欄位'),until:deadline(),
+      rows:[[code,'合成旅客','已核准','自行安排','不適用',...Array(9).fill('-')]],
+      participantRefs:{[code]:{...ref,...(defer?{emergencyRevision:revision}:{})}},emergencyDeferred:defer}
+    return {...scope,until:deadline(),rows:[{...traveler}]}
+  })
+  const query=vi.fn().mockResolvedValue({rows:[event]})
+  const api={officeView,query} as unknown as WindowProps['api']
+  const revoked=vi.fn()
+  const drafts=createTicketDraftStore()
+  const mount=()=>render(<DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
+    <WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+      binding={{authorityId:scope.authorityId}} event={event} eventId={event.eventId}
+      eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={revoked} reviewRooms={vi.fn()} fallback={null} openRoster modern/>
+  </AnnualWorkspace.Provider></DraftContext.Provider>)
+  return {mount,officeView,challenge,overseas,emergency,traveler,revoked}
+}
+const tickets=()=>fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+it('shows authorized members first and holds group counts, selection and fee targets until identities arrive',async()=>{
+  const position={jump:{code,expires:Date.now()+30000}}
+  const {mount,officeView,overseas}=setup(position)
+  let finish!:(value:unknown[])=>void
+  const pending=new Promise<unknown[]>(resolve=>{finish=resolve})
+  overseas.mockReturnValueOnce(pending)
+  mount()
+  await waitFor(()=>expect(overseas).toHaveBeenCalledOnce())
+  expect(screen.getByText(code)).toBeVisible()
+  expect(screen.getByText(/海外名單待確認/)).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(position.jump).toBeDefined()
+  expect(officeView).toHaveBeenCalledOnce()
+  await act(async()=>finish([]))
+  expect(await screen.findByRole('dialog')).toHaveTextContent(code)
+})
+it('keeps the table and original selection through renewals and detects changed trips after hiding',async()=>{
+  const {mount,officeView,traveler}=setup()
+  vi.useFakeTimers()
+  try{
+    const page=mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    tickets()
+    const grid=screen.getByRole('table')
+    fireEvent.click(screen.getByRole('checkbox',{name:'合成旅客'}))
+    fireEvent(window,new Event('focus'))
+    expect(officeView).toHaveBeenCalledTimes(2)
+    for(let i=1;i<=2;i++){
+      await act(async()=>vi.advanceTimersByTimeAsync(105000))
+      expect(officeView.mock.calls.filter(([body])=>body.itinerary)).toHaveLength(2*i+2)
+      expect(screen.getByRole('table')).toBe(grid)
+      expect(screen.getByRole('checkbox',{name:'合成旅客'})).toBeChecked()
+    }
+    const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(true)
+    try{
+      fireEvent(document,new Event('visibilitychange'))
+      expect(screen.queryByText(code)).toBeNull()
+      page.unmount()
+    }finally{hidden.mockRestore()}
+    traveler.revision=crypto.randomUUID()
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    expect(screen.getByRole('checkbox',{name:'合成旅客'})).toBeChecked()
+    expect(screen.getByText(/資料已異動/)).toBeVisible()
+  }finally{vi.useRealTimers()}
+})
+it.each([401,403,409,503])('handles roster query status %i inside the authorized desk',async status=>{
+  const {mount,officeView,revoked}=setup()
+  officeView.mockRejectedValueOnce({name:'OperationsApiError',status})
+  mount()
+  if(status===401||status===403)await waitFor(()=>expect(revoked).toHaveBeenCalledOnce())
+  else{
+    expect(await screen.findByText(status===409?/名單已異動/:/名單暫時無法讀取/)).toBeVisible()
+    fireEvent.click(screen.getByText('查詢工作名單'))
+    expect(await screen.findByText(code)).toBeVisible()
+  }
+})
+it('reads one emergency contact with a new proof and rejects mismatched or late responses',async()=>{
+  const {mount,officeView,challenge,emergency}=setup({},true)
+  const contact={...scope,...ref,revision,until:deadline(),contact:{name:'合成聯絡人',phone:'000'}}
+  let finish!:(value:unknown)=>void
+  const pending=new Promise<unknown>(resolve=>{finish=resolve})
+  emergency.mockResolvedValueOnce({...contact,subjectId:crypto.randomUUID()}).mockReturnValueOnce(pending).mockResolvedValueOnce(contact)
+  mount()
+  await within(await screen.findByRole('table')).findByText('待登記')
+  expect(officeView.mock.calls[0][0]).toMatchObject({deferEmergency:true})
+  expect(emergency).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText(code))
+  fireEvent.click(await screen.findByText('重查緊急聯絡人'))
+  expect(screen.queryByText('合成聯絡人')).toBeNull()
+  await waitFor(()=>expect(emergency).toHaveBeenCalledTimes(2))
+  expect(emergency.mock.calls[1][0]).toMatchObject({view:'roster',emergency:{...ref,revision}})
+  expect(challenge.mock.calls.filter(([body])=>body.action==='roster')).toHaveLength(4)
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('機票'))
+  expect(emergency.mock.calls[1][1].aborted).toBe(true)
+  await act(async()=>finish(contact))
+  expect(screen.queryByText('合成聯絡人')).toBeNull()
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('個人'))
+  expect(await screen.findByText('合成聯絡人')).toBeVisible()
+})
+
+it('protects a local ticket edit when another staff member renews the same trip before autosave',async()=>{
+  const {mount,traveler,officeView}=setup()
+  const read=officeView.getMockImplementation()!
+  officeView.mockImplementation(async(body,signal)=>{
+    const result=await read(body,signal)
+    if(body.itinerary?.action==='start')result.rows[0].draft={}
+    return result
+  })
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    tickets()
+    await act(async()=>vi.advanceTimersByTimeAsync(104500))
+    await act(async()=>fireEvent.click(screen.getByRole('button',{name:'登記機票'})))
+    const field=screen.getAllByLabelText(/航班號碼/)[0]
+    fireEvent.change(field,{target:{value:'CX999'}})
+    traveler.revision=crypto.randomUUID()
+    await act(async()=>vi.advanceTimersByTimeAsync(510))
+    await act(async()=>vi.advanceTimersByTimeAsync(2490))
+    expect(screen.getByText('資料已更新，本機修改尚未儲存。')).toBeVisible()
+    expect(field).toHaveValue('CX999')
+    expect(officeView.mock.calls.some(([body])=>body.itinerary?.action==='draft')).toBe(false)
+  }finally{vi.useRealTimers()}
+})
+
+it('keeps a valid roster on a temporary renewal failure, then retries once with a fresh proof', async()=>{
+  const {mount,officeView,challenge}=setup()
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    const table=screen.getByRole('table')
+    officeView.mockRejectedValueOnce({name:'OperationsApiError',status:503})
+    await act(async()=>vi.advanceTimersByTimeAsync(105000))
+    expect(screen.getByText(/更新暫時失敗/)).toBeVisible()
+    expect(screen.getByRole('table')).toBe(table)
+    await act(async()=>vi.advanceTimersByTimeAsync(5000))
+    expect(challenge).toHaveBeenCalledTimes(5)
+    expect(screen.getByRole('table')).toBe(table)
+    expect(screen.queryByText(/更新暫時失敗/)).toBeNull()
+  }finally{vi.useRealTimers()}
+})

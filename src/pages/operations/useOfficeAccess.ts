@@ -123,14 +123,16 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
   const poll = useEffectEvent(() => {
     if (!monitor.current && !interaction.current) void check()
   })
+  // Replacing the roster cannot reset a pending permission deadline.
+  const scopeId=scope?.eventId
   useEffect(() => {
-    if (!scope) return
+    if (!scopeId) return
     const timer = setInterval(poll, 5000)
     return () => {
       clearInterval(timer)
       cancel()
     }
-  }, [scope, api])
+  }, [scopeId, api])
 
   function verify(apply: () => void, delay = 0) {
     cancelInteraction()
