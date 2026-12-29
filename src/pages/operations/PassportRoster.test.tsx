@@ -272,6 +272,7 @@ it('authorizes an exact completed passport correction and reloads the current do
   await screen.findByText('更正護照')
   expect(screen.getByText('ALIAS BEFORE')).toBeVisible()
   click('更正護照')
+  expect(screen.getByText('請填寫更正原因。')).toBeVisible()
   expect(screen.getByRole('button',{name:'確認更正護照'})).toBeDisabled()
   fireEvent.change(screen.getByLabelText('護照英文名'),{target:{value:'CORRECTED'}})
   fireEvent.change(screen.getByLabelText('護照外文別名（選填）'),{target:{value:'ALIAS AFTER'}})
@@ -313,4 +314,62 @@ it('requires a replacement photo when the current locked passport has no matchin
     expect(call.mock.calls[2][0]).toMatchObject({Action:'passportCorrect', PassportVersion:current.PassportVersion,ImageBase64:'_9j_2Q'})
     expect(call.mock.calls[2][0]).not.toHaveProperty('KeepPhoto')
   } finally {ctx.mockRestore(); image.mockRestore(); vi.unstubAllGlobals()}
+})
+
+it.each(['passportCreate', 'passportAddPhoto'])('saves %s with an automatic reason and refreshes the roster', async action => {
+  const create = action === 'passportCreate'
+  const current = {...member, Status:'missing', TicketProgress:'purchased', CanRead:!create,
+    Missing:create ? ['passportName','passportPhoto'] : ['passportPhoto'], PassportVersion:create ? zero : crypto.randomUUID(),
+    CanCreatePassport:create, CanCorrectPassport:!create, CanAddPassportPhoto:!create}
+  const data = empty()
+  data.rows = [[member.Code, 'Member', '已核准', '自行安排', '不適用', ...Array(9).fill('-')]]
+  data.participantRefs = {[member.Code]: {entryId: member.Entry, subjectId: member.Subject}}
+  const call = mount([current, {...ready, Entry:crypto.randomUUID(), Name:'Visitor'}], true, data)
+  if (!create) call.mockResolvedValueOnce({...doc, Family:'DEMO', Given:'TEST'})
+  call.mockResolvedValueOnce({saved:true}).mockResolvedValueOnce([member])
+  vi.stubGlobal('createImageBitmap',vi.fn().mockResolvedValue({width:1000,height:600,close:vi.fn()}))
+  const ctx = vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillRect:vi.fn(),drawImage:vi.fn()} as never)
+  const image = vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/jpeg;base64,/9j/2Q==')
+  try {
+    await screen.findByText('Visitor')
+    click(/Member/)
+    if (create) {
+      expect(screen.queryByText('查看護照')).toBeNull()
+      click('新增護照資料')
+      for (const [name,value] of [['護照英文姓','DEMO'],['護照英文名','TEST'],['護照號碼','TEST0001'],['護照效期','2099-03-15']]) {
+        fireEvent.change(screen.getByLabelText(name),{target:{value}})
+      }
+      for (const name of [/^國籍/,/^核發國/]) fireEvent.change(screen.getByLabelText(name),{target:{value:'TW'}})
+    } else {
+      click('查看護照')
+      await screen.findByText('補上護照照片')
+      click('補上護照照片')
+      expect(screen.queryByLabelText('護照英文名')).toBeNull()
+    }
+    expect(screen.queryByLabelText('更正原因')).toBeNull()
+    const confirm = create ? '確認新增護照' : '確認補上照片'
+    expect(screen.getByRole('button',{name:confirm})).toBeDisabled()
+    const input = screen.getByRole('dialog').querySelector('input[type=file]')!
+    fireEvent.change(input,{target:{files:[new File([Uint8Array.of(255,216,255,217)],'synthetic.jpg',{type:'image/jpeg'})]}})
+    await screen.findByText('照片已選好')
+    click(confirm)
+    await screen.findByText('已更新護照資料。')
+    const sent = call.mock.calls[create ? 1 : 2][0]
+    expect(sent).toMatchObject({Action:action, Expected:current.Revision, Assignment:assignment, ImageBase64:'_9j_2Q'})
+    expect(sent).not.toHaveProperty('Reason')
+    expect(sent).not.toHaveProperty(create ? 'PassportVersion' : 'Passport')
+    if (create) expect(sent.Passport.Number).toBe('TEST0001')
+    else expect(sent.PassportVersion).toBe(current.PassportVersion)
+  } finally {ctx.mockRestore(); image.mockRestore(); vi.unstubAllGlobals()}
+})
+
+it.each([
+  {TicketProgress:'purchased'},
+  {TicketProgress:'booking', CanCreatePassport:true},
+  {TicketProgress:'purchased', CanCreatePassport:true, Status:'unverified'},
+])('does not infer first submission access from a missing document %o', async overrides => {
+  mount([{...ready, Status:'missing', CanRead:false, Missing:['passportName','passportPhoto'], ...overrides}])
+  await screen.findByText('Demo-01')
+  click(/Demo-01/)
+  expect(screen.queryByText('新增護照資料')).toBeNull()
 })

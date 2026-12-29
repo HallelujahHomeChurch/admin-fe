@@ -457,6 +457,15 @@ Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/
 
 `GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
 
+## Annual passport desk
+
+After ticket registration is complete, the roster uses explicit Account
+capabilities to offer first submission or a photo-only upload. A photo-only
+submission sends the current document version and image without editable
+passport fields. Both use a server-generated audit reason. Staff corrections
+still require a reason, with an inline explanation when submission is disabled.
+Refresh the roster after saving. Older Account responses hide the new actions.
+
 ## Operations SDK integration
 
 The Admin list uses the generated `AdminMeetingList` DTO from the published Operations client `1.1.35`. Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
