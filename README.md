@@ -95,16 +95,26 @@ test to Node must preserve its assertions and audit its runtime imports.
 ## CI and documentation changes
 
 The required `admin-pr-ci` check records the result of PR CI. Full verification
-runs dependency scanning, application tests, lint, a validation build, policy
-tests and Bicep. Proven human documentation changes can skip application
+runs dependency scanning, application tests, lint, the production-configured
+Vite build, policy tests and Bicep. Proven human documentation changes can skip application
 verification. Generated, fixture, contract, schema, snapshot and test paths,
 renames, symlinks, mixed changes and unknown events retain full PR verification.
 
 A production release looks up the merged PR and confirms that successful full
-CI checked the same Git tree. The evidence is tied to the CI run and attempt.
-Release builds the production artifact once with production settings and
-verifies the live index and assets. Proven documentation-only pushes skip
-deployment.
+CI checked the same Git tree. The proof binds the CI run and attempt, immutable
+artifact ID and digest, public production configuration fingerprint, exact
+parent commit and signed static file hash manifest. Release downloads that artifact and verifies its exact
+bytes and configuration before deploying it. If the proof is absent, expired,
+stale or lacks the current signed artifact format, the separate `fallback_ci` job runs the
+complete CI workflow against the merged main candidate and supplies its
+verified artifact. Proven documentation-only pushes skip deployment.
+
+CI supplies only public Vite build settings, including the current secure
+transfer and donation sandbox flags and public Sentry configuration. The
+release marker and Sentry release identify the actual CI checkout, run and
+attempt (Sentry uses the checkout commit); the release summary records the
+separate merged candidate. A squash merge therefore preserves the exact
+tested browser bytes and their version marker.
 
 ## Scope
 
@@ -133,7 +143,7 @@ an initial release. The explicit `provisionPermissions` bootstrap option and
 existing publisher RBAC remain unchanged. Content upload, verification and index
 rollback remain owned by this release workflow.
 
-GitHub Actions builds the Vite application and publishes it to the public
+GitHub Actions promotes the verified Vite artifact to the public
 `site` container in the `hhcadminfeprod` storage account. Hashed assets are
 uploaded before `index.html`; a failed verification restores the previous
 index. `api-gateway` remains the public origin for SPA fallback, security
@@ -150,12 +160,11 @@ requires login credentials or sends the current route.
 
 Production checks the live main ref before staging and again before the
 conditional index write. A superseded release must stop. A manual
-release also requires full CI evidence for the current main tree within the
-30-day evidence retention period. If the current tree only has documentation
-verification, send the next release candidate through full PR CI. Use a reviewed
-revert PR for an intentional rollback. Never rerun historical workflows from
-before the stale-release guard. CI evidence policy changes require a bootstrap
-release with full verification before normal evidence enforcement. The
+release also requires full CI evidence for the current main tree. The
+30-day CI artifact retention period applies to reuse; expired proof, a
+documentation-only candidate or legacy unsigned proof invokes full main CI before
+admission. Use a reviewed revert PR for an intentional rollback. Never rerun
+historical workflows from before the stale-release guard. The
 automatic recovery step only restores the captured predecessor while the failed
 candidate still owns the index ETag.
 A failed read, conditional-write conflict or ambiguous upload needs inspection
@@ -398,14 +407,18 @@ the source-bound publication producer in hhc-web-api before release.
 
 ## Source-map publication
 
-Production compilation only generates hidden maps and injects debug IDs locally.
-It preserves the exact client assets in the existing private ACR, removes all maps
-from `dist`, then publishes the normal immutable assets and index. An independent
-`upload_sourcemaps` job uploads that digest to Sentry with the merged commit as
-release. Provider failure stays visible as a failed job after website deployment;
-retry that job alone without rebuilding or publishing the site. No public GitHub
-artifact, new Azure resource or RBAC change is used. Private retry artifacts are
-retained; no retention or cost-saving claim is made by this change.
+Full CI generates hidden maps and injects debug IDs locally. It encrypts exact
+private assets for the configured public age recipient, removes all maps from
+the public `dist`, then uploads the manifest-bound release artifact. The
+GitHub artifact contains the public site and encrypted private assets. The
+`CI_RELEASE_ARTIFACT_IDENTITY` secret is supplied only in the protected
+production environment for decryption. Release checks that the private
+non-map assets exactly match the public artifact and retains them by digest in
+the existing private ACR before publishing the normal immutable assets and
+index. An independent `upload_sourcemaps` job uploads the digest to Sentry
+with the tested checkout commit as release. Provider failure stays visible as
+a failed job after website deployment; retry that job alone without rebuilding
+or publishing the site. Private retry artifacts are retained.
 
 Staff preview renewals reuse the successfully exchanged scope within one
 account/capture/epoch binding. This keeps the media URL and cookie path stable so

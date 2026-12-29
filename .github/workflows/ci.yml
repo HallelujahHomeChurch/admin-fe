@@ -2,6 +2,22 @@ name: CI
 
 on:
   pull_request:
+  workflow_call:
+    inputs:
+      force_full:
+        type: boolean
+        required: true
+    outputs:
+      artifact_id:
+        value: ${{ jobs.verify.outputs.artifact_id }}
+      manifest_sha:
+        value: ${{ jobs.verify.outputs.manifest_sha }}
+      tested_commit:
+        value: ${{ github.sha }}
+      run_id:
+        value: ${{ github.run_id }}
+      attempt:
+        value: ${{ github.run_attempt }}
 
 permissions:
   contents: read
@@ -36,14 +52,22 @@ jobs:
 
   verify:
     needs: agent_docs
-    if: ${{ !cancelled() && (needs.agent_docs.result != 'success' || needs.agent_docs.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (inputs.force_full || needs.agent_docs.result != 'success' || needs.agent_docs.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     outputs:
       docs_only: ${{ steps.changes.outputs.docs_only }}
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact_digest: ${{ steps.artifact.outputs.artifact-digest }}
+      manifest_sha: ${{ steps.freeze.outputs.manifest_sha }}
+      config_sha: ${{ steps.freeze.outputs.config_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22.23.4'
@@ -51,7 +75,14 @@ jobs:
           package-manager-cache: false
       - name: Classify documentation-only change
         id: changes
-        run: node scripts/docs-only.mjs
+        env:
+          FORCE_FULL: ${{ inputs.force_full }}
+        run: |
+          if [[ "$FORCE_FULL" == true ]]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/docs-only.mjs
+          fi
       - if: steps.changes.outputs.docs_only != 'true'
         run: corepack enable
       - name: Configure pnpm store
@@ -81,59 +112,142 @@ jobs:
         run: corepack pnpm test:run
       - if: steps.changes.outputs.docs_only != 'true'
         run: corepack pnpm lint
-      - if: steps.changes.outputs.docs_only != 'true'
-        run: |
-          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
-          corepack pnpm exec sentry-cli sourcemaps inject dist
-          test -n "$(find dist -type f -name '*.map' -print -quit)"
-          find dist -type f -name '*.map' -delete
-          test -z "$(find dist -type f -name '*.map' -print -quit)"
       - run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
       - run: python3 .github/scripts/test-pr-ci-proof.py
+      - run: python3 .github/scripts/test-release-artifact.py
       - run: ./scripts/test-ci-concurrency.sh
       - run: ./scripts/test-pnpm-cache-policy.sh
       - run: ./scripts/test-release-policy.sh
       - run: az bicep build --file infra/main.bicep --stdout >/dev/null
+      - name: Build the production-configured static site
+        id: freeze
+        if: steps.changes.outputs.docs_only != 'true'
+        env:
+          VITE_SECURE_TRANSFER_ENABLED: ${{ vars.SECURE_TRANSFER_ENABLED == 'true' && 'true' || 'false' }}
+          VITE_DONATION_SANDBOX_ENABLED: ${{ vars.DONATION_SANDBOX_ENABLED == 'true' && 'true' || 'false' }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          SENTRY_BUILD_SOURCEMAPS: 'true'
+          VITE_SENTRY_RELEASE: ${{ github.sha }}
+          VITE_APP_RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          CI_RELEASE_ARTIFACT_RECIPIENT: ${{ vars.CI_RELEASE_ARTIFACT_RECIPIENT }}
+          PROMOTION_ELIGIBLE: ${{ github.repository_id == '1315627717' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id) || (inputs.force_full && github.ref == 'refs/heads/main')) }}
+        run: |
+          set -euo pipefail
+          corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          if [[ "$PROMOTION_ELIGIBLE" == true ]]; then
+            command -v age >/dev/null || { sudo apt-get update && sudo apt-get install -y age; }
+            mkdir release
+            tar -C dist -czf - assets | age -r "$CI_RELEASE_ARTIFACT_RECIPIENT" -o release/sourcemaps.tar.gz.age
+            find dist -type f -name '*.map' -delete
+            mv dist release/dist
+            python3 .github/scripts/release-artifact.py record release >> "$GITHUB_OUTPUT"
+          else
+            find dist -type f -name '*.map' -delete
+          fi
+      - name: Upload the immutable production artifact
+        id: artifact
+        if: steps.freeze.outputs.manifest_sha != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-dist-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    needs: verify
+    if: needs.verify.outputs.artifact_id != '' && github.repository_id == '1315627717' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          merge-multiple: true
+          path: release
+          digest-mismatch: error
+      - name: Require the verified manifest hash
+        env:
+          MANIFEST_SHA: ${{ needs.verify.outputs.manifest_sha }}
+        run: |
+          [[ "$MANIFEST_SHA" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  release/manifest.json\n' "$MANIFEST_SHA" | sha256sum --check
+      - name: Attest the exact CI manifest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/manifest.json
+
+      - name: Record the artifact receipt
+        env:
+          DIST_ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          DIST_ARTIFACT_DIGEST: ${{ needs.verify.outputs.artifact_digest }}
+          DIST_MANIFEST_SHA: ${{ needs.verify.outputs.manifest_sha }}
+          DIST_CONFIG_SHA: ${{ needs.verify.outputs.config_sha }}
+          VITE_SECURE_TRANSFER_ENABLED: ${{ vars.SECURE_TRANSFER_ENABLED == 'true' && 'true' || 'false' }}
+          VITE_DONATION_SANDBOX_ENABLED: ${{ vars.DONATION_SANDBOX_ENABLED == 'true' && 'true' || 'false' }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          SENTRY_BUILD_SOURCEMAPS: 'true'
+          CI_RELEASE_ARTIFACT_RECIPIENT: ${{ vars.CI_RELEASE_ARTIFACT_RECIPIENT }}
+        run: |
+          mkdir "$RUNNER_TEMP/admin-proof"
+          python3 .github/scripts/pr-ci-proof.py record "$RUNNER_TEMP/admin-proof/pr-ci-proof.json"
+          cp release/manifest.json "$RUNNER_TEMP/admin-proof/manifest.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-pr-ci-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/admin-proof/
+          if-no-files-found: error
+          retention-days: 30
 
   admin-pr-ci:
-    needs: [agent_docs, verify]
+    needs: [agent_docs, verify, attest]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: Require PR verification
-        id: gate
         env:
           CLASSIFIER_RESULT: ${{ needs.agent_docs.result }}
-          CLASSIFIER_DOCS_ONLY: ${{ needs.agent_docs.outputs.docs_only }}
+          CLASSIFIER_DOCS_ONLY: ${{ !inputs.force_full && needs.agent_docs.outputs.docs_only == 'true' }}
           VERIFY_RESULT: ${{ needs.verify.result }}
           VERIFY_DOCS_ONLY: ${{ needs.verify.outputs.docs_only }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          ATTEST_RESULT: ${{ needs.attest.result }}
+          EXPECT_ATTEST: ${{ github.repository_id == '1315627717' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id }}
+          EXPECT_ARTIFACT: ${{ github.repository_id == '1315627717' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id) || (inputs.force_full && github.ref == 'refs/heads/main')) }}
         run: |
           [[ "$CLASSIFIER_RESULT" == success ]]
           if [[ "$CLASSIFIER_DOCS_ONLY" == true && "$VERIFY_RESULT" == skipped ]]; then
-            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "Documentation-only validation succeeded"
           elif [[ "$VERIFY_RESULT" == success && "$VERIFY_DOCS_ONLY" =~ ^(true|false)$ ]]; then
             if [[ "$VERIFY_DOCS_ONLY" == false ]]; then
-              echo "full=true" >> "$GITHUB_OUTPUT"
+              if [[ "$EXPECT_ARTIFACT" == true ]]; then
+                [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+              fi
+              if [[ "$EXPECT_ATTEST" == true ]]; then
+                [[ "$ATTEST_RESULT" == success ]]
+              fi
+              echo "Full CI validation succeeded"
             else
-              echo "full=false" >> "$GITHUB_OUTPUT"
+              echo "Documentation-only validation succeeded"
             fi
           else
             echo "PR validation did not succeed"
             exit 1
           fi
-      - if: steps.gate.outputs.full == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - if: steps.gate.outputs.full == 'true'
-        run: python3 .github/scripts/pr-ci-proof.py record "$RUNNER_TEMP/pr-ci-proof.json"
-      - if: steps.gate.outputs.full == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: admin-pr-ci-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/pr-ci-proof.json
-          if-no-files-found: error
-          retention-days: 30

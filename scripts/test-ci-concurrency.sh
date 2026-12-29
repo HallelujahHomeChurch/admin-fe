@@ -6,4 +6,4 @@ grep -Fq "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" .gith
 # Cancellation re-evaluates the job condition. A failed or empty docs
 # classification must still trigger verification on non-cancelled runs.
 sed -n '/^  verify:$/,/^    runs-on:/p' .github/workflows/ci.yml |
-  grep -Fxq "    if: \${{ !cancelled() && (needs.agent_docs.result != 'success' || needs.agent_docs.outputs.docs_only != 'true') }}"
+  grep -Fxq "    if: \${{ !cancelled() && (inputs.force_full || needs.agent_docs.result != 'success' || needs.agent_docs.outputs.docs_only != 'true') }}"
