@@ -1686,7 +1686,7 @@ it.each([false,true])('opens the working roster dialog without changing the annu
 
 it('uses a fresh proof and explicit workingRoster request while Google sync is disabled, keeping the table intact',async()=>{
   const data=roster()
-  const active={...event,workingRosterEnabled:true}
+  const active={...event,workingRosterEnabled:true as const}
   const challenge=vi.fn(async()=>crypto.randomUUID())
   const accountWorkbook=vi.fn().mockRejectedValue({status:404})
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},annualWorkbook:accountWorkbook}} as unknown as ReturnType<typeof useAuth>)
