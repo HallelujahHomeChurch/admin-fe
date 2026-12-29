@@ -1,5 +1,5 @@
 import type {AnnualWorkbookPort,AnnualWorkbookStatus} from './AnnualWorkbookDialog'
-import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage,workbookOAuthCode,workbookOAuthState} from '../../lib/annual-workbook-oauth-callback'
+import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage,annualWorkbookOAuthReceived,annualWorkbookOAuthChannel,workbookOAuthCode,workbookOAuthState} from '../../lib/annual-workbook-oauth-callback'
 
 export type WorkbookScope = {eventId:string;eventVersion:string;authorityId:string;assignmentId?:string}
 type OAuthAction = 'beginCreate'|'reauthorize'|'rebuild'
@@ -51,22 +51,31 @@ function verifiedAuthorization(value:unknown) {
   return {url:url.href,state:states[0]}
 }
 
-function authorizationCode(popup:Window,state:string,url:string,signal:AbortSignal):Promise<string> {
+function authorizationCode(popup:Window,state:string,url:string,signal:AbortSignal,channel?:BroadcastChannel):Promise<string> {
   return new Promise((resolve,reject)=>{
     let finished=false
     const finish=(error?:unknown,code?:string)=>{
       if(finished)return
       finished=true
       signal.removeEventListener('abort',aborted);window.removeEventListener('message',message)
+      channel?.close()
       if(error)reject(error)
       else resolve(code!)
     }
     const aborted=()=>finish(signal.reason||new DOMException('Aborted','AbortError'))
-    const message=(event:MessageEvent)=>{
-      if(event.origin!==location.origin||event.source!==popup||event.data?.type!==annualWorkbookOAuthMessage||event.data?.state!==state)return
-      if(event.data.cancelled===true&&event.data.code===undefined)finish(new AnnualWorkbookActionError('cancelled'))
-      else if(event.data.cancelled===undefined&&workbookOAuthCode(event.data.code))finish(undefined,event.data.code)
+    const accept=(event:MessageEvent,received?:BroadcastChannel)=>{
+      if(finished||event.data?.type!==annualWorkbookOAuthMessage||event.data?.state!==state)return
+      const cancelled=event.data.cancelled===true&&event.data.code===undefined
+      const granted=event.data.cancelled===undefined&&workbookOAuthCode(event.data.code)
+      if(!cancelled&&!granted)return
+      try { received?.postMessage({type:annualWorkbookOAuthReceived,state}) } catch { /* The response remains valid if the callback has closed. */ }
+      if(cancelled)finish(new AnnualWorkbookActionError('cancelled'))
+      else finish(undefined,event.data.code)
     }
+    const message=(event:MessageEvent)=>{
+      if(event.origin===location.origin&&event.source===popup)accept(event)
+    }
+    if(channel)channel.onmessage=event=>accept(event,channel)
     window.addEventListener('message',message)
     signal.addEventListener('abort',aborted,{once:true})
     if(signal.aborted){aborted();return}
@@ -89,7 +98,10 @@ export async function authorizeAnnualWorkbook(call:Call,scope:WorkbookScope,acti
   try {
     const start=verifiedAuthorization(await call({action,...scope},requestSignal))
     requestSignal.throwIfAborted()
-    const code=await authorizationCode(popup,start.state,start.url,requestSignal)
+    const channel=annualWorkbookOAuthChannel(start.state)
+    // After navigation, COOP may report a live popup as closed. Keep the channel alive.
+    if(channel)clearInterval(checkClosed)
+    const code=await authorizationCode(popup,start.state,start.url,requestSignal,channel)
     clearInterval(checkClosed)
     requestSignal.throwIfAborted()
     const result=await call({action:'complete',state:start.state,code},requestSignal)
