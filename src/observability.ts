@@ -2,7 +2,7 @@ import type { ErrorInfo } from 'react'
 import type { Breadcrumb } from '@sentry/react'
 
 const sensitiveValue = /\b(code|token|access_token|refresh_token|id_token|verification_token|reset_token|client_secret|secret|sig|signature)=([^\s&#]+)/gi
-const sensitiveKey = /^(?:client_secret|secret|password|token|access_token|refresh_token|id_token|authorization|cookie)$/i
+const sensitiveKey = /^(?:client_secret|secret|password|passportAlias|token|access_token|refresh_token|id_token|authorization|cookie)$/i
 const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 const absoluteUrl = /https?:\/\/[^\s"'<>]+/gi
 const requestId = /^[A-Za-z0-9._:-]{1,128}$/

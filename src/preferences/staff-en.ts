@@ -1729,6 +1729,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "複製護照英文姓名": "Copy passport name",
   "護照英文姓名 {0}": "Passport name in English · {0}",
   "護照英文姓": "Family name in English",
+  "護照外文別名": "Passport alias",
+  "護照外文別名（選填）": "Passport alias (optional)",
   "複製護照英文姓": "Copy passport surname",
   "複製護照英文名": "Copy passport given names",
   "英文名": "Given names in English",

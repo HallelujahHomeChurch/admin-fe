@@ -98,7 +98,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const position=workspace.position??localPosition
   const changedRooms=useRef(false)
   const inspectAlignment = useAlignmentRequest(api,event)
-  const { api: account } = useAuth()
+  const { api: account, profile } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
   const [booking,setBooking]=useState<{code:string;name:string;state:string;recheck?:boolean}>()
   const [checkedNew,confirmNew]=useState(false)
@@ -471,7 +471,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const columnCount = columns.length + Number(hasExtras)
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
-    const management = overseasManagement(account, event)
+    const management = overseasManagement(account, event, profile?.permissions)
     const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}

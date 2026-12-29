@@ -36,7 +36,8 @@ const size = 10
 const mode = 'live'
 
 function EmptyAnnualLinks({event}: {event: AnnualEvent}) {
-  const management = overseasManagement(useAuth().api, event)
+  const {api, profile} = useAuth()
+  const management = overseasManagement(api, event, profile?.permissions)
   return management && <OverseasLinks {...management}/>
 }
 
