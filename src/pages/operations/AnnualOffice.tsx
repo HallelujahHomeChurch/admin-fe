@@ -63,7 +63,6 @@ export type AnnualOfficeProps={
   application?:{content:ReactNode;close:()=>void;busy:boolean}
   documents:boolean
   resolve:(view:'tickets'|'missing'|'close',code:string)=>void
-  download?:()=>void
   workbook?:AnnualWorkbookPort
   hide:()=>void
   openTable?:(view:'missing')=>void
@@ -82,7 +81,7 @@ export function AnnualOffice(props:AnnualOfficeProps){
   }
   return <LegacyAnnualOffice {...props}/>
 }
-function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,workbook,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:AnnualOfficeProps) {
+function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,workbook,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:AnnualOfficeProps) {
   const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
@@ -93,8 +92,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const guest=guestKey?documentsList.groups.get(guestKey):undefined
   useLayoutEffect(()=>{if(guestKey&&!guest)selectGuest(undefined)},[guestKey,guest])
   const people=table.rows.map(row=>({...classify(table,row),row,verifying:verifyingParticipant(table,row[0],row[2])}))
-  const download=people.length?exportRoster:undefined
-  const canExport=!!(download||workbook?.downloadWorkingRoster||workbook?.getStatus)
+  const canExport=!!(workbook?.download||workbook?.getStatus)
   const names=new Map<string,number>()
   for(const p of people){
     const key=nameKey(p.row[1])
@@ -595,9 +593,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     {preview&&<Sheet title={tr("舊單對齊預覽")} close={close}>
       <AlignmentPreview table={table} inspect={inspectAlignment}/>
     </Sheet>}
-    {mode==='export'&&canExport&&<AnnualWorkbookDialog workbook={workbook} legacyDownload={download}
-      legacyDescription={tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}
-      close={()=>panel(undefined)}/>}
+    {mode==='export'&&canExport&&<AnnualWorkbookDialog workbook={workbook} close={()=>panel(undefined)}/>}
     {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close} busy={assigning}>{allocation?.(setAssigning)}</Sheet>}
   </div>
 }

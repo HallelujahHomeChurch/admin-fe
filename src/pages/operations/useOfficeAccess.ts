@@ -22,9 +22,10 @@ export function stillReadable(row: RegistrationWindowSummary, table: RosterScope
 }
 
 function retained(event:AnnualEvent|undefined,row:AnnualEvent){
+  if(event?.workingRosterEnabled===true&&row.workingRosterEnabled!==true)return false
   if(!event?.boundAnnualOffice)return true
   const flags=['boundAnnualOffice','ticketDeskEnabled','itineraryEnabled','ticketRegistrationEnabled',
-    'canExportTickets','workingRosterEnabled','emergencyDetailEnabled'] as const
+    'canExportTickets','emergencyDetailEnabled'] as const
   return flags.every(key=>!event[key]||row[key]===true)
 }
 
