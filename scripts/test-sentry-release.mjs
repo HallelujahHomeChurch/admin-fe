@@ -28,6 +28,11 @@ test('Sentry network publication follows deployment in an independent visibly fa
   assert.match(vite, /sourcemap: buildSourceMaps \? 'hidden' : false/)
 })
 
+test('Sentry uploads after a successful deploy even when full main fallback CI was skipped', () => {
+  assert.match(deploy, /needs\.fallback_ci\.result == 'skipped'/)
+  assert.match(upload, /^    if: \$\{\{ !cancelled\(\) && needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.sourcemaps != '' \}\}$/m)
+})
+
 test('exact private assets are saved before maps are removed from public dist', () => {
   assert.match(build, /sourcemaps inject dist/)
   assert.match(build, /age -r "\$CI_RELEASE_ARTIFACT_RECIPIENT"/)
