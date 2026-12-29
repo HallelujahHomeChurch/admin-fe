@@ -44,6 +44,8 @@ export function finishAnnualWorkbookCallback() {
     clearTimeout(timeout)
     channel.close()
     show(text)
+    // The isolated opener cannot close this window. Close locally after its acknowledgement.
+    if (text === success) { try { window.close() } catch { /* Keep the return message if blocked. */ } }
   }
   const send = () => {
     try { channel.postMessage(data) } catch { finish(failure) }
