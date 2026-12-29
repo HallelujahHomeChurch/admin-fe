@@ -27,9 +27,11 @@ export type AnnualWorkbookPort = {
   stop?: WorkbookAction
   reauthorize?: WorkbookAction
   rebuild?: WorkbookAction
+  authorizationPending?: () => boolean
+  cancelAuthorization?: () => void
 }
 
-type Action = Exclude<keyof AnnualWorkbookPort,'download'>
+type Action = Exclude<keyof AnnualWorkbookPort,'download'|'authorizationPending'|'cancelAuthorization'>
 type Confirmation = 'rebuild' | 'stop'
 const actionLabels: Record<Confirmation, string> = {
   rebuild: '建立替代試算表',
@@ -77,6 +79,7 @@ export function AnnualWorkbookDialog({workbook, close}: {
   const active = useRef<AbortController | undefined>(undefined)
   const activeDownload = useRef<AbortController | undefined>(undefined)
   const getStatus = workbook?.getStatus
+  const authorizationPending = Boolean(workbook?.authorizationPending?.())
   const statusLabel = status && (confirmed ? statuses[status.state] : ['狀態待確認','warning'] as const)
   const link = confirmed && status?.state !== 'missing' ? sheetLink(status?.sheetUrl) : undefined
   const blocked = downloading || busy !== undefined && busy !== 'getStatus'
@@ -149,14 +152,14 @@ export function AnnualWorkbookDialog({workbook, close}: {
     }
   },[getStatus])
   useEffect(() => {
-    if (busy || confirmation || (status?.state !== 'creating' && status?.state !== 'syncing')) return
+    if (busy || confirmation || (!authorizationPending && status?.state !== 'creating' && status?.state !== 'syncing')) return
     const timer = setTimeout(refresh, 3000)
     return () => clearTimeout(timer)
-  },[busy,confirmation,status])
+  },[busy,confirmation,status,authorizationPending])
 
   const date = (value?: string) => value && Number.isFinite(Date.parse(value))
     ? new Intl.DateTimeFormat(tr.locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Taipei'}).format(new Date(value)) : '—'
-  const manageable = Boolean(getStatus && status?.canManage && confirmed)
+  const manageable = Boolean(getStatus && status?.canManage && confirmed && !authorizationPending)
   const state = status?.state
   const retryable = state === 'connected' || state === 'error'
   const canStop = !status?.stopPending&&(state === 'connected' || state === 'creating' || state === 'syncing' || state === 'authorization-required' || state === 'error')
@@ -183,7 +186,7 @@ export function AnnualWorkbookDialog({workbook, close}: {
               </div>
               {getStatus ? <>
                 {busy === 'getStatus' && <p role="status">{tr('讀取同步狀態中…')}</p>}
-                {busy && busy !== 'getStatus' && <p role="status">{tr('正在處理同步設定…')}</p>}
+                {(authorizationPending || busy && busy !== 'getStatus') && <p role="status">{tr('正在處理同步設定…')}</p>}
                 {status && state !== 'unlinked' && <>
                   <dl>
                     <div><dt>{tr('最後同步成功時間')}</dt><dd>{date(status.lastSyncedAt)}</dd></div>
@@ -195,6 +198,7 @@ export function AnnualWorkbookDialog({workbook, close}: {
                 <div className="annual-workbook-actions">
                   {link && <a href={link} target="_blank" rel="noopener noreferrer" className="hhc-button hhc-button--secondary">{tr('開啟試算表')}<ExternalLink size={15} aria-hidden/></a>}
                   {manageable && state === 'unlinked' && workbook?.beginCreate && <Button isDisabled={!!busy} onPress={()=>void run('beginCreate')}>{tr('建立 Google 試算表')}</Button>}
+                  {authorizationPending && workbook?.cancelAuthorization && <Button variant="secondary" onPress={()=>{workbook.cancelAuthorization!();void run('getStatus')}}>{tr('取消 Google 授權')}</Button>}
                   {state === 'missing' && action('rebuild')}
                   {manageable && retryable && workbook?.syncNow && <Button isDisabled={!!busy} onPress={()=>void run('syncNow')}>{tr('立即同步')}</Button>}
                   {manageable && (state === 'authorization-required' || state === 'stopped') && workbook?.reauthorize && <Button isDisabled={!!busy} onPress={()=>void run('reauthorize')}>{tr('重新授權')}</Button>}

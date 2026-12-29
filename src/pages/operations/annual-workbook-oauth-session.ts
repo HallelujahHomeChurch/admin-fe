@@ -6,7 +6,8 @@ export class AnnualWorkbookOAuthSession {
   private active?: {scope:string;request:AbortController}
 
   retain(scope:string){if(this.active&&this.active.scope!==scope)this.cancel()}
-  cancel(scope?:string){if(this.active&&(!scope||this.active.scope===scope))this.active.request.abort()}
+  pending(scope:string){return this.active?.scope===scope}
+  cancel(scope?:string,reason?:unknown){if(this.active&&(!scope||this.active.scope===scope))this.active.request.abort(reason)}
 
   async run(scope:string,task:(signal:AbortSignal)=>Promise<void>,dialogSignal:AbortSignal){
     dialogSignal.throwIfAborted()

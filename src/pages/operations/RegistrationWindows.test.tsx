@@ -12,7 +12,7 @@ import annual from './annual.json'
 import { ProgramDetails } from './ProgramDesk'
 import type { Draft } from './registration-program'
 import { fixture } from './fees/fixture.test-data'
-import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage} from '../../lib/annual-workbook-oauth-callback'
+import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage,annualWorkbookOAuthChannel} from '../../lib/annual-workbook-oauth-callback'
 import type {WorkbookRequest} from './annual-workbook-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -1902,11 +1902,14 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
     fireEvent(document,new Event('visibilitychange'))
     expect(screen.queryByText('合成手機名單')).toBeNull()
     expect(popup.close).not.toHaveBeenCalled()
-    const message=new MessageEvent('message',{origin:location.origin,data:{type:annualWorkbookOAuthMessage,state,code}})
-    Object.defineProperty(message,'source',{value:popup})
-    window.dispatchEvent(message)
-    await waitFor(()=>expect(workbook).toHaveBeenCalledWith({action:'complete',state,code},expect.any(AbortSignal)))
-    await waitFor(()=>expect(popup.close).toHaveBeenCalledOnce())
+    // The provider may sever the opener while the protected roster is hidden.
+    closed=true
+    const channel=annualWorkbookOAuthChannel(state)!
+    try {
+      await new Promise(resolve=>setTimeout(resolve,350))
+      channel.postMessage({type:annualWorkbookOAuthMessage,state,code})
+      await waitFor(()=>expect(workbook).toHaveBeenCalledWith({action:'complete',state,code},expect.any(AbortSignal)))
+    } finally {channel.close()}
     hidden.mockReturnValue(false)
     fireEvent(document,new Event('visibilitychange'))
     expect(await screen.findByText('合成手機名單')).toBeVisible()

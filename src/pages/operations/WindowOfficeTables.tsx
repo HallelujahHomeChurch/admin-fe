@@ -12,7 +12,7 @@ import { annualRoomManagement } from './annual-room-feature'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 import { AnnualOffice } from './AnnualOffice'
 import {AnnualWorkbookDialog,type AnnualWorkbookPort} from './AnnualWorkbookDialog'
-import {annualWorkbookCloudPort} from './annual-workbook-api'
+import {AnnualWorkbookActionError,annualWorkbookCloudPort} from './annual-workbook-api'
 import {AnnualWorkbookOAuthContext,AnnualWorkbookOAuthSession} from './annual-workbook-oauth-session'
 import { annualFlightLabel } from './annual-flight-copy'
 import { classify } from './annual-queue'
@@ -150,14 +150,15 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
   const workbookScope=JSON.stringify([eventId,eventVersion,authorityId,assignmentId])
   const cloudWorkbook=useMemo(()=>{
     if(!workbookEnabled||!account||!('annualWorkbook' in account))return undefined
-    return annualWorkbookCloudPort((body,signal)=>{
+    return {...annualWorkbookCloudPort((body,signal)=>{
       signal.throwIfAborted()
       if(clock?.expired()||(body.action!=='complete'&&!visibleOffice()))throw Error()
       return account.annualWorkbook(body,signal)
     },{eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{})},(task,dialogSignal)=>{
       if(!visibleOffice())throw Error()
       return workbookOAuth.run(workbookScope,task,dialogSignal)
-    })
+    }),authorizationPending:()=>workbookOAuth.pending(workbookScope),
+      cancelAuthorization:()=>workbookOAuth.cancel(workbookScope,new AnnualWorkbookActionError('cancelled'))}
   },[workbookEnabled,account,clock,visibleOffice,eventId,eventVersion,authorityId,assignmentId,workbookOAuth,workbookScope])
   useEffect(()=>{
     if(cloudWorkbook)workbookOAuth.retain(workbookScope)

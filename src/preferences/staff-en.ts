@@ -462,6 +462,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "目前無法使用 Google 試算表同步。": "Google spreadsheet sync is currently unavailable.",
   "瀏覽器封鎖 Google 授權視窗，請允許彈出視窗後重試。": "Your browser blocked Google authorization. Enable pop-ups and try again.",
   "Google 授權視窗已關閉，請重新授權。": "The Google authorization window was closed. Please authorize again.",
+  "取消 Google 授權": "Cancel Google authorization",
   "已取消 Google 授權。": "Google authorization was cancelled.",
   "Google 授權已逾時，請重新授權。": "Google authorization expired. Please authorize again.",
   "關閉設定": "Close settings",
