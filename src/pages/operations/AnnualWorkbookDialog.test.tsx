@@ -61,6 +61,20 @@ it('starts Google authorization on the first click and never offers choosing an 
   expect(screen.queryByRole('button',{name:'建立 Google 試算表'})).toBeNull()
 })
 
+it('lets staff cancel an authorization that survived returning from the provider',async()=>{
+  let pending=true
+  const cancelAuthorization=vi.fn(()=>{pending=false})
+  const beginCreate=vi.fn().mockResolvedValue(undefined)
+  const getStatus=vi.fn().mockResolvedValue({state:'unlinked',canManage:true})
+  await mount({getStatus,beginCreate,authorizationPending:()=>pending,cancelAuthorization}).open()
+  await screen.findByText('尚未連結')
+  expect(screen.queryByRole('button',{name:'建立 Google 試算表'})).toBeNull()
+  await userEvent.click(screen.getByRole('button',{name:'取消 Google 授權'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'建立 Google 試算表'})).toBeEnabled())
+  expect(cancelAuthorization).toHaveBeenCalledOnce()
+  expect(getStatus).toHaveBeenCalledTimes(2)
+})
+
 it('shows authoritative sync status, preserves the existing spreadsheet, and confirms stopping and replacement', async()=>{
   const syncNow=vi.fn().mockResolvedValue(undefined)
   const stop=vi.fn().mockResolvedValue(undefined)

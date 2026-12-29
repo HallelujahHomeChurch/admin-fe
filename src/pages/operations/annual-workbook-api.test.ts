@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest'
 import {annualWorkbookCloudPort,authorizeAnnualWorkbook,type WorkbookRequest} from './annual-workbook-api'
-import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage,finishAnnualWorkbookCallback} from '../../lib/annual-workbook-oauth-callback'
+import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage,annualWorkbookOAuthChannel,finishAnnualWorkbookCallback} from '../../lib/annual-workbook-oauth-callback'
 import {AdminApi} from '../../lib/api'
 
 const scope={eventId:'event',eventVersion:'version',authorityId:'authority',assignmentId:'assignment'}
@@ -46,6 +46,29 @@ it('opens synchronously and only completes the exact known OAuth popup origin, s
   expect(call).toHaveBeenCalledTimes(2)
 })
 
+it('completes through the state-scoped channel after cross-origin navigation severs the opener',async()=>{
+  const {popup}=openPopup()
+  const call=createCall()
+  const auth=authorizeAnnualWorkbook(call,scope,'beginCreate',new AbortController().signal)
+  await vi.waitFor(()=>expect(popup.location.replace).toHaveBeenCalledOnce())
+  popup.close() // COOP makes the WindowProxy appear closed while Google remains open.
+  const channel=annualWorkbookOAuthChannel(state)!
+  try {
+    channel.postMessage({type:annualWorkbookOAuthMessage,state:'other-state',code})
+    await new Promise(resolve=>setTimeout(resolve,350))
+    expect(call).toHaveBeenCalledOnce()
+    vi.stubGlobal('opener',null)
+    const root=document.createElement('div');root.id='root';document.body.append(root)
+    history.pushState({},'',`${annualWorkbookCallbackPath}?state=${state}&code=${encodeURIComponent(code)}`)
+    finishAnnualWorkbookCallback()
+    await auth
+    await vi.waitFor(()=>expect(root).toHaveTextContent('已收到 Google 授權回應'))
+    expect(location.search).toBe('')
+    expect(call.mock.calls[1][0]).toEqual({action:'complete',state,code})
+    expect(call).toHaveBeenCalledTimes(2)
+  } finally {channel.close()}
+})
+
 it('does not create an authorization intent when the popup is blocked',async()=>{
   vi.spyOn(window,'open').mockReturnValue(null)
   const call=createCall()
@@ -86,6 +109,7 @@ it('handles provider cancellation and a manually closed popup without completing
   expect(call).toHaveBeenCalledOnce()
   vi.restoreAllMocks()
   const next=openPopup()
+  vi.stubGlobal('BroadcastChannel',undefined)
   auth=authorizeAnnualWorkbook(call,scope,'reauthorize',controller.signal)
   await vi.waitFor(()=>expect(next.popup.location.replace).toHaveBeenCalledOnce())
   next.popup.close()
