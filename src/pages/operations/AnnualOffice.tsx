@@ -76,7 +76,7 @@ export type AnnualOfficeProps={
   globalAdmin:boolean
 }
 export function AnnualOffice(props:AnnualOfficeProps){
-  if(props.itinerary?.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents){
+  if(props.itinerary&&(props.itinerary.event.boundAnnualOffice||props.itinerary.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents)){
     return <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
   }
   return <LegacyAnnualOffice {...props}/>

@@ -12,14 +12,17 @@ import { DeskSettings } from './AnnualWorkspace'
 import { Studio, type StudioGuard } from './Studio'
 import { eligible, hasStudio } from './StudioApi'
 import { EditDeadline } from './EditDeadline'
+import { useOfficeCooldown } from './useOfficeCooldown'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
-import { Button, Modal, PaginationBar } from '@hallelujahhomechurch/ui'
+import { WindowApplication } from './WindowApplication'
+import { Sheet } from './AnnualGrid'
+import { Button, Modal, PaginationBar, DataTableFrame } from '@hallelujahhomechurch/ui'
 import { AnnualLoading } from './AnnualControls'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
@@ -63,7 +66,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const destination=useContext(FeeReturn)
   const sameDesk=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
     destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId
-  const session=useAnnualSession(!!event.officeTables)
+  const bound='boundAnnualOffice' in event&&event.boundAnnualOffice===true
+  const session=useAnnualSession(!!event.officeTables||bound)
   const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin])
   const [restored]=useState(()=>session?.navigation?.key===navigationKey ? session.navigation.position : undefined)
   const initial=sameDesk ? destination.tab : restored?.tab??'名單'
@@ -75,6 +79,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const [page, go] = useState(1)
   const [basicData, load] = useState<Awaited<ReturnType<typeof api.desk>>>()
   const [error, fail] = useState('')
+  const [retryable,allowRetry]=useState(false)
+  const {waiting,stop}=useOfficeCooldown()
   const [message, notify] = useState('')
   const [action, confirm] = useState<Action>()
   const [busy, setBusy] = useState(false)
@@ -87,7 +93,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const annual = 'annual' in event ? event.annual === true : protectedAnnual
   // The bound annual desk advertises room support to both global and
   // assigned staff. Keep the basic desk for ordinary and older windows.
-  const modern=annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
+  const modern=bound||annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
   const [position]=useState<AnnualPosition>(()=>sameDesk && modern && annualFees && destination.code &&
     !event.paused && Date.parse(event.endsAt)>Date.now()
     ? {jump:{code:destination.code,expires:Date.now()+300000}} : restored??{})
@@ -114,10 +120,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const canChange = event.controlVersion && (!assigned || !event.paused) && typeof api.pause === 'function'
   const officeEnabled = !basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
   // On return the fresh authorized summary already tells us to open the protected roster.
-  const resumeRoster = modern && restored && !sameDesk && officeEnabled && !version && event.liveCount > 0
+  const resumeRoster = officeEnabled && event.liveCount>0 && (bound||modern && !!restored && !sameDesk && !version)
   const data = resumeRoster ? {total: event.liveCount, rows: []} : basicData
   const office = officeEnabled && !!data?.total
   function discard(hidden: boolean) {
+    allowRetry(false)
     request.current?.abort()
     load(undefined); confirm(undefined); expand(undefined); setBusy(false)
     fail(hidden ? tr("名單已隱藏，請返回排程重新查詢。") : tr("無法確認本場最新權限，已隱藏名單。請返回排程重新查詢。"))
@@ -132,20 +139,33 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     if (office || event.paused) confirm(undefined)
     else access.verify(() => confirm(undefined))
   }
+  const failedRead=useEffectEvent((reason:unknown)=>{
+    const status=reason&&typeof reason==='object'&&'status' in reason?reason.status:undefined
+    if(bound&&(status===503||status===409||stop('roster',reason)||reason instanceof Error&&reason.name==='TimeoutError')){
+      allowRetry(true)
+      fail(status===409?'名單已異動，請重新查詢並核對。':status===429?'查詢次數較多，請稍後再試。':'名單暫時無法讀取，請重新查詢。')
+    }else discard(false)
+  })
   useEffect(() => {
     const c = new AbortController()
     request.current = c
     if (resumeRoster || event.paused || stay || error || document.hidden) return () => c.abort()
     api.desk({ authorityId:event.authorityId, assignmentId:event.assignmentId, eventId, mode, page, size }, c.signal).then(result => {
       if (c.signal.aborted) return
+      if(bound&&(!Number.isSafeInteger(result.total)||result.total<result.rows.length||result.rows.length>size||
+        result.total>0&&page===1&&!result.rows.length||new Set(result.rows.map(r=>r.entryId)).size!==result.rows.length))throw Error()
       if (result.rows.some(row => row.mode !== mode || !registrationId(row.entryId) || !registrationId(row.entryVersion))) throw Error()
       if (page > 1 && !result.rows.length) go(1)
       // The office loads its own protected rows. Retain only the count for
       // choosing the view, never a hidden copy of the basic desk.
       else load(officeEnabled ? { ...result, rows: [] } : result)
-    }).catch(() => { if (!c.signal.aborted) fail("無法核對名單，請返回排程後重新載入。") })
+    }).catch(reason => {
+      if(c.signal.aborted)return
+      if(bound)failedRead(reason)
+      else fail("無法核對名單，請返回排程後重新載入。")
+    })
     return () => c.abort()
-  }, [api, eventId, event.authorityId,event.assignmentId, event.paused, page, version, stay, error, officeEnabled, resumeRoster])
+  }, [api, bound,eventId, event.authorityId,event.assignmentId, event.paused, page, version, stay, error, officeEnabled, resumeRoster])
 
   async function submit() {
     const signal = request.current?.signal
@@ -175,6 +195,27 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     }
   }
   const deskTitle = (row: Row) => annual ? tr('報名編號') + ' ' + row.entryId.slice(0,8).toUpperCase() : row.name
+  const reviewTable=useMemo(()=>({eventId,eventVersion,until:event.endsAt,rows:[]}),[eventId,eventVersion,event.endsAt])
+  const queue=data&&<>
+    <DataTableFrame className="cms-list-frame annual-matrix-frame" footer={data.total>size&&
+      <PaginationBar page={page} totalPages={Math.ceil(data.total/size)} countLabel={tr('{0} 筆',data.total)}
+        labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={v=>{resetRows();go(v)}}/>}>
+      <table className="data-table" aria-label={tr('報名審核')}>
+        <thead><tr>{['報名編號','送出時間','報名狀態','操作'].map(label=><th key={label} scope="col">{tr(label)}</th>)}</tr></thead>
+        <tbody>{data.rows.map(row=><tr key={row.entryId}>
+          <td>{row.entryId.slice(0,8).toUpperCase()}</td><td>{taipei(row.submittedAt,tr.locale)}</td>
+          <td>{tr(state[row.state])}</td>
+          <td><Button variant="ghost" onPress={()=>access.verify(()=>expand(row))}>{tr('核對原單')}</Button></td>
+        </tr>)}</tbody>
+      </table>
+      {!data.total&&<p role="status">{tr('目前沒有報名資料。')}</p>}
+    </DataTableFrame>
+    {expanded&&<Sheet title={deskTitle(expanded)} busy={busy} close={()=>expand(undefined)}>
+      <WindowApplication table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded}
+        onBusy={setBusy} close={()=>expand(undefined)} failed={reason=>{resetRows();fail(reason)}}
+        done={()=>{resetRows();refresh(v=>v+1);notify(tr('已處理，請核對最新名單。'))}}/>
+    </Sheet>}
+  </>
   const basic=data && <>
         <h2>{tr("正式共 {0} 筆", data.total)}</h2>
         {data.rows.map(row => <AdminSectionCard key={row.entryId} title={deskTitle(row)}
@@ -212,7 +253,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   </Button>
   const useGlobalHeader = !!(modern && header?.leading)
   const workspaceBody = <>
-    {error ? <p role="alert">{tr(error)}</p> : typeof action==='string' ? <AdminSectionCard title={tr('{0}「{1}」？',tr(controls[action][0]),event.title)}>
+    {error ? <><p role="alert">{tr(error)}</p>
+      {retryable&&<Button isDisabled={!!waiting('roster')} onPress={()=>{allowRetry(false);fail('');resetRows()}}>{tr('重查審核名單')}</Button>}
+      {retryable&&!!waiting('roster')&&<p role="status">{tr('請{0} 秒後再試。',waiting('roster'))}</p>}
+      {bound&&<Button onPress={()=>back()}>{tr('返回排程重新驗權')}</Button>}</> : typeof action==='string' ? <AdminSectionCard title={tr('{0}「{1}」？',tr(controls[action][0]),event.title)}>
       <p>{tr(controls[action][1])}</p>
       {action==='stay'&&assigned&&<p>{tr('鎖定後僅全域管理員可解除同房鎖定。')}</p>}
       <div className="toolbar-actions">
@@ -281,11 +325,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
         {office && event.authorityId &&
           <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
-            fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
-        {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
+            fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
+        {!bound&&basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&
           <EmptyAnnualLinks key={navigationKey} event={event}/>}
-        {!office && basic}
+        {!office && (bound?queue:basic)}
       </>}
       </>}
       </>}
