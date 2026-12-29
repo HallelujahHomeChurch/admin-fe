@@ -1,3 +1,4 @@
+import {uniqueAnnualNames} from '../annual-names'
 import {progressLabels} from '../ticket-progress'
 import {fitAnnualTable} from '../annual-table-size'
 import { TicketDesk } from '../TicketDesk'
@@ -49,8 +50,14 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
   if (named!==!!names?.size) { remember(!!names?.size); search('') }
   const [filter,select]=useState<typeof filters[number]>('全部')
   const [focused,expand]=useState('')
-  const [page,go]=useState(1)
+  const [page,setPage]=useState(1)
   const table=useRef<HTMLDivElement>(null)
+  const grid=useRef<HTMLTableElement|null>(null)
+  function go(next:number){
+    const body=grid.current?.parentElement
+    if(body)body.scrollTop=0
+    setPage(next)
+  }
   function show(filter:typeof filters[number],code='') {
     go(1)
     search(code)
@@ -119,6 +126,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
   const totalBack=rows.reduce((s,r)=>s+Math.max(0,-r.balance),0)
   const summaryId=useId()
   const [expanded,setExpanded]=useState(false)
+  const unique=uniqueAnnualNames(names?.values()??[])
   const pages=Math.max(1,Math.ceil(list.length/20))
   const current=Math.min(page,pages)
   const visible=toolbar?list.slice((current-1)*20,current*20):list
@@ -130,7 +138,7 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
     <AnnualSearch sharedSearch={!!toolbar} filtered={toolbar?filter!=='全部':undefined} label={tr('查詢人員')} value={query} placeholder={tr(names?.size?'搜尋人員代號或姓名':'搜尋人員代號')} onValueChange={v=>{search(v);go(1)}}>
     <Select hideLabel label={tr('篩選費用狀態')} selectedKey={filter} onSelectionChange={key=>{select(key as typeof filter);go(1)}}
       items={available.map(id=>({id,label:tr(id)}))}/></AnnualSearch>
-    {toolbar?<span className="annual-fee-state">{tr(statuses[status])}</span>:<small role="status">{list.length} / {rows.length}</small>}
+    {toolbar?<span className={compact?'annual-fee-state':'annual-fee-state annual-fee-repeat'}>{tr(statuses[status])}</span>:<small role="status">{list.length} / {rows.length}</small>}
     {!!postings.length&&<Menu label={tr('登記費用')} items={postings.map(id=>({id,label:tr(actions[id])}))}
       trigger={<Button variant="secondary" isDisabled={busy||blocked}>{tr('登記費用')}<ChevronDown size={15} aria-hidden/></Button>}
       onAction={id=>{const action=postings.find(key=>key===id);if(action)openEditor({action})}}/>}
@@ -203,8 +211,8 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
       </details>}
     {status!=='stale'&&<AdminSectionCard flush={!!toolbar} headerClassName={toolbar&&names?.size?'annual-sr-count':undefined} title={tr('逐人明細')} description={names?.size?undefined:tr('以報名代號核帳。從已授權名單進入可比對姓名。')}>
       <div ref={table}>{toolbar?createPortal(find,toolbar):find}</div>
-      <DataTableFrame className={toolbar?'cms-list-frame annual-matrix-frame annual-fee-matrix':undefined} footer={toolbar&&<PaginationBar page={current} totalPages={pages} countLabel={list.length+' '+tr('人')} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
-      <table ref={toolbar?fitAnnualTable:undefined} aria-label={tr('逐人明細')} className={toolbar?'data-table fee-table annual-matrix':'fee-table'}><thead><tr>
+      <DataTableFrame className={toolbar?'cms-list-frame annual-matrix-frame annual-fee-matrix'+(pages>1?' annual-multipage':''):undefined} footer={toolbar&&<PaginationBar page={current} totalPages={pages} countLabel={list.length+' '+tr('人')} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
+      <table ref={toolbar?node=>{grid.current=node;return fitAnnualTable(node)}:undefined} aria-label={tr('逐人明細')} className={toolbar?'data-table fee-table annual-matrix':'fee-table'}><thead><tr>
         {keys.map(k=>!showBalance&&k!=='person'&&k!=='received'&&k!=='advanced'
           ? <th key={k} scope="col" data-sort-excluded="detail">{tr(labels[k])}</th>
           : <SortableColumnHeader key={k} direction={sort?.key===k?sort.direction:undefined}
@@ -228,8 +236,8 @@ export function FeePanel({toolbar,summarySlot,restrictedTickets,deskEvent,window
           <tr className={open?'is-open':''}>
             <th scope="row" data-sort-excluded="detail">{toolbar ? (
               <button className="annual-name fee-person-btn" aria-expanded={open} onClick={()=>expand(open?'':row.code)}>
-                {names?.get(row.code) ?? row.code}
-                <small>{[names?.has(row.code) ? row.code : '', tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office' ? tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]) : ''].filter(Boolean).join(' · ')}</small>
+                {names?.get(row.code)?.trim() || row.code}
+                <small>{names?.get(row.code)?.trim()&&<span className={unique(names.get(row.code)!)?'annual-secondary-code':undefined}>{row.code} · </span>}{[tr(row.mode==='independent'&&row.booking==='issued'?'出票後改自訂':modes[row.mode]), row.mode==='office' ? tr(row.ticketProgress ? progressLabels[row.ticketProgress] : bookingLabels[row.booking]) : ''].filter(Boolean).join(' · ')}</small>
               </button>
             ) : (
               <button aria-expanded={open} onClick={()=>expand(open?'':row.code)}>

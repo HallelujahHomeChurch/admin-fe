@@ -36,7 +36,7 @@ export function AnnualSearch({filtered,sharedSearch,children,onValueChange,...pr
       />,
       header.search!
     )}
-    <div className="annual-find">
+    <div className="annual-find" data-shared-search={useHeaderSlot||undefined}>
       {!useHeaderSlot && <SearchInput hideLabel {...props} onChange={onValueChange} clearLabel={tr('清除搜尋')}/>}
       {filtered!==undefined&&<Button id={id+"-toggle"} variant="secondary" className="annual-refine" data-filtered={filtered}
         aria-label={tr(open?'收合篩選':'篩選與排序')} aria-controls={id} aria-expanded={open} onPress={()=>setOpen(!open)}>

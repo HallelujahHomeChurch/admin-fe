@@ -5,6 +5,8 @@ import type { Passenger } from './ticket-tools'
 
 export const RegistrationTools=createContext<{
   setLoading?:(loading:boolean)=>void
+  compact?:boolean
+  setActions?:(items:DeskAction[])=>void
   tickets:boolean
   toolbarSlot?:HTMLElement|null
 }|undefined>(undefined)

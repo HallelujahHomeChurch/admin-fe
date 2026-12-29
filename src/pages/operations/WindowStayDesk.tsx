@@ -79,17 +79,20 @@ export function WindowStayDesk({api,eventId,binding,annual=true}:{annual?:boolea
       <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
         <div>{annual ? tr("報名編號") : room.name} <strong>{room.entryId.slice(0,8).toUpperCase()}</strong> · {tr("原單 {0} 人",room.people)}
-          <p>{currentRoomLabel(room,tr,groups)}</p>
+          {room.pending?<div className="stay-diff-box">
+            <p>{tr('目前安排')} · {currentRoomLabel(room,tr,groups)}</p>
+            <p>{tr("申請改為 {0}",roomLabel(room.pending,tr,groups))}</p>
+          </div>:<p>{currentRoomLabel(room,tr,groups)}</p>}
           {room.groups?.map(g=><p key={g.groupId}>{tr("同房組 {0} 共 {1} 人",groups.get(g.groupId),g.people)}</p>)}
           {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
           {!!room.unplaced && <p>{tr("尚有 {0} 人待安排。", room.unplaced)}</p>}
-          {room.pending && <><p>{tr("申請改為 {0}", roomLabel(room.pending,tr,groups))}</p>
+          {room.pending && <>
             {roomDecision(room.pending).label && <p>{tr(roomDecision(room.pending).label)}</p>}
             {selectionChange(room,room.pending,tr) && <p>{selectionChange(room,room.pending,tr)}</p>}</>}
         </div>
         {room.pending&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
-          <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?tr("確認核准調整"):tr("確認拒絕調整")}</Button>
-          <Button isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
+          <Button variant={selection.decision==='approve'?'primary':'danger'} isDisabled={busy} onPress={decide}>{selection.decision==='approve'?tr("確認核准調整"):tr("確認拒絕調整")}</Button>
         </div>:<div className="toolbar-actions">
           <Button isDisabled={busy||roomDecision(room.pending).blocked} onPress={()=>choose({room,decision:'approve'})}>{tr("核准調整")}</Button>
           <Button isDisabled={busy} variant="danger" onPress={()=>choose({room,decision:'reject'})}>{tr("拒絕調整")}</Button>

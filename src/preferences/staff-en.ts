@@ -2574,4 +2574,11 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "護照已更正": "Passport corrected",
   "活動護照已更正，請至護照管理查閱": "Event passport corrected. See passport management for the latest document.",
   "請至機票登記名單處理": "Use the flight registration roster to update this record.",
+  "重複報名確認": "Duplicate registration check",
+  "對象編號": "Participant code",
+  "同名提醒：名冊另有同名人員 {0}（{1}），請核對生日與本人意願": "Another participant has the same name, {0} ({1}). Check the birth date and confirm their intent.",
+  "同名檢查僅涵蓋本次一般名冊，請另核對海外團體。": "This check covers the current regular roster only. Check overseas groups separately.",
+  "目前安排": "Current arrangement",
+  "0 = 不另設限": "0 = no additional limit",
+  "填寫規則與時間計算說明": "Entry rules and deadline calculations",
 }

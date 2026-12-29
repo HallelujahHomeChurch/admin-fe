@@ -55,14 +55,14 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
         <Button variant="secondary" onPress={()=>choose('transfer')}>{tr(labels.transfer)}</Button>
         <Button variant="secondary" onPress={()=>choose('revoke')}>{tr(labels.revoke)}</Button></>}
       {canReturn && (person.returned?<Button onPress={()=>choose('reopen')}>{tr(labels.reopen)}</Button>:<Button variant="secondary" onPress={()=>choose('return')}>{tr(labels.return)}</Button>)}
-    </div>:<fieldset disabled={busy}>
+    </div>:<fieldset className="annual-agent-panel" disabled={busy}>
       <legend>{name} · {tr(labels[action])}</legend>
       {action==='transfer'&&<>
-        <label>{tr("接手會員姓名")}<input autoComplete="off" value={keyword} onChange={e=>{search(e.target.value);show(undefined);select('');approve(false)}}/></label>
-        <Button isDisabled={busy||keyword.trim().length<2} onPress={()=>submit(true)}>{tr("搜尋接手人")}</Button>
+        <div className="annual-agent-search"><label>{tr("接手會員姓名")}<input autoComplete="off" value={keyword} onChange={e=>{search(e.target.value);show(undefined);select('');approve(false)}}/></label>
+        <Button isDisabled={busy||keyword.trim().length<2} onPress={()=>submit(true)}>{tr("搜尋接手人")}</Button></div>
         {results?.length===0&&<p>{tr("找不到符合的會員。")}</p>}
-        {results?.map(row=><label key={row.accountId}><input type="radio" checked={row.accountId===accountId} onChange={()=>{select(row.accountId);approve(false)}}/>{row.name} · {row.accountId.slice(-8)}</label>)}
-        <label><input type="checkbox" checked={consent} disabled={!accountId} onChange={e=>approve(e.target.checked)}/>{tr("已核實本人或監護人同意，並確認接手帳號")}</label>
+        {results?.map(row=><label className="annual-check-label" key={row.accountId}><input type="radio" checked={row.accountId===accountId} onChange={()=>{select(row.accountId);approve(false)}}/>{row.name} · {row.accountId.slice(-8)}</label>)}
+        <label className="annual-check-label"><input type="checkbox" checked={consent} disabled={!accountId} onChange={e=>approve(e.target.checked)}/>{tr("已核實本人或監護人同意，並確認接手帳號")}</label>
         <p>{tr("僅移交這位家屬的本場代辦權，不變更照顧者、訂票委託或會員家庭。")}</p>
       </>}
       {action==='reopen'&&<>
@@ -70,8 +70,10 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
         <label>{tr("新期限（台灣時間）")}<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
       </>}
       {action==='revoke'&&<p>{tr("原代辦人將立即失去這位家屬的本場代辦權。")}</p>}
-      <Button isDisabled={busy||(action==='transfer'&&!consent)||(action==='reopen'&&(!reason.trim()||!deadline))} onPress={()=>submit()}>{tr("確認{0}", tr(labels[action]))}</Button>
+      <div className="annual-member-actions">
       <Button variant="secondary" onPress={()=>{choose(undefined);approve(false);select('');show(undefined);search('')}}>{tr("取消")}</Button>
+      <Button isDisabled={busy||(action==='transfer'&&!consent)||(action==='reopen'&&(!reason.trim()||!deadline))} onPress={()=>submit()}>{tr("確認{0}", tr(labels[action]))}</Button>
+      </div>
     </fieldset>}
   </>
 }

@@ -76,7 +76,7 @@ export function EditDeadline({ event, api, done }: {
     <button type="button" aria-expanded={opened} disabled={busy} onClick={()=>toggle(!opened)}>
       <strong>{tr('報名與修改期限')}</strong><span>{tr(opened?'收合':'查看')}</span>
     </button>
-    {!opened&&<><p>{tr('活動日期')} · {eventDates(event,tr.locale)??tr('尚未設定')}</p><p>{tr("台灣時間，以下時間起停止受理。")}</p><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
+    {!opened&&<><p>{tr('活動日期')} · {eventDates(event,tr.locale)??tr('尚未設定')}</p><small className="annual-time-hint">{tr("台灣時間，以下時間起停止受理。")}</small><dl className="annual-cutoff-list">{cutoffs.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{event[k]?localTime(event[k]).replace('T',' '):tr('尚未設定')}</dd></div>)}</dl></>}
     {opened&&<div className="annual-edit-deadline" aria-busy={busy}>
       {editable&&!failure&&<div className="deadline-stage" role="status">
         <strong>{preview?'2 / 2':'1 / 2'} · {tr(preview?'核對變更':'設定期限')}</strong>
@@ -87,10 +87,14 @@ export function EditDeadline({ event, api, done }: {
           <input type="datetime-local" step="1" disabled={busy||!!failure} value={edits.startsAt??localTime(event.startsAt)}
             onChange={e=>setEdits({...edits,startsAt:e.target.value})}/>
         </label>:<strong>{tr('活動日期')} · {eventDates(event,tr.locale)??tr('尚未設定')}</strong>}
-        <small>{tr('以台灣時間顯示活動日期，護照效期自活動開始日算六個月。')}</small>
+
         {edits.startsAt!==undefined&&(!edits.startsAt||Date.parse(edits.startsAt+'+08:00')>=Date.parse(event.endsAt))&&<small>{tr('請填寫早於活動結束的開始時間。')}</small>}
       </div>}
       <p>{tr('台灣時間，從所填時間起停止受理。若要含整日，請填隔日 00:00。')}</p>
+      {!preview&&<details className="annual-rule-disclosure"><summary>{tr('填寫規則與時間計算說明')}</summary>
+        <small>{tr('以台灣時間顯示活動日期，護照效期自活動開始日算六個月。')}</small>
+        <p>{tr('基本資料截止不得早於新增報名。海外及特殊狀況護照和住宿活動各自不得早於基本資料或晚於場次結束。新設或縮短期限請預留一分鐘以上。')}</p>
+      </details>}
       {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
       {event.supplementUntil && Date.parse(event.supplementUntil)<=Date.now() &&
         <p>{tr('基本資料與代訂護照已截止。請在名單點選姓名展延個人護照期限。')}</p>}
@@ -118,7 +122,7 @@ export function EditDeadline({ event, api, done }: {
           {locked&&<small>{tr(k==='stayChangeUntil'&&event.stayLocked?'同房已鎖定':'已截止')}</small>}
         </div>
       })}
-      {!plan && !failure && editable && <p>{tr('基本資料截止不得早於新增報名。海外及特殊狀況護照和住宿活動各自不得早於基本資料或晚於場次結束。新設或縮短期限請預留一分鐘以上。')}</p>}
+      {!plan && !failure && editable && Object.keys(edits).length>0 && <p role="alert" className="annual-callout annual-callout--warning">{tr('基本資料截止不得早於新增報名。海外及特殊狀況護照和住宿活動各自不得早於基本資料或晚於場次結束。新設或縮短期限請預留一分鐘以上。')}</p>}
       {failure && <p role="alert">{failure==='unknown' ? tr('無法確認是否已儲存，請返回排程核對各項期限，勿重複送出。') : tr('預覽失敗，請返回排程重新讀取。')}</p>}
       {preview && <>
         <strong>{tr('請核對場次與變動項目')} · {event.title}</strong>
@@ -137,8 +141,8 @@ export function EditDeadline({ event, api, done }: {
         <p>{tr('保留個人護照展延、退件、訂票限制、房位與原報名。')}</p>
       </>}
       {editable && !failure && <div className="toolbar-actions">
-        <Button isDisabled={!valid} onPress={()=>send(!!preview)}>{preview?tr('確認儲存'):tr('預覽影響')}</Button>
         {preview && <Button variant="secondary" isDisabled={busy} onPress={()=>setPreview(undefined)}>{tr('取消')}</Button>}
+        <Button isDisabled={!valid} onPress={()=>send(!!preview)}>{preview?tr('確認儲存'):tr('預覽影響')}</Button>
       </div>}
     </div>}
   </section>
