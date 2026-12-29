@@ -30,14 +30,12 @@ export type AnnualWorkbookPort = {
 }
 
 type Action = Exclude<keyof AnnualWorkbookPort,'download'>
-type Confirmation = 'beginCreate' | 'rebuild' | 'stop'
+type Confirmation = 'rebuild' | 'stop'
 const actionLabels: Record<Confirmation, string> = {
-  beginCreate: '建立 Google 試算表',
   rebuild: '建立替代試算表',
   stop: '停止同步',
 }
 const descriptions: Record<Confirmation, string> = {
-  beginCreate: '同意將年會工作名冊持續同步至你的 Google Drive。請使用教會指定帳號。',
   rebuild: '確認建立替代試算表後，年會工作名冊會同步至新的 Google Drive 檔案。',
   stop: '停止後，Google 試算表不再接收更新。原有資料及分享設定仍由 Google 管理。',
 }
@@ -196,7 +194,7 @@ export function AnnualWorkbookDialog({workbook, close}: {
                 {notice && <p role="alert">{tr(notice)}</p>}
                 <div className="annual-workbook-actions">
                   {link && <a href={link} target="_blank" rel="noopener noreferrer" className="hhc-button hhc-button--secondary">{tr('開啟試算表')}<ExternalLink size={15} aria-hidden/></a>}
-                  {state === 'unlinked' && action('beginCreate')}
+                  {manageable && state === 'unlinked' && workbook?.beginCreate && <Button isDisabled={!!busy} onPress={()=>void run('beginCreate')}>{tr('建立 Google 試算表')}</Button>}
                   {state === 'missing' && action('rebuild')}
                   {manageable && retryable && workbook?.syncNow && <Button isDisabled={!!busy} onPress={()=>void run('syncNow')}>{tr('立即同步')}</Button>}
                   {manageable && (state === 'authorization-required' || state === 'stopped') && workbook?.reauthorize && <Button isDisabled={!!busy} onPress={()=>void run('reauthorize')}>{tr('重新授權')}</Button>}

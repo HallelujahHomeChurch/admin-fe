@@ -77,7 +77,7 @@ function authorizationCode(popup:Window,state:string,url:string,signal:AbortSign
 
 export async function authorizeAnnualWorkbook(call:Call,scope:WorkbookScope,action:OAuthAction,signal:AbortSignal) {
   signal.throwIfAborted()
-  // Open synchronously in the confirmation click (before the server request).
+  // Open synchronously in the user click (before the server request).
   let popup:Window|null
   try{popup=window.open('about:blank','_blank','popup,width=520,height=720')}catch{throw new AnnualWorkbookActionError('popup-blocked')}
   if(!popup)throw new AnnualWorkbookActionError('popup-blocked')

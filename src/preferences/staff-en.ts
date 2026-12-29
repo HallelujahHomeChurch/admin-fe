@@ -412,7 +412,6 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "建立 Google 試算表": "Create Google spreadsheet",
   "建立替代試算表": "Create replacement spreadsheet",
   "停止同步": "Stop syncing",
-  "同意將年會工作名冊持續同步至你的 Google Drive。請使用教會指定帳號。": "Authorize ongoing syncing of the annual working roster to your Google Drive. Use the church-designated account.",
   "確認建立替代試算表後，年會工作名冊會同步至新的 Google Drive 檔案。": "After confirmation, the annual working roster will sync to a new Google Drive file.",
   "停止後，Google 試算表不再接收更新。原有資料及分享設定仍由 Google 管理。": "The spreadsheet will stop receiving updates. Google continues to manage the existing data and sharing settings.",
   "尚未連結": "Not connected",
