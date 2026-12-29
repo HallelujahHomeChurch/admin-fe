@@ -1853,3 +1853,25 @@ it('rechecks initial verification on the live application before offering a deci
   expect(application.queryByRole('button',{name:/核准|拒絕/})).toBeNull()
   expect(decide).not.toHaveBeenCalled()
 })
+
+it('limits a scoped stay review to the selected participant even when the original contains a namesake',async()=>{
+  const other='AAAAAAAA-02',data=roster([person(code),person(other)])
+  const id=entryId(code),first=crypto.randomUUID(),second=crypto.randomUUID()
+  data.participantRefs={[code]:{entryId:id,subjectId:first},[other]:{entryId:id,subjectId:second}}
+  const pending={choice:'friends' as const,groupId:crypto.randomUUID(),awaitingHost:true}
+  data.stays={[other]:{entryId:id,choice:'office',pending}}
+  const entry={entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed',participants:[
+    {position:1,state:'active',subjectId:first,revision:crypto.randomUUID()},
+    {position:2,state:'active',subjectId:second,revision:crypto.randomUUID(),pendingStay:pending}
+  ]}
+  const desk=vi.fn().mockResolvedValue({total:1,rows:[entry]}),decide=vi.fn()
+  const common={table:data,api:{desk,decide} as unknown as WindowProps['api'],entryId:id,binding:{authorityId:event.authorityId!},
+    onBusy:vi.fn(),close:vi.fn(),failed:vi.fn(),done:vi.fn()}
+  const view=render(<WindowApplication {...common} selectedCode={code} expectedSubject={first}/>)
+  await screen.findByText(/等邀請人完成報名/)
+  expect(screen.queryByRole('button',{name:'拒絕同房調整'})).toBeNull()
+  view.rerender(<WindowApplication key={second} {...common} selectedCode={other} expectedSubject={second}/>)
+  expect(await screen.findByRole('button',{name:'拒絕同房調整'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'核准同房調整'})).toBeDisabled()
+  expect(decide).not.toHaveBeenCalled()
+})

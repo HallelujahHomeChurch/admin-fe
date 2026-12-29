@@ -75,8 +75,12 @@ export type AnnualOfficeProps={
   globalAdmin:boolean
 }
 export function AnnualOffice(props:AnnualOfficeProps){
+  const workspace=useContext(AnnualWorkspace)
   if(props.itinerary?.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents){
-    return <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
+    const {original,application,reviewRooms,allocation,finishAllocation}=props
+    return <AnnualWorkspace.Provider value={{...workspace,stayDesk:{original,application,reviewRooms,allocation,finishAllocation}}}>
+      <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
+    </AnnualWorkspace.Provider>
   }
   return <LegacyAnnualOffice {...props}/>
 }
