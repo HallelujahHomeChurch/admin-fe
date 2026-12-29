@@ -6,6 +6,7 @@ import type { WindowProps } from './RegistrationWindows'
 import type { AnnualEvent } from './annual-deadlines'
 import { registrationGrants } from './registration-finance'
 import { DraftContext,createTicketDraftStore } from './ticket-draft'
+import { OfficeClock,OfficeSession } from './office-session'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -14,7 +15,7 @@ const code='AAAAAAAA-01'
 const ref={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
 const revision=crypto.randomUUID()
 const deadline=()=>new Date(Date.now()+120000).toISOString()
-function setup(position:AnnualPosition={},defer=false){
+function setup(position:AnnualPosition={},defer=false,ticketLifetime=120000){
   const event={...scope,endsAt:new Date(Date.now()+86400000).toISOString(),passportUntil:deadline(),
     emergencyDetailEnabled:defer,roomsEnabled:true,officeTables:true,liveCount:1,globalAdmin:true,
     paused:false,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true} as AnnualEvent
@@ -28,17 +29,18 @@ function setup(position:AnnualPosition={},defer=false){
     if(body.view==='roster')return {...scope,view:'roster',headers:Array(14).fill('欄位'),until:deadline(),
       rows:[[code,'合成旅客','已核准','自行安排','不適用',...Array(9).fill('-')]],
       participantRefs:{[code]:{...ref,...(defer?{emergencyRevision:revision}:{})}},emergencyDeferred:defer}
-    return {...scope,until:deadline(),rows:[{...traveler}]}
+    return {...scope,until:new Date(Date.now()+ticketLifetime).toISOString(),rows:[{...traveler}]}
   })
   const query=vi.fn().mockResolvedValue({rows:[event]})
   const api={officeView,query} as unknown as WindowProps['api']
   const revoked=vi.fn()
+  const clock=new OfficeSession()
   const drafts=createTicketDraftStore()
-  const mount=()=>render(<DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
+  const mount=()=>render(<OfficeClock.Provider value={clock}><DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
     <WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
       binding={{authorityId:scope.authorityId}} event={event} eventId={event.eventId}
       eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={revoked} reviewRooms={vi.fn()} fallback={null} openRoster modern/>
-  </AnnualWorkspace.Provider></DraftContext.Provider>)
+  </AnnualWorkspace.Provider></DraftContext.Provider></OfficeClock.Provider>)
   return {mount,officeView,challenge,overseas,emergency,traveler,revoked}
 }
 const tickets=()=>fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
@@ -164,5 +166,25 @@ it('keeps a valid roster on a temporary renewal failure, then retries once with 
     expect(challenge).toHaveBeenCalledTimes(5)
     expect(screen.getByRole('table')).toBe(table)
     expect(screen.queryByText(/更新暫時失敗/)).toBeNull()
+  }finally{vi.useRealTimers()}
+})
+
+it('renews earlier trip leases without rereading passport lists and shares the six-proof tab budget',async()=>{
+  const {mount,challenge,overseas,officeView}=setup({},false,23000)
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    expect(challenge).toHaveBeenCalledTimes(2)
+    for(let n=1;n<=4;n++){
+      await act(async()=>vi.advanceTimersByTimeAsync(8000))
+      expect(challenge).toHaveBeenCalledTimes(n+2)
+    }
+    await act(async()=>vi.advanceTimersByTimeAsync(25000))
+    expect(challenge).toHaveBeenCalledTimes(6)
+    expect(overseas).toHaveBeenCalledOnce()
+    expect(officeView.mock.calls.filter(([b])=>b.view==='roster')).toHaveLength(1)
+    expect(screen.getByText(code)).toBeVisible()
+    expect(screen.getByText(/查閱已結束/)).toBeVisible()
   }finally{vi.useRealTimers()}
 })

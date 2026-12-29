@@ -229,6 +229,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     if(!table?.emergencyDeferred || !issuer || !api.officeView || !visibleOffice() || Date.parse(table.until)<=Date.now())throw Error()
     const scope={eventId,eventVersion,authorityId,assignmentId}
     try{
+      clock?.recordRead()
       const proofId=await issuer.challenge({...scope,action:'roster'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visibleOffice()||Date.parse(table.until)<=Date.now())throw Error()
@@ -243,7 +244,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       if(!signal.aborted&&error&&typeof error==='object'&&'status' in error&&(error.status===401||error.status===403))onRevoked()
       throw error
     }
-  },[table,issuer,api,visibleOffice,eventId,eventVersion,authorityId,assignmentId,onRevoked])
+  },[table,issuer,api,visibleOffice,clock,eventId,eventVersion,authorityId,assignmentId,onRevoked])
   const renew=useEffectEvent(()=>{
     if(!table||!visibleOffice()||Date.parse(table.until)<=Date.now())return
     // Don't spend a proof when the remaining window cannot fit the eight-second release check.

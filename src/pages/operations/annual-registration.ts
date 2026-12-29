@@ -1,9 +1,9 @@
-import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
+import {useContext,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
 import {keyOf,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
 import type {ItineraryAccess} from './ItineraryDesk'
 import type {OfficeTable} from './office-rows'
-import {useVisibleOffice} from './office-session'
+import {OfficeClock,useVisibleOffice} from './office-session'
 import {useDeskAccess} from './useOfficeAccess'
 import {registrationFailureStatus,registrationId} from './registration-receipts'
 import {useOfficeCooldown} from './useOfficeCooldown'
@@ -48,6 +48,7 @@ export function ticketRestriction(p?:Registration){
 export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,guests:GuestIdentity[],loading:boolean,discard:()=>void,revoked?:()=>void){
   const {api:account}=useAuth()
   const visible=useVisibleOffice()
+  const clock=useContext(OfficeClock)
   const {waiting,stop}=useOfficeCooldown()
   const [data,show]=useState<ReturnType<typeof travelers>>()
   const [error,fail]=useState('')
@@ -82,6 +83,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
     try{
       const binding={authorityId,eventId,eventVersion,assignmentId}
+      clock?.recordRead()
       const proofId=await issuer.challenge({...binding,action:'roster'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
@@ -131,7 +133,15 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!signal?.aborted||!active.current)fail('無法載入機票資料，請重新查詢。')
     }finally{if(!reading.current)refresh(false)}
   }
-  const load=useEffectEvent(reload)
+  const load=useEffectEvent(()=>{
+    if(!visible())return
+    const delay=Math.max(clock?.nextAutomaticRead()??0,waiting('roster')*1000,waiting('ticketDesk')*1000)
+    if(delay){
+      fail('查詢次數較多，請'+Math.ceil(delay/1000)+' 秒後再試。')
+      return
+    }
+    void reload()
+  })
   // Avoid overlapping the passport roster with both time-limited ticket queries.
   const ready=!loading
   const {eventId,eventVersion}=table
@@ -149,6 +159,15 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     show(undefined)
     return ()=>{deferred.current=false;active.current?.abort();active.current=null;batchRetry.current=undefined}
   },[eventId,eventVersion,event.authorityId,event.assignmentId])
+  // Only a shorter trip grant needs its own renewal. Longer grants follow the new roster and verified identities.
+  useEffect(()=>{
+    if(!ready||!data)return
+    const until=Date.parse(data.until)
+    const remaining=until-Date.now()
+    if(until>=Date.parse(table.until)||remaining<=20000)return
+    const timer=setTimeout(load,remaining-15000)
+    return ()=>clearTimeout(timer)
+  },[data,ready,table.until])
   const expire=useEffectEvent(clear)
   useEffect(()=>{
     if(!data)return
