@@ -20,6 +20,7 @@ export type ItineraryAccess={api:WindowProps['api'];event:AnnualEvent}
 type Props=ItineraryAccess&{table:OfficeTable;guests:GuestIdentity[];filter:string;target?:Target;loading?:boolean}
 type Command={action:'list'|'detail'|'save'|'void'|'export';people?:Target[];direction?:'out'|'back'}
 const ref=(p:Target)=>({entryId:p.entryId,subjectId:p.subjectId})
+const canEditJourney=(p:Traveler)=>p.editable&&(p.group===undefined||p.progress==='purchased')
 export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Props){
   const tr=useStaffCopy()
   const {api:account}=useAuth()
@@ -105,7 +106,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
     }
   }
   const rows=data?.rows??[]
-  const picks=rows.filter(p=>selected.includes(keyOf(p)))
+  const picks=rows.filter(p=>selected.includes(keyOf(p))&&p.group===undefined&&p.editable)
   const common=picks.every(p=>!p.out)||picks.every(p=>!p.back)
   const results=rows.filter(p=>(filter==='all'||p.mode===filter)&&
     [p.name,p.code,p.group].some(v=>v?.toLowerCase().includes(query.toLowerCase().trim())))
@@ -136,13 +137,13 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
           {results.slice((current-1)*30,current*30).map(p=>{
             const id=keyOf(p)
             return <div className="annual-line" key={id}>
-              <div>{p.editable&&(!p.out||!p.back)&&<Checkbox aria-label={tr('選取 {0}',p.name+' '+p.code)} checked={selected.includes(id)}
+              <div>{p.group===undefined&&p.editable&&(!p.out||!p.back)&&<Checkbox aria-label={tr('選取 {0}',p.name+' '+p.code)} checked={selected.includes(id)}
                 disabled={busy||(!selected.includes(id)&&selected.length>=50)}
                 onChange={e=>select(e.target.checked?[...selected,id]:selected.filter(k=>k!==id))}/>}
                 {p.name}<small>{p.code} {p.group}</small></div>
               <span>{tr(travelModes[p.mode])}</span>
               {(['out','back'] as const).map(k=><span key={k} data-label={tr(k==='out'?'去程':'回程')}>{tr(p[k]?'已登記':p.mode==='review'?'待核對':'未登記')}</span>)}
-              <Button variant="secondary" isDisabled={busy} onPress={()=>void read(p)}>{tr(p.editable&&!p.out&&!p.back?'登記機票':'查看')}</Button>
+              <Button variant="secondary" isDisabled={busy} onPress={()=>void read(p)}>{tr(p.group===undefined&&p.editable&&!p.out&&!p.back?'登記機票':'查看')}</Button>
             </div>
           })}
         </AnnualGrid>
@@ -162,10 +163,10 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
               <dl><dt>PNR</dt><dd>{l.bookingCode||'—'}</dd><dt>{tr('電子機票編號')}</dt><dd>{l.ticketNumber||'—'}</dd>
                 <dt>{tr('購票平台')}</dt><dd>{l.platform||'—'}</dd><dt>{tr('購票日期')}</dt><dd>{l.purchaseDate||'—'}</dd></dl>
             </div>)}
-            {person.editable&&legs.length>0&&<Button variant="ghost" isDisabled={busy} onPress={()=>remove(person,direction)}>{tr('撤銷{0}',tr(direction==='out'?'去程':'回程'))}</Button>}
+            {canEditJourney(person)&&legs.length>0&&<Button variant="ghost" isDisabled={busy} onPress={()=>remove(person,direction)}>{tr('撤銷{0}',tr(direction==='out'?'去程':'回程'))}</Button>}
           </section>
         })}
-        {person.editable&&<Button isDisabled={busy} onPress={()=>startEdit([person])}>{tr(person.out||person.back?'編輯機票':'登記機票')}</Button>}
+        {canEditJourney(person)&&<Button isDisabled={busy} onPress={()=>startEdit([person])}>{tr(person.group!==undefined||person.out||person.back?'編輯機票':'登記機票')}</Button>}
       </>}
     </Sheet>}
   </>

@@ -3,6 +3,7 @@ import { identifier, platformName } from './ticket-draft'
 import { registrationId } from './registration-receipts'
 import { downloadSheet, spreadsheet } from './ticket-tools'
 import type { OfficeTable } from './office-rows'
+import type { TicketProgress } from './ticket-progress'
 export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;GroupLabel:string}
 import type { GroupFlight } from './ticket-flight'
 
@@ -69,7 +70,7 @@ export function journeyIssue(changes:Leg[], recorded:Leg[] = []) {
     return {direction:changes.find(l=>l.direction==='back')?.direction ?? changes[0].direction,message:'換算時區後，回程須晚於去程。'}
 }
 
-export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean}
+export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean;progress?:TicketProgress}
 export type Change=Pick<Traveler,'entryId'|'subjectId'|'revision'>&{legs:Leg[]}
 export type Target=Pick<Traveler,'entryId'|'subjectId'>
 export const travelModes={office:'辦公室代訂',overseas:'海外',special:'特殊狀況',review:'待核對'}
