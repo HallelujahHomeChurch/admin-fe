@@ -256,7 +256,7 @@ jobs:
   upload_sourcemaps:
     needs: deploy
     environment: production
-    if: ${{ needs.deploy.outputs.sourcemaps != '' }}
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.sourcemaps != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
