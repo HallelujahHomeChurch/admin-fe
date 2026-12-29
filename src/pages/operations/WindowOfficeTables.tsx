@@ -166,7 +166,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const access = useOfficeAccess(api, table, binding, () => {
     clear()
     onRevoked()
-  })
+  },event)
   function reveal(apply: () => void) {
     takeOverRenewal()
     if (current.current) return
@@ -316,7 +316,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         tell(tr("已送出下載，全場名單可能含護照，請妥善保管。"))
         return
       }
-      const peopleOnly=modern&&event?.ticketRegistrationEnabled&&grants.documents&&action==='roster'&&!command&&!link
+      const peopleOnly=modern&&event?.ticketRegistrationEnabled&&(!event.boundAnnualOffice||event.itineraryEnabled)&&grants.documents&&action==='roster'&&!command&&!link
       const deferEmergency=peopleOnly&&event.emergencyDetailEnabled===true&&event.itineraryEnabled&&event.ticketDeskEnabled
       const response = await api.officeView({ ...body, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
       const result = action==='tickets' ? ticketTable(response) : response
@@ -583,8 +583,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         passports={grants.documents && passportAccess && event.passportUntil ? {...passportAccess,endsAt:event.endsAt}:undefined}
         overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
-        itinerary={event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
-        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
+        itinerary={event.boundAnnualOffice||event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
+        ticketDesk={event.ticketDeskEnabled&&(!event.boundAnnualOffice||grants.documents)&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
             const matches=table.rows.filter(r=>r[0]===code)
@@ -605,7 +605,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         verify={access.verify} original={(id,code,tools)=>open({id,code,tools})}
         application={entry?{busy:applicationBusy,close:()=>open(undefined),content:
           <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
-            expectedSubject={event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
+            expectedSubject={event.boundAnnualOffice||event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
             failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
         }:undefined} reviewRooms={reviewRooms}
         download={download?()=>void run('download'):undefined} workbook={rosterWorkbook} hide={clear}

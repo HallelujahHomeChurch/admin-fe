@@ -30,7 +30,7 @@ import './annual-people.css'
 
 const tabs=['個人','護照','機票'] as const
 type Section=typeof tabs[number]
-type Props=AnnualOfficeProps&Required<Pick<AnnualOfficeProps,'itinerary'|'ticketDesk'>>
+type Props=AnnualOfficeProps&Required<Pick<AnnualOfficeProps,'itinerary'>>
 type Participant={id:string;name:string;code:string;group:string;row?:string[];doc?:Person;trip?:Registration;english:string;cells:Record<string,string>}
 const columns=['訂票方式','機票','護照','護照英文姓','護照英文名','航班','購票日期','票款（NT$）','訂位代號（PNR）','購票平台／訂單','付款人','電子機票號碼']
 const defaults=['付款人','電子機票號碼']
@@ -81,17 +81,18 @@ function editScope(p:Registration){
 }
 
 const emptyNote={text:'',correction:'new'}
-export function AnnualPeople({readContact,revoked,position,table,passports,overseas,itinerary,ticketDesk,verify,download,workbook,hide,original,application}:Props){
+export function AnnualPeople({documents,readContact,revoked,position,table,passports,overseas,itinerary,ticketDesk,verify,download,workbook,hide,original,application}:Props){
   const tr=useStaffCopy()
   const {initialTab,onTab,fees,openSettings}=useContext(AnnualWorkspace)
-  const [tab,setTab]=useState<'名單'|'訂票'>(initialTab==='訂票'?'訂票':'名單')
+  const enabled=!!(ticketDesk&&documents&&itinerary.event.ticketRegistrationEnabled&&(!itinerary.event.boundAnnualOffice||itinerary.event.itineraryEnabled))
+  const [tab,setTab]=useState<'名單'|'訂票'>(enabled&&initialTab==='訂票'?'訂票':'名單')
   const capture=useRef<() => TicketWork | undefined>(null)
   const [resume,setResume]=useState<TicketWork>()
   const panel=useRef<HTMLDivElement>(null)
   const tickets=tab==='訂票'
   const [draft,change]=useState(emptyNote)
   const docs=useAnnualRoster(passports,table,true,revoked)
-  const service=useRegistrations(itinerary,table,docs.identities,docs.loading,()=>{
+  const service=useRegistrations(itinerary,table,docs.identities,docs.loading||!enabled,()=>{
     if(position)delete position.people
     setResume(undefined)
     change(emptyNote)
@@ -132,9 +133,10 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
     const review=table.participantRefs?.[code]?.review
     if(review==='flight'||table.flightRequests?.[code])return '機票變更待審'
     if(review==='append')return '追加家屬待審'
+    if(row[2]==='已核准'&&table.stays?.[code]?.pending)return '同房調整待審'
     return row[2]==='已核准'?'已報名':row[2]
   }
-  const waiting=(p:Participant)=>['待審查','取消待審','重新報名待審','追加家屬待審','機票變更待審'].includes(p.cells.報名)
+  const waiting=(p:Participant)=>['待審查','取消待審','重新報名待審','追加家屬待審','機票變更待審','同房調整待審'].includes(p.cells.報名)
   function participant(id:string,code:string,name:string,group:string,doc?:Person,row?:string[]):Participant{
     const trip=trips.get(id)
     const parts=doc?.NameParts
@@ -153,7 +155,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
     return participant(ref?keyOf(ref):code,code,row[1],affiliation(table.affiliations?.[code]),docs.lookup(code),row)
   })
   for(const [id,p] of docs.groups)people.push(participant(id,p.Code,p.Name,p.GroupLabel,p))
-  const headings=['人員',...tickets?columns.filter(k=>!hidden.includes(k)):['報名','家族／家園','護照英文姓','護照英文名','訂票方式','航班','機票','護照',...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
+  const headings=['人員',...tickets?columns.filter(k=>!hidden.includes(k)):['報名','家族／家園',...(documents?['護照英文姓','護照英文名']:[]),...(enabled?['訂票方式','航班','機票']:[]),...(documents?['護照']:[]),...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
   const pending=new Map(people.filter(waiting).map(p=>{
     const ref=table.participantRefs?.[p.code]
     return [ref?.review==='entry'?ref.entryId:p.id,p.cells.報名] as const
@@ -218,7 +220,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
       return
     }
     const saved=position?.people
-    if(!saved || !position || !service.data || document.hidden)return
+    if(!saved || !position || enabled&&!service.data || document.hidden)return
     delete position.people
     if(saved.expires<=Date.now()||saved.tab!==tab)return
     search(saved.query);filter(saved.filters);order(saved.sort);go(saved.page)
@@ -227,7 +229,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
     if(restored.size!==saved.selection.size)tell('部分人員已無法查閱，請重新核對選取名單。')
     const row=people.find(p=>p.id===saved.focus)
     if(row){
-      inspect(row.id);choose(saved.section)
+      inspect(row.id);choose(saved.section==='護照'&&!documents||saved.section==='機票'&&!enabled?'個人':saved.section)
     }
     if(saved.note){
       if(row?.trip && row.trip.revision===saved.revision)change(saved.note)
@@ -261,7 +263,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
       if(saved.top)window.scrollTo(0,saved.top)
     })
   })
-  const pendingTrips=service.refreshing||!service.data&&!service.error
+  const pendingTrips=enabled&&(service.refreshing||!service.data&&!service.error)
   const loadingTable=!people.length&&(docs.loading||pendingTrips)
   const incomplete=!docs.complete||pendingTrips||!!service.error
   useLayoutEffect(()=>{if(!incomplete)recover()},[incomplete,service.data])
@@ -335,7 +337,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
   const selectedPeople=people.filter(p=>checked.includes(p.id))
   const outside=checked.length-results.filter(p=>checked.includes(p.id)).length
   const reviewRef=person?.row&&table.participantRefs?.[person.code]
-  const canOpen=person&&reviewRef&&table.stays?.[person.code]?.entryId===reviewRef.entryId
+  const canOpen=person&&reviewRef&&(!table.stays?.[person.code]||table.stays[person.code].entryId===reviewRef.entryId)
   const actionable=person&&waiting(person)
   const candidates=checked.flatMap(id=>{const p=trips.get(id);return p&&canRegisterInOffice(p)&&!p.hasDraft?[p]:[]})
   const batchChanged=batch?.some(p=>{
@@ -390,9 +392,9 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
     [filters['護照']?`${tr('護照')}：${tr(filters['護照'])}`:'',()=>apply('護照','')],
     [filters['非有效報名']?tr('已取消或已退回'):'',()=>apply('非有效報名','')],
   ]
-  const filterKeys=[...tickets?[]:['報名'],'家族／家園','訂票方式','機票','護照'] as const
+  const filterKeys=[...tickets?[]:['報名'],'家族／家園',...enabled?['訂票方式','機票']:[],...documents?['護照']:[]]
   return <div className="annual-desk annual-people">
-    <AnnualTabs tab={tickets?'訂票':'名單'} disabled={busy} choose={key=>{if(key!=='住宿')switchTab(key)}}
+    <AnnualTabs rosterOnly={!enabled} tab={tickets?'訂票':'名單'} disabled={busy} choose={key=>{if(key!=='住宿')switchTab(key)}}
       fees={fees?()=>verify(()=>fees(table)):undefined}/>
     <div className="list-toolbar annual-query">
       <AnnualSearch sharedSearch label={tr('搜尋名單')} placeholder={tr('姓名、編號或訂位代號')} value={query} onValueChange={v=>{search(v);go(1)}} filtered={Object.values(filters).some(Boolean)}>
@@ -425,7 +427,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
     <RegistrationTools.Provider value={{setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
-          {(tickets||person?.row&&section==='個人')&&ticketDesk(hide)}
+          {(tickets||person?.row&&section==='個人')&&ticketDesk?.(hide)}
         </PersonPanel.Provider>
       </TicketRoster.Provider>
     </RegistrationTools.Provider>
@@ -511,7 +513,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
       {application?application.content:<div className="person-file">
         {person.row&&<StatusBadge tone={waiting(person)?'warning':'neutral'}>{tr(person.cells.報名)}</StatusBadge>}
         <small>{[person.code,person.group].filter(Boolean).join(' · ')}</small>
-        <nav aria-label={tr('個人分類')}>{tabs.map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
+        <nav aria-label={tr('個人分類')}>{tabs.filter(k=>k==='個人'||k==='護照'&&documents||k==='機票'&&enabled).map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
         <div className="person-detail" key={section} ref={panel}>
           {section==='個人'&&<>
             {person.row&&<div className="person-review">
@@ -532,7 +534,7 @@ export function AnnualPeople({readContact,revoked,position,table,passports,overs
                 <div><dt>{tr('緊急聯絡人')}</dt><dd>{tr('無可查閱資料')}</dd></div> :
                 <><div><dt>{tr('緊急聯絡人')}</dt><dd>{table.emergencyContacts?.[person.code]?.name||'—'}</dd></div>
               <div><dt>{tr('緊急聯絡電話')}</dt><dd>{table.emergencyContacts?.[person.code]?.phone||'—'}</dd></div></>}
-            </dl><h3>{tr('同工備註')}</h3><div ref={target}/></>}
+            </dl>{ticketDesk&&<><h3>{tr('同工備註')}</h3><div ref={target}/></>}</>}
           </>}
           {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail(person.doc,working,true)
             :<><h3>{tr('護照')}</h3>{person.doc?<p>{tr('無法判斷')}</p>:docs.message||<p>{tr(docs.loading?'讀取中…':'暫無可顯示的護照資訊')}</p>}</>)}

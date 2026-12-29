@@ -66,3 +66,11 @@
  .annual-matrix-frame .matrix-receipt button{line-height:1.45}
  .annual-matrix-frame .matrix-receipt small{margin-top:2px}
 }
+
+.annual-review-queue :is(th,td:first-child,td:last-child button,.hhc-sortable-column-header__button){
+  white-space:nowrap;
+}
+@container(max-width:30rem){
+  .annual-matrix-frame .annual-review-queue :is(th,td){padding-inline:4px}
+  .annual-review-queue td:last-child button{padding-inline:6px}
+}
