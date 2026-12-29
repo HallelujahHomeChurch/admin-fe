@@ -386,6 +386,7 @@ it('keeps booking assignment exclusive from a second person’s original and cle
     headers:Array.from({length:14},(_,i)=>'欄位'+i),
     rows:[['A','合成甲','已核准','辦公室代訂','已交辦，需追蹤',...Array(9).fill('-')],
       [code,'合成乙','已核准','自購','已核對',...Array(9).fill('-')]],
+    participantRefs:{[code]:{entryId:row.entryId,subjectId:crypto.randomUUID()}},
     stays:{[code]:{entryId:row.entryId,choice:'family'}}}
   api.officeView.mockResolvedValueOnce({...table,batchId:crypto.randomUUID()})
     .mockResolvedValueOnce({...table,rows:table.rows.slice(1),batchId:crypto.randomUUID()})
@@ -545,11 +546,13 @@ it.each([true, false])('only shortens current annual flight answers on the basic
 it('keeps flight answers per person on the roster and original without enabling document returns for non-bookings', async () => {
   const api = await setup(['logistics'], true)
   const flights = ['請辦公室協助訂票', '從海外飛行（請洽辦公室）', '特殊狀況者（請洽辦公室）']
+  const ids = flights.map(()=>crypto.randomUUID())
   const codes = flights.map((_, i) => row.entryId.slice(0, 8).toUpperCase() + '-0' + (i + 1))
   api.officeView.mockResolvedValueOnce({
     ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
     headers: Array(14).fill('欄位'),
     rows: flights.map((flight, i) => [codes[i], '家人' + i, '已核准', flight, i ? '不適用' : '已核對', ...Array(9).fill('-')]),
+    participantRefs:Object.fromEntries(codes.map((code,i)=>[code,{entryId:row.entryId,subjectId:ids[i]}])),
     stays: Object.fromEntries(codes.map(code => [code, { entryId: row.entryId, choice: 'family' }])),
     needs: { [codes[2]]: '請留嬰兒床' },
   })
@@ -558,7 +561,7 @@ it('keeps flight answers per person on the roster and original without enabling 
   labels.forEach((label, i) => expect(screen.getByText(label).closest('tr')).toHaveTextContent(codes[i]))
   expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
   const participants = flights.map((_, i) => ({
-    position: i + 1, state: 'active', subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
+    position: i + 1, state: 'active', subjectId: ids[i], revision: crypto.randomUUID(),
   }))
   const original = { ...row, mode: 'live', state: 'confirmed', participants }
   api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
@@ -597,6 +600,7 @@ it('preserves special needs line breaks and wraps long text in the original regi
   api.officeView.mockResolvedValueOnce({
     ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
     headers: Array(14).fill('欄位'), rows: [[code, row.name, '已核准', ...Array(11).fill('-')]],
+    participantRefs:{[code]:{entryId:row.entryId,subjectId:crypto.randomUUID()}},
     stays: { [code]: { entryId: row.entryId, choice: 'family' } }, needs: { [code]: note },
   })
   await click('查看整筆報名')
@@ -610,9 +614,11 @@ it('shows the affected family before deciding one pending stay change', async ()
   await click(/管理名單/)
   const subjectId=crypto.randomUUID(), revision=crypto.randomUUID(), groupId=crypto.randomUUID()
   const [parent,child]=['01','02'].map(n=>row.entryId.slice(0,8).toUpperCase()+'-'+n)
+  const childId=crypto.randomUUID()
   const pending={choice:'friends',groupId}
   const stay={entryId:row.entryId,choice:'family',pending}
   api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    participantRefs:{[parent]:{entryId:row.entryId,subjectId},[child]:{entryId:row.entryId,subjectId:childId}},
     headers:Array.from({length:14},(_,i)=>'欄位'+i), stays:{[parent]:stay,[child]:stay},
     rows:[[parent,'家長','已核准',...Array(11).fill('-')],[child,'小孩','已核准',...Array(11).fill('-')]]})
   await click('報名總表')
@@ -620,7 +626,7 @@ it('shows the affected family before deciding one pending stay change', async ()
   await click('待審 2')
   api.desk.mockResolvedValueOnce({rows:[{...row,mode:'live',state:'confirmed',participants:[
     {position:1,state:'active',subjectId,revision,pendingStay:{...pending,affectedPositions:[1,2]}},
-    {position:2,state:'active',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()},
+    {position:2,state:'active',subjectId:childId,revision:crypto.randomUUID()},
   ]} as typeof row & {mode:string}],total:1})
   fireEvent.click((await screen.findAllByRole('button',{name:'查看整筆報名'}))[1])
   await click('核准同房調整')
@@ -1103,12 +1109,14 @@ it.each(['姓名', '中文姓名'])('shows a neutral name header for %s and keep
 it('keeps issued bookings in the review filter and confirms the exact flight request', async () => {
   const api = await setup(['logistics'], true)
   const code = row.entryId.slice(0, 8).toUpperCase() + '-01'
+  const subjectId=crypto.randomUUID()
   const target = '從海外飛行（請洽辦公室）'
   api.officeView.mockResolvedValueOnce({
     ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
     headers: Array(14).fill('欄位'),
     rows: [[code, '家人', '已核准', '請辦公室協助訂票', '已出票，需追蹤', ...Array(9).fill('-')]],
     stays: { [code]: { entryId: row.entryId, choice: 'office' } },
+    participantRefs:{[code]:{entryId:row.entryId,subjectId}},
     flightRequests: { [code]: target },
   })
   fireEvent.click(await screen.findByRole('button', { name: '待審 1' }))
@@ -1116,7 +1124,7 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
   expect(screen.queryByText(/請洽辦公室/)).toBeNull()
   const participants = [{
     position: 1, state: 'active', choice: 'office', ticketChange: 'pending',
-    subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
+    subjectId, revision: crypto.randomUUID(),
     pendingFlightOptionId: 'e6ff075c-7b52-45d3-a4fd-1459ff25c19b',
   }]
   const original = { ...row, mode: 'live', state: 'confirmed', participants }
@@ -1902,3 +1910,65 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
     expect(await screen.findByText('自動同步已啟用')).toBeVisible()
   }finally{hidden.mockRestore();opener.mockRestore()}
 })
+
+it.each([
+  [false,false,'approve'],[true,false,'reject'],[false,true,'reject'],[true,true,'approve'],
+  [true,true,'lost'],[false,false,'stale'],[false,true,'unchanged'],
+] as const)('reviews a stay from the protected roster with rooms off, people=%s individual=%s result=%s',async(people,individual,result)=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,
+    itineraryEnabled:people,ticketDeskEnabled:people,ticketRegistrationEnabled:people}
+  const api=await setup(['logistics','documents'],false,summary)
+  const {entryId}=row
+  const code=entryId.slice(0,8).toUpperCase()+'-01',subjectId=crypto.randomUUID(),revision=crypto.randomUUID(),stayRevision=crypto.randomUUID()
+  const pending={choice:'friends',create:true,waitReason:'office'}
+  const person={subjectId,revision,position:1,state:'active'}
+  const active={...row,mode:'live' as const,state:'confirmed'}
+  const until=new Date(Date.now()+60000).toISOString()
+  let sent=false
+  const desk=vi.fn(async({entryId:requested})=>{
+    if(sent&&requested&&result==='stale')throw Error()
+    const latest=sent&&result!=='unchanged'?{...person,revision:crypto.randomUUID()}:person
+    return {rows:[{...active,participants:[!sent&&individual?{...person,pendingStay:pending}:latest]}],total:1}
+  })
+  const stayDesk=vi.fn(async()=>({locked:false,total:1,rows:[{...active,choice:'office',revision:sent?crypto.randomUUID():stayRevision,
+    people:1,pending:!individual&&!sent?pending:undefined}]}))
+  Object.assign(api,{desk,stayDesk})
+  api.officeView.mockImplementation(async({view})=>view==='tickets'?{...summary,until,rows:[]}:{
+    ...summary,view:'roster',until,headers:Array(14).fill('欄位'),
+    participantRefs:{[code]:{entryId,subjectId}},
+    stays:{[code]:{entryId,choice:'office',pending:sent?undefined:pending,room:'05/18 · 203'}},
+    rows:[[code,'合成家人','已核准','自行安排','不適用','無',...Array(8).fill('-')]]})
+  api.decide.mockImplementation(async()=>{
+    sent=true
+    if(result==='lost')throw Error()
+    return active
+  })
+  const nav=await screen.findByRole('navigation',{name:'報名作業'})
+  expect(within(nav).getByRole('button',{name:'住宿'})).toBeDisabled()
+  fireEvent.click(await screen.findByText(code))
+  const drawer=within(await screen.findByRole('dialog'))
+  expect(drawer.getByText('活動同行組')).toBeVisible()
+  expect(drawer.getByText('05/18 · 203')).toBeVisible()
+  fireEvent.click(drawer.getByRole('button',{name:'審核同房調整'}))
+  const label=(result==='reject'?'拒絕':'核准')+(individual?'同房調整':'調整')
+  fireEvent.click(await screen.findByRole('button',{name:label},{timeout:4000}))
+  await click('確認'+label)
+  await waitFor(()=>expect(api.decide).toHaveBeenCalledTimes(1))
+  expect(api.decide.mock.calls[0][0]).toMatchObject({entryId,entryVersion:row.entryVersion,authorityId:officeAuthority,
+    decision:result==='reject'?'reject':'approve',...individual?{subjectId,personRevision:revision}:{stayRevision}})
+  if(result==='lost'||result==='stale'||result==='unchanged'){
+    await screen.findByText(/請重新查詢|請重查/)
+    expect(screen.queryByRole('button',{name:'確認'+label})).toBeNull()
+    await click('查詢工作名單')
+    await screen.findAllByText(code)
+    expect(screen.queryByText('審核同房調整')).toBeNull()
+  }else{
+    await waitFor(()=>expect(desk.mock.calls.filter(([q])=>q.entryId===entryId)).toHaveLength(2))
+    await waitFor(()=>expect(api.officeView.mock.calls.filter(([q])=>q.view==='roster')).toHaveLength(2))
+    await screen.findAllByText(code)
+    expect(screen.queryByText('審核同房調整')).toBeNull()
+    if(!individual)expect(stayDesk).toHaveBeenCalledWith(expect.objectContaining({entryId,stay:true}),expect.any(AbortSignal))
+  }
+  expect(api.decide).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('安排房間')).toBeNull()
+},15000)

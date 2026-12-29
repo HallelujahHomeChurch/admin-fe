@@ -41,3 +41,9 @@ it('prioritizes an expired invitation over the earlier waiting state at the desk
   expect(label).toContain('已截止，未配對')
   expect(label).not.toContain('等待配對')
 })
+
+it.each([['host','等邀請人完成報名'],['self','等本人處理'],['verifying','已收到，系統核對中']] as const)('identifies a wait for %s without offering approval', (waitReason,label)=>{
+  const pending={choice:'friends' as const,waitReason}
+  expect(roomDecision(pending).blocked).toBe(true)
+  expect(requestLabel(pending,v=>v)).toContain(label)
+})

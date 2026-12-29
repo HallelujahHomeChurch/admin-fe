@@ -49,6 +49,9 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   needs?:Record<string,string>
   deliveryChanged?:string[]
 }
+export function entryRows(table:OfficeTable,entryId:string) {
+  return table.rows.filter(([code])=>table.participantRefs?.[code]?.entryId===entryId)
+}
 export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
   const saved=table.officeCases?.[update.code]
   const rows=table.rows.filter(row=>row[0]===update.code)

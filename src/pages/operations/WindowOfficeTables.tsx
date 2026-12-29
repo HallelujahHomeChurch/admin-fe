@@ -300,7 +300,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         const {code,entryId,subjectId}=link
         const rows=result.rows.filter(r=>r[0]===code)
         if(action==='roster'){
-          if(rows.length!==1 || result.stays?.[code]?.entryId!==entryId)throw Error()
+          if(rows.length!==1 || result.participantRefs?.[code]?.entryId!==entryId||result.participantRefs[code].subjectId!==subjectId)throw Error()
           open({id:entryId,code,review:link})
         }else{
           const next=result.targets?.[code]
@@ -673,7 +673,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
               {roster && actionHeader}</tr></thead>
             <tbody>{matches.slice((currentPage - 1) * size, currentPage * size).map(row =>{
               const [code,name]=row
-              const stay=table.stays?.[code]
+              const participant=table.participantRefs?.[code]
               const target=table.targets?.[code]
               const originalName=table.view==='tickets'&&!table.passportNames?.[code]&&row[2]!=='—'&&row[2]!=='-'?row[2]:''
               const panel = expanded?.code === code ? expanded.panel : undefined
@@ -683,7 +683,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                     <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[11]}))}>{row[11]==='可訂票'?tr("開始訂票"):tr("處理訂票")}</Button>}
                   {table.view==='roster' && binding.authorityId && registrationId(table.batchId) && row[4]==='已交辦，需追蹤' &&
                     <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[4]}))}>{tr("處理訂票")}</Button>}
-                  {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>{tr("查看整筆報名")}</Button>}
+                  {participant && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:participant.entryId,code}))}>{tr("查看整筆報名")}</Button>}
                   {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
                     onPress={()=>toggle('details')}>{tr("詳細資料")}</Button>}
                   {originalName && <Button variant="ghost" isDisabled={disabled || !!booking} aria-expanded={panel==='details'}
@@ -709,7 +709,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                     <dl><PassportNameRows name={originalName} copy={false} /></dl> : <dl>
                     {table.emergencyContacts?.[code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[code].name}</dd></div>
                       <div><dt>{tr("緊急聯絡電話")}</dt><dd>{table.emergencyContacts[code].phone}</dd></div></>}
-                    {detailColumns.map(i => <div key={i}><dt>{tr(officeHeader(table.headers[i]))}</dt><dd>{row[i] || '—'}</dd></div>)}
+                    {detailColumns.map(i => <div key={i}><dt>{tr(i===5?'活動同行組':officeHeader(table.headers[i]))}</dt><dd>{row[i] || '—'}</dd></div>)}
                   </dl>}
                 </td></tr>}
               </Fragment>

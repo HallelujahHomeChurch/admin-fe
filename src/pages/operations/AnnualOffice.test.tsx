@@ -659,7 +659,7 @@ it('shows selected night eligibility for an entire group even when searching for
   data.rows[1][2]='取消待審'
   const groupId=crypto.randomUUID()
   const rooms=vi.fn().mockResolvedValue({revision:crypto.randomUUID(),locked:false,night:'2027-05-18',rooms:[],
-    people:data.rows.map(([id],i)=>({groupId,code:id,vacancy:false,eligible:i===0}))})
+    people:data.rows.map(([id],i)=>({groupId,code:id,source:'member',vacancy:false,eligible:i===0,reason:i?'cancellation':undefined}))})
   render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
   fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:'2027-05-18'}})
   await click('查詢房況')
@@ -679,7 +679,7 @@ it('requires caregiver confirmation before allocating rooms and permits clearing
   const codes=data.rows.map(([id])=>id)
   const plan={night,revision:crypto.randomUUID(),locked:false,
     rooms:[{name:'301',capacity:2,accessible:true,nearElevator:false,lowFloor:false}],
-    people:codes.map((id,i)=>({code:id,groupId,eligible:true,vacancy:false,draftRoom:'301',careReview:i===1}))}
+    people:codes.map((id,i)=>({code:id,source:'member',groupId,eligible:true,vacancy:false,draftRoom:'301',careReview:i===1}))}
   const cleared={...plan,revision:crypto.randomUUID(),people:plan.people.map(p=>({...p,draftRoom:''}))}
   const rooms=vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce(cleared)
   render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
@@ -699,8 +699,8 @@ it('counts reserved and draft beds, then saves all group members even after filt
   const codes=data.rows.slice(0,2).map(([id])=>id)
   const plan={night,revision:crypto.randomUUID(),locked:false,
     rooms:['301','302','303'].map((name,i)=>({name,capacity:i===0?3:4,accessible:i!==1,nearElevator:false,lowFloor:false})),
-    people:[...data.rows.map(([id],i)=>({code:id,groupId:i<2?groupId:crypto.randomUUID(),eligible:true,vacancy:false,
-      ...(i===2?{draftRoom:'301'}:{})})),{code:'reserved',groupId:crypto.randomUUID(),eligible:false,vacancy:true,room:'301'}]}
+    people:[...data.rows.map(([id],i)=>({code:id,source:'member',groupId:i<2?groupId:crypto.randomUUID(),eligible:true,vacancy:false,
+      ...(i===2?{draftRoom:'301'}:{})})),{code:'reserved',source:'vacancy',groupId:crypto.randomUUID(),eligible:false,vacancy:true,room:'301'}]}
   const rooms=vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce({...plan,revision:crypto.randomUUID(),
     people:plan.people.map(p=>codes.includes(p.code)?{...p,draftRoom:'303'}:p)})
   render(<AnnualRooms event={event} api={{rooms} as unknown as WindowProps['api']} table={data} reload={vi.fn()}/>)
@@ -749,12 +749,13 @@ it('keeps namesakes, original entry companions and room intentions separate afte
     [second]:{entryId:entryId(code),choice:'friends',groupId},
     [other]:{entryId:entryId(other),choice:'friends',groupId}
   }
+  data.participantRefs=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),subjectId:crypto.randomUUID()}]))
   const original=vi.fn()
   render(<AnnualOffice table={data} original={original} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:' 合成同名　aaaaaaaa-０２ '}})
   fireEvent.click(screen.getByRole('button',{name:/同名 · 請核對編號/}))
   const sheet=within(screen.getByRole('dialog'))
-  expect(sheet.getByText('一起報名')).toBeVisible()
+  expect(sheet.getByText('可查看的同筆成員')).toBeVisible()
   expect(sheet.getByText(/合成同名 · AAAAAAAA-01/)).toBeVisible()
   expect(sheet.queryByText(/BBBBBBBB-01|05\/18 · 301/)).toBeNull()
   expect(sheet.getByText('尚無配房紀錄')).toBeVisible()
@@ -784,6 +785,7 @@ it('uses current review tasks, not historical answers, for restricted document a
 
 function many(count:number){
   const data=roster(Array.from({length:count},(_,i)=>person(String(i+1).padStart(8,'0')+'-01')))
+  data.participantRefs=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),subjectId:crypto.randomUUID()}]))
   data.stays=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),choice:'office'}]))
   return data
 }
@@ -866,7 +868,8 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   data.stays={[first]:{choice:'family',entryId:target.entryId},[second]:{choice:'family',entryId:target.entryId}}
   const review={...data,view:'missing',headers:headers.slice(0,7),stays:undefined,targets:{[second]:target},
     rows:[[second,'合成同名','-','-','無','已補件','待同工核對']]}
-  const latest={...data,rows:data.rows.map(row=>[...row])}
+  const firstSubject=crypto.randomUUID()
+  const latest={...data,participantRefs:{[first]:{entryId:target.entryId,subjectId:firstSubject},[second]:target},rows:data.rows.map(row=>[...row])}
   latest.rows[0][1]='同單家屬'
   if(mode==='entry')latest.stays={...data.stays,[second]:{choice:'family',entryId:'aaaaaaaa-0000-4000-8000-000000000007'}}
   const {original,officeView,officeCheck,challenge}=await desk(data)
@@ -898,7 +901,7 @@ it.each(['match','subject','duplicate','absent','entry'])('opens the inspected o
   expect(original.mock.calls[0][0]).toMatchObject({eventId:event.eventId,entryId:target.entryId,mode:'live'})
   resolve({total:1,rows:[{entryId:target.entryId,entryVersion:crypto.randomUUID(),name:'合成報名人',mode:'live',state:'confirmed',
     participants:mode==='absent'?undefined:[
-      {position:1,state:'active',revision:crypto.randomUUID(),subjectId:mode==='duplicate'?target.subjectId:crypto.randomUUID()},
+      {position:1,state:'active',revision:crypto.randomUUID(),subjectId:mode==='duplicate'?target.subjectId:firstSubject},
       {position:2,state:'active',revision:crypto.randomUUID(),subjectId:mode==='subject'?crypto.randomUUID():target.subjectId}]}]})
   if(mode==='match'){
     await screen.findByText('同單家屬')
@@ -923,7 +926,7 @@ it.each(['next','locked','read-lost','write-lost','stale','moved'])('stays on th
   const [first,second]=data.rows.map(r=>r[0])
   const initial={night,revision:crypto.randomUUID(),locked:false,
     rooms:['301','302'].map(name=>({name,capacity:1,accessible:true,nearElevator:false,lowFloor:true})),
-    people:data.rows.map(([id])=>({code:id,groupId:entryId(id),eligible:true,vacancy:false}))}
+    people:data.rows.map(([id])=>({code:id,source:'member',groupId:entryId(id),eligible:true,vacancy:false}))}
   const assigned={...initial,revision:crypto.randomUUID(),people:[{...initial.people[0],room:'301'},initial.people[1]]}
   const latest={...assigned,revision:crypto.randomUUID(),locked:mode==='locked'}
   const finished={...latest,revision:crypto.randomUUID(),people:[assigned.people[0],{...initial.people[1],room:'302'}]}
@@ -975,11 +978,12 @@ it.each(['next','locked','read-lost','write-lost','stale','moved'])('stays on th
 it('distinguishes namesakes and only hands off the approved cancellation after refreshing',async()=>{
   const data=roster([person(code),person('AAAAAAAA-02'),person('AAAAAAAA-03')])
   const id=entryId(code)
+  data.participantRefs=Object.fromEntries(data.rows.map(([key])=>[key,{entryId:id,subjectId:crypto.randomUUID()}]))
   data.stays=Object.fromEntries(data.rows.map(([key])=>[key,{entryId:id,choice:'office'}]))
   data.rows.forEach((r,i)=>{r[2]=i===2?'已取消':'取消待審'})
   const {original,decide,officeView}=await desk(data,false)
   original.mockResolvedValue({total:1,rows:[{entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'cancel_pending',name:'合成申請人',
-    participants:data.rows.map((_,i)=>({position:i+1,state:i===2?'canceled':'active',subjectId:crypto.randomUUID()}))}]})
+    participants:data.rows.map((_,i)=>({position:i+1,state:i===2?'canceled':'active',subjectId:data.participantRefs![data.rows[i][0]].subjectId}))}]})
   await filterRoster('待審核異動')
   await openReview(data.rows[0][0])
   await click('拒絕整單取消')
@@ -996,11 +1000,12 @@ it('distinguishes namesakes and only hands off the approved cancellation after r
 
 it.each(['拒絕','核准','重查失敗'])('checks the individual result against the refreshed roster (%s)',async mode=>{
   const data=roster()
+  data.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
   data.stays={[code]:{entryId:entryId(code),choice:'office'}}
   data.rows[0][2]='取消待審'
   const {original,decide,officeView}=await desk(data)
   const entry={entryId:entryId(code),entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed',name:'合成申請人'}
-  const participant={position:1,state:'cancel_pending',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}
+  const participant={position:1,state:'cancel_pending',subjectId:data.participantRefs[code].subjectId,revision:crypto.randomUUID()}
   original.mockResolvedValue({total:1,rows:[{...entry,participants:[participant]}]})
   await filterRoster('待審核異動')
   await openReview(data.rows[0][0])
@@ -1053,11 +1058,12 @@ it('clears both affiliation filters when returning to the entire roster',async()
 
 it('requires the office to check all original entries before approving a reapplication',async()=>{
   const data=roster()
+  data.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
   data.stays={[code]:{entryId:entryId(code),choice:'office'}}
   data.rows[0][2]='重新報名待審'
   const {original,decide}=await desk(data)
   const entry={entryId:entryId(code),entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed',name:'合成申請人'}
-  const participant={position:1,state:'reapply_pending',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}
+  const participant={position:1,state:'reapply_pending',subjectId:data.participantRefs[code].subjectId,revision:crypto.randomUUID()}
   original.mockResolvedValue({total:1,rows:[{...entry,participants:[participant]}]})
   await filterRoster('待審核異動')
   await openReview(data.rows[0][0])
@@ -1172,6 +1178,7 @@ it('keeps cancellation review on the roster and provides reasons without extra t
   const data=roster([person(code,undefined,'已核對'),person('AAAAAAAA-02',undefined,'待補件'),
     person('AAAAAAAA-03',undefined,'已核對'),person('AAAAAAAA-04',undefined,'已交辦')])
   data.rows[0][2]='取消待審'
+  data.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
   data.stays={[code]:{entryId:entryId(code),choice:'office'}}
   data.deliveryChanged=['AAAAAAAA-03']
   const original=vi.fn()
@@ -1714,4 +1721,103 @@ it('uses a fresh proof and explicit workingRoster request while Google sync is d
     expect(screen.getByText(code)).toBeVisible()
     expect(officeView).toHaveBeenCalledTimes(1)
   }finally{save.mockRestore();vi.unstubAllGlobals()}
+})
+
+it('restricts same-entry names to authorized refs across pages, independent of room and code prefix',async()=>{
+  const data=many(21),first=data.rows[0][0],last=data.rows[20][0],id=entryId(first)
+  data.rows[0][1]='已取消的家屬'
+  data.rows[0][2]='已取消'
+  data.rows[1][1]='不可辨識的成員'
+  data.rows[20][1]='小孩'
+  data.participantRefs={[first]:{entryId:id,subjectId:crypto.randomUUID()},[last]:{entryId:id,subjectId:crypto.randomUUID()}}
+  delete data.stays![first]
+  delete data.stays![last]
+  data.stays![data.rows[1][0]].entryId=id
+  render(<AnnualOffice table={data} original={vi.fn()} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:last}})
+  await openPerson(last)
+  const sheet=within(screen.getByRole('dialog'))
+  expect(sheet.getByText('可查看的同筆成員')).toBeVisible()
+  expect(sheet.queryByText(/不可辨識的成員/)).toBeNull()
+  expect(sheet.getByText(/已取消的家屬/)).toBeVisible()
+  expect(sheet.getByText('已取消')).toBeVisible()
+})
+
+it.each(['overseas','mixed','unknown','duplicate','bad room','missing source'] as const)('validates the nightly roster independently of passport access (%s)',async mode=>{
+  const data=roster(),night='2027-05-18',groupId=crypto.randomUUID()
+  const overseas={code:'OVERSEAS-01',groupId,source:'overseas',eligible:true,vacancy:false,blocksLock:false}
+  const member={...overseas,code,source:'member'}
+  const people=mode==='overseas'?[overseas]:mode==='mixed'?[overseas,member]:mode==='duplicate'?[member,member]:
+    mode==='bad room'?[{...member,room:'999'}]:mode==='unknown'?[{...member,code:'UNKNOWN'}]:[{...member,source:undefined}]
+  const rooms=vi.fn().mockResolvedValue({night,revision:crypto.randomUUID(),locked:false,
+    rooms:[{name:'201',capacity:2,accessible:true,lowFloor:true,nearElevator:true}],people})
+  render(<AnnualRooms event={event} table={data} api={{rooms} as unknown as WindowProps['api']} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:night}})
+  await click('查詢房況')
+  if(mode==='overseas'||mode==='mixed'){
+    fireEvent.change(await screen.findByLabelText('同住人員'),{target:{value:overseas.code}})
+    expect(await screen.findByText(/海外 · OVERSEAS-01/,{selector:'strong'})).toBeVisible()
+    await click('選擇房間 201')
+    await click('儲存暫配')
+    expect(rooms.mock.calls[1][0]).toMatchObject({codes:mode==='mixed'?[overseas.code,code]:[overseas.code]})
+  }else{
+    expect(await screen.findByRole('alert')).toHaveTextContent('無法確認最新房況')
+    expect(screen.queryByText('儲存暫配')).toBeNull()
+    expect(rooms).toHaveBeenCalledTimes(1)
+  }
+})
+
+it('opens enabled review and nightly allocation from the people desk and returns to the roster',async()=>{
+  const active={...event,annual:true,stayLocked:false,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
+  const data=roster()
+  data.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
+  delete data.batchId
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
+  const officeView=vi.fn(async({view})=>view==='roster'?data:{...active,until:data.until,rows:[]})
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]}),desk:vi.fn().mockResolvedValue({rows:[],total:1}),
+    stayDesk:vi.fn().mockResolvedValue({rows:[],total:0,locked:false})} as unknown as WindowProps['api']
+  render(<WindowDesk event={active} api={api} grants={{...registrationGrants([]),logistics:true,documents:true}} back={vi.fn()} />)
+  await click('住宿')
+  await click('安排房間')
+  expect(await screen.findByLabelText(/住宿日期/)).toBeVisible()
+  await click('關閉')
+  await click('同房審核')
+  expect(await screen.findByText(/可調整同房/)).toBeVisible()
+  await click('正式名單')
+  await click('總覽')
+  expect(await screen.findByRole('table',{name:'總覽'})).toBeVisible()
+})
+
+it('does not infer family, identity or review authority from a stay when refs are absent',async()=>{
+  const data=roster([person(code),person('AAAAAAAA-02')])
+  data.rows[1][1]='不可連結的參加者'
+  data.stays=Object.fromEntries(data.rows.map(([key])=>[key,{choice:'office',entryId:entryId(code),pending:{choice:'family'}}]))
+  const original=vi.fn()
+  render(<AnnualOffice table={data} original={original} verify={apply=>apply()} documents={false} globalAdmin={false} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  await openPerson()
+  const drawer=within(screen.getByRole('dialog'))
+  expect(drawer.queryByText(/不可連結的參加者/)).toBeNull()
+  expect(drawer.getByText('目前無法確認')).toBeVisible()
+  expect(drawer.queryByRole('button',{name:'審核同房調整'})).toBeNull()
+  expect(drawer.queryByText('更多操作')).toBeNull()
+  expect(original).not.toHaveBeenCalled()
+})
+
+it('clears nightly assignments on an event change and never derives a restricted name from the member roster',async()=>{
+  const data=roster()
+  const night='2027-05-18'
+  const rooms=vi.fn().mockResolvedValue({night,locked:true,revision:crypto.randomUUID(),rooms:[],people:[
+    {code,groupId:crypto.randomUUID(),source:'member',eligible:false,vacancy:false,reason:'ineligible',actor:'office',blocksLock:false},
+  ]})
+  const api={rooms} as unknown as WindowProps['api']
+  const view=render(<AnnualRooms event={event} api={api} table={data} reload={vi.fn()}/>)
+  fireEvent.change(screen.getByLabelText(/住宿日期/),{target:{value:night}})
+  await click('查詢房況')
+  await screen.findByText(/請其他同工確認資格/)
+  expect(screen.queryByText(/合成同名/)).toBeNull()
+  const eventId=crypto.randomUUID()
+  view.rerender(<AnnualRooms event={{...event,eventId}} api={api} table={{...data,eventId}} reload={vi.fn()}/>)
+  expect(screen.getByLabelText(/住宿日期/)).toHaveValue('')
+  expect(screen.queryByText(new RegExp(code))).toBeNull()
 })
