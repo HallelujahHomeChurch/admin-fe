@@ -71,16 +71,19 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
   async function request(action:Write|'tickets'|'exportSelected'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[]){
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     const {authorityId,eventId,eventVersion,assignmentId}=event
+    if(waiting('roster')||waiting('ticketDesk')||waiting('summary'))throw Error()
     if(action!=='tickets'&&reading.current&&active.current===reading.current){
       reading.current.abort()
       active.current=null
       deferred.current=true
     }
-    if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current||waiting('ticketDesk')||waiting('summary'))throw Error()
+    if(!issuer||!api.officeView||!authorityId||event.paused||!visible()||active.current)throw Error()
     const controller=new AbortController()
     active.current=controller
     if(action==='tickets')reading.current=controller
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])
+    // Account issues a roster proof even for tickets. Only the subsequent Office call uses the ticket cooldown.
+    let cooldown:'roster'|'ticketDesk'='roster'
     try{
       const binding={authorityId,eventId,eventVersion,assignmentId}
       clock?.recordRead()
@@ -89,6 +92,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
       const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form}}
+      cooldown='ticketDesk'
       const result=await api.officeView(body,signal)
       signal.throwIfAborted()
       if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
@@ -103,7 +107,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       if(!controller.signal.aborted){
         const status=registrationFailureStatus(e)
         if(status===401||status===403){clear();revoked?.()}
-        else stop('ticketDesk',e)
+        else stop(cooldown,e)
       }
       throw e
     }finally{

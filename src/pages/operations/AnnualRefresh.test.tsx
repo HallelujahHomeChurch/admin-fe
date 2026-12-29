@@ -6,6 +6,7 @@ import type { WindowProps } from './RegistrationWindows'
 import type { AnnualEvent } from './annual-deadlines'
 import { registrationGrants } from './registration-finance'
 import { DraftContext,createTicketDraftStore } from './ticket-draft'
+import { OfficeCooldowns } from './useOfficeCooldown'
 import { OfficeClock,OfficeSession } from './office-session'
 import { AnnualWorkspace, type AnnualPosition } from './annual-context'
 
@@ -35,13 +36,14 @@ function setup(position:AnnualPosition={},defer=false,ticketLifetime=120000){
   const api={officeView,query} as unknown as WindowProps['api']
   const revoked=vi.fn()
   const clock=new OfficeSession()
+  const cooldowns:{roster?:number;ticketDesk?:number}={}
   const drafts=createTicketDraftStore()
-  const mount=()=>render(<OfficeClock.Provider value={clock}><DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
+  const mount=()=>render(<OfficeCooldowns.Provider value={cooldowns}><OfficeClock.Provider value={clock}><DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
     <WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
       binding={{authorityId:scope.authorityId}} event={event} eventId={event.eventId}
       eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={revoked} reviewRooms={vi.fn()} fallback={null} openRoster modern/>
-  </AnnualWorkspace.Provider></DraftContext.Provider></OfficeClock.Provider>)
-  return {mount,officeView,challenge,overseas,emergency,traveler,revoked}
+  </AnnualWorkspace.Provider></DraftContext.Provider></OfficeClock.Provider></OfficeCooldowns.Provider>)
+  return {mount,cooldowns,officeView,challenge,overseas,emergency,traveler,revoked}
 }
 const tickets=()=>fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
 it('shows authorized members first and holds group counts, selection and fee targets until identities arrive',async()=>{
@@ -187,4 +189,18 @@ it('renews earlier trip leases without rereading passport lists and shares the s
     expect(screen.getByText(code)).toBeVisible()
     expect(screen.getByText(/查閱已結束/)).toBeVisible()
   }finally{vi.useRealTimers()}
+})
+
+it.each(['roster','ticketDesk'] as const)('shares the %s cooldown for ticket proof and view failures separately',async action=>{
+  const {mount,challenge,officeView,cooldowns}=setup()
+  const failure={status:429,retryAfter:30}
+  if(action==='roster')challenge.mockResolvedValueOnce(crypto.randomUUID()).mockRejectedValueOnce(failure)
+  else{
+    const normal=officeView.getMockImplementation()!
+    officeView.mockImplementationOnce(normal).mockRejectedValueOnce(failure)
+  }
+  mount()
+  await waitFor(()=>expect(cooldowns[action]).toBeGreaterThan(Date.now()))
+  expect(cooldowns[action==='roster'?'ticketDesk':'roster']).toBeUndefined()
+  expect(challenge).toHaveBeenCalledTimes(2)
 })
