@@ -23,7 +23,7 @@ import { AnnualLoading } from './AnnualControls'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
+import type { RegistrationWindowDeskRow as Row } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
@@ -49,7 +49,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   annualFees?: boolean
   assigned?: boolean
   openRoster?: boolean
-  api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { ticketDeskEnabled?:boolean; officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
+  api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: AnnualEvent & { intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
 }) {
   const tr = useStaffCopy()
 
@@ -66,7 +66,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const destination=useContext(FeeReturn)
   const sameDesk=destination && destination.eventId===event.eventId && destination.eventVersion===event.eventVersion &&
     destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId
-  const bound='boundAnnualOffice' in event&&event.boundAnnualOffice===true
+  const bound=event.boundAnnualOffice===true
   const session=useAnnualSession(!!event.officeTables||bound)
   const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin])
   const [restored]=useState(()=>session?.navigation?.key===navigationKey ? session.navigation.position : undefined)

@@ -13,6 +13,7 @@ const participant={subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),po
 const entry={entryId:id,entryVersion:crypto.randomUUID(),mode:'live',state:'pending',participants:[participant],submittedAt:new Date().toISOString(),answers:[{label:'問題',value:'合成答案'}]}
 function fixture(row=entry,assigned=false,capability='review'){
   const event={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),authorityId:crypto.randomUUID(),
+    opensAt:new Date().toISOString(),closesAt:new Date(Date.now()+3600000).toISOString(),phase:'open',trialCount:0,
     title:'合成年會',annual:true,boundAnnualOffice:true,roomsEnabled:false,paused:false,officeTables:true,
     itineraryEnabled:capability!=='itinerary',ticketDeskEnabled:capability!=='desk',ticketRegistrationEnabled:capability!=='registration',
     endsAt:new Date(Date.now()+86400000).toISOString(),liveCount:1,globalAdmin:!assigned,eventAdmin:assigned,assignmentId:assigned?crypto.randomUUID():undefined} as AnnualEvent
