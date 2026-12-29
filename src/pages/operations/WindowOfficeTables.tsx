@@ -19,13 +19,15 @@ import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
 import './office-sort.css'
 import '../../features/registration/registration.css'
+import {createRegistrationRefresh,registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { SearchInput, Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
-import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { TicketDesk } from './TicketDesk'
 import { useAuth } from '../../auth/auth-context'
+import type { ReadContact, Contact } from './EmergencyContact'
 import { registrationId } from './registration-receipts'
 import { useOfficeCooldown } from './useOfficeCooldown'
 import { useOfficeAccess } from './useOfficeAccess'
@@ -128,6 +130,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const [busy, working] = useState(false)
   const current = useRef<AbortController | null>(null)
   const renewal = useRef<AbortController | null>(null)
+  const [retryAt,retryRenewal]=useState(0)
+  const [refresh]=useState(createRegistrationRefresh)
   const inheritedWorkbookOAuth=useContext(AnnualWorkbookOAuthContext)
   const [localWorkbookOAuth]=useState(()=>new AnnualWorkbookOAuthSession())
   const workbookOAuth=inheritedWorkbookOAuth??localWorkbookOAuth
@@ -163,7 +167,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const access = useOfficeAccess(api, table, binding, () => {
     clear()
     onRevoked()
-  })
+  },event)
   function reveal(apply: () => void) {
     takeOverRenewal()
     if (current.current) return
@@ -206,14 +210,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     typeQuery(''); expand(undefined);setFallbackExportOpen(false)
     current.current?.abort()
     current.current = null
+    retryRenewal(0)
     setTask('全部'); working(false); setSort(null); show(undefined); filter(''); go(1); tell('')
   }
   const suspendTable=useEffectEvent(()=>clearTable())
   const leaveWorkbook=useEffectEvent(()=>workbookOAuth.cancel(workbookScope))
   const discard = useEffectEvent(() => clear())
   useEffect(() => {
-    function leave() { leaveWorkbook();suspendTable() }
-    function hide() { if (document.hidden) suspendTable() }
+    function leave() { refresh.clear();leaveWorkbook();suspendTable() }
+    function hide() { if (document.hidden){refresh.clear();suspendTable()} }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', leave)
     return () => {
@@ -221,19 +226,46 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', leave)
     }
-  }, [])
-  const renew=useEffectEvent(()=>{
-    if(!table || current.current || selected || entry || booking || !visibleOffice() ||
-        Date.parse(table.until)<=Date.now() || waiting('roster') || clock?.nextAutomaticRead())return
-    void run('roster',false,undefined,undefined,undefined,true)
+  }, [refresh])
+  function revoke(){clear();onRevoked()}
+  const readContact=useCallback<ReadContact>(async(emergency,signal)=>{
+    if(!table?.emergencyDeferred || !issuer || !api.officeView || !visibleOffice() || Date.parse(table.until)<=Date.now())throw Error()
+    const scope={eventId,eventVersion,authorityId,assignmentId}
+    try{
+      clock?.recordRead()
+      const proofId=await issuer.challenge({...scope,action:'roster'},signal)
+      signal.throwIfAborted()
+      if(!registrationId(proofId)||!visibleOffice()||Date.parse(table.until)<=Date.now())throw Error()
+      const request={...scope,proofId,view:'roster' as const,emergency}
+      const result=await api.officeView(request,signal) as unknown as typeof emergency & Scope & {contact:Contact|null;until:string}
+      signal.throwIfAborted()
+      if(!visibleOffice()||Date.parse(table.until)<=Date.now()||result.eventId!==eventId||result.eventVersion!==eventVersion||
+        result.entryId!==emergency.entryId||result.subjectId!==emergency.subjectId||result.revision!==emergency.revision||
+        result.contact!==null&&(typeof result.contact?.name!=='string'||typeof result.contact.phone!=='string'))throw Error()
+      return result
+    }catch(error){
+      if(!signal.aborted&&error&&typeof error==='object'&&'status' in error&&(error.status===401||error.status===403))onRevoked()
+      throw error
+    }
+  },[table,issuer,api,visibleOffice,clock,eventId,eventVersion,authorityId,assignmentId,onRevoked])
+  const renew=useEffectEvent(async(signal:AbortSignal)=>{
+    if(!table||!visibleOffice()||Date.parse(table.until)<=Date.now())return
+    // Don't spend a proof when the remaining window cannot fit the eight-second release check.
+    const wait=Math.max(waiting('roster')*1000,clock?.nextAutomaticRead()??0)
+    if(Date.parse(table.until)-Date.now()<=wait+8000)return
+    if(current.current||selected||entry||booking||wait){
+      retryRenewal(Date.now()+Math.max(wait,1000))
+      return
+    }
+    await run('roster',false,undefined,undefined,undefined,true,signal)
   })
   useEffect(()=>{
     if(!modern || table?.view!=='roster')return
     const remaining=Date.parse(table.until)-Date.now()
-    if(remaining<=20000)return
-    const timer=setTimeout(renew,remaining-15000)
-    return ()=>clearTimeout(timer)
-  },[modern,table])
+    if(!retryAt&&remaining<=20000)return
+    refresh.schedule('renew',retryAt?Math.max(0,retryAt-Date.now()):remaining-registrationRefresh.renewBeforeMs,signal=>renew(signal))
+    return ()=>refresh.invalidate('renew')
+  },[modern,table,retryAt,refresh])
   useEffect(() => {
     if (!table) return
     const until = Math.min(Date.parse(table.until), selected?.result ? Date.parse(selected.result.Until) : Infinity)
@@ -243,7 +275,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false,owner?:AbortSignal) {
     const link=target&&'subjectId' in target?target:undefined
     const expectedState=target&&'expectedState' in target?target.expectedState:undefined
     const targetCode=expectedState?target?.code:undefined
@@ -269,7 +301,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     const controller = new AbortController()
     current.current = controller
     if(renewing)renewal.current=controller
-    const { signal } = controller
+    const signal=owner?AbortSignal.any([owner,controller.signal]):controller.signal
     try {
       if(action==='roster')clock?.recordRead()
       const proofId = await issuer.challenge({...binding,eventId, eventVersion, action}, signal)
@@ -285,8 +317,9 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         tell(tr("已送出下載，全場名單可能含護照，請妥善保管。"))
         return
       }
-      const peopleOnly=modern&&event?.ticketRegistrationEnabled&&grants.documents&&action==='roster'&&!command&&!link
-      const response = await api.officeView({ ...body, view: action,...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
+      const peopleOnly=modern&&event?.ticketRegistrationEnabled&&(!event.boundAnnualOffice||event.itineraryEnabled)&&grants.documents&&action==='roster'&&!command&&!link
+      const deferEmergency=peopleOnly&&event.emergencyDetailEnabled===true&&event.itineraryEnabled&&event.ticketDeskEnabled
+      const response = await api.officeView({ ...body, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
       const result = action==='tickets' ? ticketTable(response) : response
       signal.throwIfAborted()
       if (result.view !== action || result.eventId !== eventId || result.eventVersion !== eventVersion ||
@@ -294,7 +327,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           result.headers.length !== { roster: 14, tickets: 12, missing: 7 }[action] ||
           !result.headers.every(h => typeof h === 'string') || !Array.isArray(result.rows) ||
           !result.rows.every(row => Array.isArray(row) && row.length === result.headers.length && row.every(v => typeof v === 'string'))) throw Error()
-      if (!validExtras(result) || !visibleOffice() || (command && !followUp && !registrationId(result.batchId))) throw Error()
+      if (!!result.emergencyDeferred!==!!deferEmergency || !validExtras(result) || !visibleOffice() || (command && !followUp && !registrationId(result.batchId))) throw Error()
       if(link){
         // Reacquire the selected entry from the new roster, without forwarding
         // a document, proof or confirmation from the inspection.
@@ -333,6 +366,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         if (!targetCode&&!link) go(resumePage.current)
         resumePage.current=undefined
       }
+      if(renewing){retryRenewal(0);tell('')}
       show(modern&&action==='tickets'?undefined:result)
       if (followUp&&'confirmed' in followUp) tell(tr(followUp.outcome==='verifiedIssued'?'已核實購票，請核對是否仍有異動。':'已解除原訂票作業，未執行扣款或退款。'))
       else if (followUp) tell(tr("已儲存本次結果，未變更訂票狀態或傳送通知。"))
@@ -349,8 +383,20 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       else if (preserve) tell(tr("已更新報名資料。"))
     } catch(error) {
       if (!signal.aborted) {
+        const status=error&&typeof error==='object'&&'status' in error?error.status:undefined
+        if(modern&&(status===401||status===403))return revoke()
+        const temporary=status===503 || error instanceof Error && error.name==='TimeoutError'
+        if(renewing && (temporary||status===429) && table && Date.parse(table.until)>Date.now()){
+          if(!stop(action,error))tell(tr('更新暫時失敗，目前名單僅在原期限內可用。'))
+          if(!retryAt||status===429)retryRenewal(Date.now()+Math.max(5000,waiting('roster')*1000))
+          return
+        }
         clear()
         if (stop(action,error)) return
+        if(action==='roster'&&!command&&!preserve&&!link){
+          if(status===409)return tell(tr('名單已異動，請重新查詢並核對。'))
+          if(temporary)return tell(tr('名單暫時無法讀取，請重新查詢。'))
+        }
         tell(failure(error,link?'無法核對報名資料，請重新查詢名冊。':followUp?'無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。':
           modern&&action==='tickets'&&(targetCode||command)?'未能確認訂票狀態，請查詢工作名單，核對原訂單，勿重複送出。':
           targetCode?'該筆狀態或權限已變更，請重新查詢。':
@@ -395,12 +441,15 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   }
   const rosterWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,downloadWorkingRoster}:undefined)
   const [opening,setOpening]=useState(!!openRoster)
-  const loadRoster = useEffectEvent(() => !table && !current.current && run('roster'))
+  const loadRoster = useEffectEvent(async(signal:AbortSignal)=>{
+    setOpening(false)
+    if(!table&&!current.current)await run('roster',false,undefined,undefined,undefined,false,signal)
+  })
   useEffect(() => {
     if (!openRoster) return
-    const timer = setTimeout(() => {setOpening(false);void loadRoster()}, clock?.nextAutomaticRead()??0)
-    return () => clearTimeout(timer)
-  }, [openRoster,clock])
+    refresh.schedule('open',clock?.nextAutomaticRead()??0,signal=>loadRoster(signal))
+    return ()=>refresh.invalidate('open')
+  }, [openRoster,clock,refresh])
   async function inspect(person:NonNullable<typeof selected>) {
     takeOverRenewal()
     if (disabled || !issuer || current.current || !grants.logistics || !grants.documents ||
@@ -531,12 +580,12 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
-      <AnnualOffice key={authorityKey}
-        passports={passportAccess && event.passportUntil ? {...passportAccess,endsAt:event.endsAt}:undefined}
+      <AnnualOffice key={authorityKey} revoked={revoke} readContact={table.emergencyDeferred?readContact:undefined}
+        passports={grants.documents && passportAccess && event.passportUntil ? {...passportAccess,endsAt:event.endsAt}:undefined}
         overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
-        itinerary={event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
-        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
+        itinerary={event.boundAnnualOffice||event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
+        ticketDesk={event.ticketDeskEnabled&&(!event.boundAnnualOffice||grants.documents)&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
             const matches=table.rows.filter(r=>r[0]===code)
@@ -557,7 +606,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         verify={access.verify} original={(id,code,tools)=>open({id,code,tools})}
         application={entry?{busy:applicationBusy,close:()=>open(undefined),content:
           <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
-            expectedSubject={event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
+            expectedSubject={event.boundAnnualOffice||event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
             failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
         }:undefined} reviewRooms={reviewRooms}
         download={download?()=>void run('download'):undefined} workbook={rosterWorkbook} hide={clear}

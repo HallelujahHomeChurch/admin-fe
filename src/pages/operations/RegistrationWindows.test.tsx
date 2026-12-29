@@ -1912,7 +1912,7 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
 })
 
 it.each([
-  [false,false,'approve'],[true,false,'reject'],[false,true,'reject'],[true,true,'approve'],
+  [false,false,'approve'],[true,false,'reject'],[false,true,'reject'],[true,true,'approve'],[true,false,'changed-target'],
   [true,true,'lost'],[false,false,'stale'],[false,true,'unchanged'],
   [false,false,'host'],[true,false,'host'],[false,true,'host'],[true,true,'host'],
 ] as const)('reviews a stay from the protected roster with rooms off, people=%s individual=%s result=%s',async(people,individual,result)=>{
@@ -1935,7 +1935,7 @@ it.each([
     return {rows:[{...active,participants:[!sent&&individual?{...person,pendingStay:pending}:latest]}],total:1}
   })
   const stayDesk=vi.fn(async()=>({locked:false,total:1,rows:[{...active,...current,revision:sent?crypto.randomUUID():stayRevision,
-    people:1,pending:!individual&&!sent?pending:undefined}]}))
+    people:1,pending:result==='changed-target'?{choice:'office'}:!individual&&!sent?pending:undefined}]}))
   Object.assign(api,{desk,stayDesk})
   api.officeView.mockImplementation(async({view})=>view==='tickets'?{...summary,until,rows:[]}:{
     ...summary,view:'roster',until,headers:Array(14).fill('欄位'),
@@ -1954,6 +1954,12 @@ it.each([
   expect(drawer.getByText('活動同行組')).toBeVisible()
   expect(drawer.getByText('05/18 · 203')).toBeVisible()
   fireEvent.click(drawer.getByRole('button',{name:'審核同房調整'}))
+  if(result==='changed-target'){
+    expect(await screen.findByText('無法讀取同房需求。')).toBeVisible()
+    expect(screen.queryByRole('button',{name:'核准調整'})).toBeNull()
+    expect(api.decide).not.toHaveBeenCalled()
+    return
+  }
   const operation=individual?'同房調整':'調整'
   if(awaiting){
     expect(await screen.findByRole('button',{name:'核准'+operation},{timeout:4000})).toBeDisabled()

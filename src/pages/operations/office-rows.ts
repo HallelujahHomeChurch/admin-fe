@@ -35,7 +35,8 @@ function validCase(value:OfficeCase) {
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
   passportNames?:Record<string,PassportNameParts>
-  participantRefs?:Record<string,{entryId:string;subjectId:string;waitReason?:RegistrationWindowDeskRow['waitReason'];review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
+  emergencyDeferred?:boolean
+  participantRefs?:Record<string,{emergencyRevision?:string;entryId:string;subjectId:string;waitReason?:RegistrationWindowDeskRow['waitReason'];review?:'entry'|'cancel'|'append'|'reapply'|'flight';ticketProgress?:import('./ticket-progress').TicketProgress}>
   affiliations?: Record<string,import("./Affiliation").Group[]>
   ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
@@ -50,7 +51,7 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   deliveryChanged?:string[]
 }
 export const verifyingLabel='已收到，系統核對中'
-export function verifyingParticipant(table:OfficeTable,code:string,state:string) {
+export function verifyingParticipant(table:Pick<OfficeTable,'participantRefs'>,code:string,state:string) {
   const ref=table.participantRefs?.[code]
   return state==='待審查'&&ref?.waitReason==='verifying'
 }
@@ -60,7 +61,11 @@ export function rosterStatus(table:OfficeTable,code:string,state:string) {
 export function verifyingEntry(row:RegistrationWindowDeskRow) {
   return row.state==='pending'&&row.waitReason==='verifying'
 }
-export function entryRows(table:OfficeTable,entryId:string) {
+export function sameStayRequest(a:Stay,b:Stay) {
+  return a.choice===b.choice&&a.groupId===b.groupId&&a.create===b.create&&
+    a.invitationInvalid===b.invitationInvalid&&a.awaitingHost===b.awaitingHost&&a.waitReason===b.waitReason
+}
+export function entryRows(table:Pick<OfficeTable,'rows'|'participantRefs'>,entryId:string) {
   return table.rows.filter(([code])=>table.participantRefs?.[code]?.entryId===entryId)
 }
 export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
@@ -108,11 +113,13 @@ export function validExtras(table:OfficeTable) {
   if (table.view==='roster' && (codes.size!==table.rows.length ||
       table.rows.some(([code])=>!code || code.trim()!==code))) return false
   const refs=table.participantRefs
+  if(table.emergencyDeferred && (table.view!=='roster'||table.emergencyContacts))return false
   if(refs!==undefined){
     if(table.view!=='roster'||!refs||typeof refs!=='object'||Array.isArray(refs))return false
     const seen=new Set<string>()
     for(const [code,ref] of Object.entries(refs)){
       if(!codes.has(code)||!registrationId(ref?.entryId)||!registrationId(ref.subjectId)||
+        (ref.emergencyRevision!==undefined&&(!table.emergencyDeferred||!registrationId(ref.emergencyRevision)))||
         (table.stays?.[code]&&table.stays[code].entryId!==ref.entryId))return false
       const key=ref.entryId+ref.subjectId
       if(seen.has(key))return false

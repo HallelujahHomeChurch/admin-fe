@@ -6,11 +6,13 @@ import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 
 const workflow = readFileSync('.github/workflows/release.yml', 'utf8')
+const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
 const vite = readFileSync('vite.config.ts', 'utf8')
 const repo = JSON.parse(readFileSync('package.json', 'utf8')).name.split('/').at(-1)
 const deploy = workflow.split('\n  deploy:\n')[1].split('\n  upload_sourcemaps:\n')[0]
 const upload = workflow.split('\n  upload_sourcemaps:\n')[1]
-const build = deploy.split('      - name: Build production site\n')[1].split('      - name: Capture current index')[0]
+const build = ci.split('      - name: Build the production-configured static site\n')[1].split('  admin-pr-ci:')[0]
+const maps = deploy.split('      - name: Retain exact private source maps\n')[1].split('      - name: Capture current index')[0]
 const guards = upload.split('      - name: Validate source-map artifact\n')[1].split('        run: |\n')[1].split('      - uses:')[0].replace(/^          /gm, '')
 const command = upload.split('      - name: Upload exact private source maps\n')[1].split('        run: |\n')[1].split('      - name: Report')[0].replace(/^          /gm, '')
 const sha = '1'.repeat(40)
@@ -26,12 +28,22 @@ test('Sentry network publication follows deployment in an independent visibly fa
   assert.match(vite, /sourcemap: buildSourceMaps \? 'hidden' : false/)
 })
 
+test('Sentry uploads after a successful deploy even when full main fallback CI was skipped', () => {
+  assert.match(deploy, /needs\.fallback_ci\.result == 'skipped'/)
+  assert.match(upload, /^    if: \$\{\{ !cancelled\(\) && needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.sourcemaps != '' \}\}$/m)
+})
+
 test('exact private assets are saved before maps are removed from public dist', () => {
   assert.match(build, /sourcemaps inject dist/)
-  assert.match(build, /anonymousPullEnabled[^\n]+== false/)
-  assert.ok(build.indexOf('docker push') < build.indexOf("find dist -type f -name '*.map' -delete"))
-  assert.ok(deploy.indexOf("find dist -type f -name '*.map' -delete") < deploy.indexOf('Publish immutable assets then index'))
-  assert.match(build, /\[\[ "\$digest" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] \|\| exit 1/)
+  assert.match(build, /age -r "\$CI_RELEASE_ARTIFACT_RECIPIENT"/)
+  assert.ok(build.indexOf('age -r') < build.indexOf("find dist -type f -name '*.map' -delete"))
+  assert.doesNotMatch(ci, /CI_RELEASE_ARTIFACT_IDENTITY|SENTRY_AUTH_TOKEN/)
+  assert.doesNotMatch(ci.split('  attest:')[0], /id-token: write/)
+  assert.match(maps, /age -d -i -/)
+  assert.match(maps, /extract-private/)
+  assert.match(maps, /anonymousPullEnabled[^\n]+== false/)
+  assert.ok(deploy.indexOf('Retain exact private source maps') < deploy.indexOf('Publish immutable assets then index'))
+  assert.match(maps, /\[\[ "\$digest" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] \|\| exit 1/)
   assert.equal(readFileSync('Dockerfile.sourcemaps', 'utf8'), 'FROM scratch\nARG BUILD_COMMIT\nLABEL org.opencontainers.image.revision=$BUILD_COMMIT\nCOPY assets/ /assets/\n')
 })
 
@@ -41,8 +53,8 @@ test('artifact guards reject non-main refs, other repositories and mutable tags'
     { GITHUB_REF: 'refs/heads/main', SOURCE_MAPS_IMAGE: image.replace(repo, 'other') },
     { GITHUB_REF: 'refs/heads/main', SOURCE_MAPS_IMAGE: image.replace(/@.*/, ':latest') },
     { GITHUB_REF: 'refs/heads/main', SOURCE_MAPS_IMAGE: `${image}\nextra` },
-  ]) assert.notEqual(spawnSync('bash', ['-ec', guards], { env: { ...process.env, ...env } }).status, 0)
-  assert.equal(spawnSync('bash', ['-ec', guards], { env: { ...process.env, GITHUB_REF: 'refs/heads/main', SOURCE_MAPS_IMAGE: image } }).status, 0)
+  ]) assert.notEqual(spawnSync('bash', ['-ec', guards], { env: { ...process.env, TESTED_COMMIT: sha, ...env } }).status, 0)
+  assert.equal(spawnSync('bash', ['-ec', guards], { env: { ...process.env, GITHUB_REF: 'refs/heads/main', SOURCE_MAPS_IMAGE: image, TESTED_COMMIT: sha } }).status, 0)
 })
 
 test('literal provider 502 fails only the uploader command and rejects a wrong commit', () => {
@@ -57,7 +69,7 @@ test('literal provider 502 fails only the uploader command and rejects a wrong c
       writeFileSync(join(dir, name), text)
       chmodSync(join(dir, name), 0o700)
     }
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_SHA: sha, FIXTURE_IMAGE_SHA: sha, SOURCE_MAPS_IMAGE: image, SENTRY_ORG: 'fixture', SENTRY_PROJECT: 'fixture' }
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_SHA: '4'.repeat(40), TESTED_COMMIT: sha, FIXTURE_IMAGE_SHA: sha, SOURCE_MAPS_IMAGE: image, SENTRY_ORG: 'fixture', SENTRY_PROJECT: 'fixture' }
     const failure = spawnSync('bash', ['-ec', command], { env, encoding: 'utf8' })
     assert.equal(failure.status, 42)
     assert.match(failure.stderr, /Sentry HTTP 502/)

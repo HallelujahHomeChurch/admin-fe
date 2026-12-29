@@ -2,7 +2,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
-import { failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
+import { sameStayRequest, failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
 import { groupLabels,roomDecision,officeReview,canRejectStay,stayWait,type RoomIntent } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
@@ -26,7 +26,7 @@ type RoomList = { rows:RoomRow[]; total:number; locked:boolean }
 const size=20
 
 type OriginalReview={
-  entryId:string;entryVersion:string;until:string
+  entryId:string;expected:Stay;entryVersion:string;until:string
   busy:(value:boolean)=>void;done:()=>Promise<void>;failed:(message:string)=>void
 }
 export function WindowStayDesk({api,eventId,binding,annual=true,original}:{original?:OriginalReview;annual?:boolean;binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
@@ -40,7 +40,7 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
   const [decisionResult,setDecisionResult]=useState('')
   const [refresh,update]=useState(0)
   const active=useRef<AbortController|null>(null)
-  const entryId=original?.entryId,entryVersion=original?.entryVersion
+  const entryId=original?.entryId,entryVersion=original?.entryVersion,expected=original?.expected
   useEffect(()=>{
     const controller=new AbortController()
     active.current=controller
@@ -53,7 +53,8 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
         !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRequest(r) &&
         (!('groups' in r) || (Array.isArray(r.groups) && r.groups.every(g=>g && registrationId(g.groupId) && Number.isSafeInteger(g.people) && g.people>0))) && (!r.pending||(validRequest(r.pending,true) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
       if(entryId && (result.total!==1||result.rows.length!==1||result.rows[0].entryId!==entryId||
-        result.rows[0].entryVersion!==entryVersion||result.rows[0].state!=='confirmed'||!result.rows[0].pending))throw Error()
+        result.rows[0].entryVersion!==entryVersion||result.rows[0].state!=='confirmed'||!result.rows[0].pending||
+        !expected||!sameStayRequest(expected,result.rows[0].pending)))throw Error()
       if(page>1&&!result.rows.length)go(1)
       else load(result)
     }).catch(error=>{if(!signal.aborted)tell(failure(error,'無法讀取同房需求。'))})
@@ -61,7 +62,7 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
     document.addEventListener('visibilitychange',visibility)
     const timer=setTimeout(hide,300000)
     return ()=>{controller.abort();window.removeEventListener('pagehide',hide);document.removeEventListener('visibilitychange',visibility);clearTimeout(timer)}
-  },[api,page,eventId,entryId,entryVersion,refresh,binding.authorityId,binding.assignmentId])
+  },[api,page,eventId,entryId,entryVersion,expected,refresh,binding.authorityId,binding.assignmentId])
   async function decide(){
     const signal=active.current?.signal
     if(busy||!selection||!signal||signal.aborted||document.hidden||rooms?.locked)return

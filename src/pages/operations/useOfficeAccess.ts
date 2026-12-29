@@ -1,9 +1,11 @@
 import {useTicketDraft} from './ticket-draft'
+import {registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import {monitorSummary} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
+import type { AnnualEvent } from './annual-deadlines'
 import type { WindowProps } from './RegistrationWindows'
 import type { OfficeTable } from './office-rows'
 
@@ -19,13 +21,20 @@ export function stillReadable(row: RegistrationWindowSummary, table: RosterScope
   return !row.globalAdmin && row.eventAdmin === true && row.assignmentId === binding.assignmentId
 }
 
+function retained(event:AnnualEvent|undefined,row:AnnualEvent){
+  if(!event?.boundAnnualOffice)return true
+  const flags=['boundAnnualOffice','ticketDeskEnabled','itineraryEnabled','ticketRegistrationEnabled',
+    'canExportTickets','workingRosterEnabled','emergencyDetailEnabled'] as const
+  return flags.every(key=>!event[key]||row[key]===true)
+}
+
 // Monitor only a visible protected result. Summary checks do not issue an
 // office proof or read a roster. A new interaction never reuses an older check.
 export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | undefined,
-  binding: Binding, denied: () => void) {
+  binding: Binding, denied: () => void, event?:AnnualEvent) {
   const drafts=useTicketDraft()
   return useSummaryAccess(api, table, row => !!table && Date.parse(table.until) > Date.now() &&
-    stillReadable(row, table, binding), limited=>{
+    stillReadable(row, table, binding)&&retained(event,row), limited=>{
       // The parent can unmount a purchase before the child's monitor runs.
       if(limited)drafts?.captureUnsent?.()
       else drafts?.clear()
@@ -38,7 +47,7 @@ export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | un
 export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
   denied: (hidden: boolean, limited?:boolean) => void) {
   const access = useSummaryAccess(api, event, row => !!event &&
-    row.eventVersion === event.eventVersion && row.paused === event.paused &&
+    retained(event,row) && row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
     (!('canExportTickets' in event && event.canExportTickets===true) || ('canExportTickets' in row && row.canExportTickets===true)) &&
     (!event.globalAdmin || row.globalAdmin === true) &&
@@ -101,7 +110,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     const request = new AbortController()
     if (apply) interaction.current = request
     else monitor.current = request
-    watchdog.current??=setTimeout(rejectAccess,5000)
+    watchdog.current??=setTimeout(rejectAccess,registrationRefresh.monitorMs)
     try {
       const { rows } = await (apply ? api.query({}, request.signal):monitorSummary(api,request.signal))
       if (request.signal.aborted) return
@@ -123,14 +132,16 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
   const poll = useEffectEvent(() => {
     if (!monitor.current && !interaction.current) void check()
   })
+  // Replacing the roster cannot reset a pending permission deadline.
+  const scopeId=scope?.eventId
   useEffect(() => {
-    if (!scope) return
-    const timer = setInterval(poll, 5000)
+    if (!scopeId) return
+    const timer = setInterval(poll, registrationRefresh.monitorMs)
     return () => {
       clearInterval(timer)
       cancel()
     }
-  }, [scope, api])
+  }, [scopeId, api])
 
   function verify(apply: () => void, delay = 0) {
     cancelInteraction()

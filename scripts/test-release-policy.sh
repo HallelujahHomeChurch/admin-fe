@@ -9,20 +9,29 @@ grep -Fq "$scanner" "$ci_workflow"
 grep -Fq 'fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1' "$ci_workflow"
 grep -Fq -- '--skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace' "$ci_workflow"
 
-# Only full PR CI on the release tree can admit a production deployment.
+# Publication uses the exact admitted artifact or a separately identified full-CI fallback.
 grep -q '^  admin-pr-ci:$' "$ci_workflow"
-sed -n '/^  deploy:$/,/^    runs-on:/p' "$workflow" | grep -Fxq '    needs: pr_ci'
-proof_job="$(sed -n '/^  pr_ci:$/,/^  deploy:$/p' "$workflow")"
-printf '%s\n' "$proof_job" | grep -Fxq '        run: python3 .github/scripts/pr-ci-proof.py verify'
+sed -n '/^  deploy:$/,/^    runs-on:/p' "$workflow" | grep -Fxq '    needs: [pr_ci, fallback_ci]'
+proof_job="$(sed -n '/^  pr_ci:$/,/^  fallback_ci:$/p' "$workflow")"
+printf '%s\n' "$proof_job" | grep -Fq 'python3 .github/scripts/pr-ci-proof.py verify --fallback'
 if printf '%s\n' "$proof_job" | grep -Eq 'continue-on-error|id-token|--observe'; then
-  echo 'Production proof must be mandatory and read-only' >&2
+  echo 'Production proof must be read-only' >&2
   exit 1
 fi
-if grep -Eq 'pnpm (test:run|lint)|Scan dependencies|test-ci-agent-docs\.py|^  verify:' "$workflow"; then
-  echo 'Full verification belongs to PR CI' >&2
+grep -Fxq '    uses: ./.github/workflows/ci.yml' "$workflow"
+grep -Fxq '      force_full: true' "$workflow"
+grep -Fq "needs.fallback_ci.result == 'success'" "$workflow"
+grep -Fq 'artifact-ids:' "$workflow"
+grep -Fq 'digest-mismatch: error' "$workflow"
+grep -Fq 'release-artifact.py verify' "$workflow"
+grep -Fq '"gh", "attestation", "verify"' .github/scripts/pr-ci-proof.py
+grep -Fq 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6' "$ci_workflow"
+grep -Fq -- '"--source-ref", f"refs/pull/{pr_number}/merge", "--source-digest", commit' .github/scripts/pr-ci-proof.py
+if grep -Eq 'pnpm (build|test:run|lint)|Scan dependencies|test-ci-agent-docs\.py|^  verify:' "$workflow"; then
+  echo 'Full verification belongs to CI' >&2
   exit 1
 fi
-[ "$(grep -c '^[[:space:]]*corepack pnpm build$' "$workflow")" -eq 1 ]
+grep -Fq 'corepack pnpm build' "$ci_workflow"
 
 grep -q 'workflow_dispatch:' "$workflow"
 grep -q '^  push:' "$workflow"
@@ -31,7 +40,6 @@ grep -Fq "github.event_name == 'push' && 'deploy-admin-fe-production' || inputs.
 grep -q 'deploy-admin-fe-production' "$workflow"
 grep -q 'GITHUB_REF.*refs/heads/main' "$workflow"
 grep -q 'STORAGE_ACCOUNT: hhcadminfeprod' "$workflow"
-grep -q 'corepack pnpm build' "$workflow"
 grep -q './scripts/publish-static-site.sh' "$workflow"
 grep -q 'az storage blob upload-batch' scripts/publish-static-site.sh
 grep -q 'az storage blob upload' "$workflow"

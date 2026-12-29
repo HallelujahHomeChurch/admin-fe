@@ -164,7 +164,26 @@ it('opens live application review from the modern roster',async()=>{
 })
 it('locates the fee exception by exact code',async()=>{
  await auditSetup(true)
- expect(await screen.findByRole('dialog')).toHaveTextContent(second)
+ const dialog=within(await screen.findByRole('dialog'))
+ expect(dialog.getByText(second)).toBeVisible()
+ fireEvent.click(dialog.getByRole('button',{name:'機票'}))
+ expect(dialog.getByText('重新報名待審')).toBeVisible()
+})
+it('shows the selected cancellation code before choosing a decision',async()=>{
+  const table=roster()
+  table.rows[0][2]='取消待審'
+  const id=entryId(code),subjectId=crypto.randomUUID()
+  table.stays={[code]:{choice:'office',entryId:id}}
+  table.participantRefs={[code]:{entryId:id,subjectId}}
+  const entry={entryId:id,entryVersion:crypto.randomUUID(),state:'confirmed',mode:'live',
+    participants:[{position:1,state:'cancel_pending',subjectId,revision:crypto.randomUUID()}]}
+  const close=vi.fn()
+  render(<WindowApplication api={{desk:async()=>({rows:[entry],total:1})} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId}} table={table} entryId={id} selectedCode={code} expectedSubject={subjectId}
+    close={close} done={vi.fn()} failed={vi.fn()} onBusy={vi.fn()}/>)
+  expect(await screen.findByText(code)).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'返回個人資料'}))
+  expect(close).toHaveBeenCalledOnce()
 })
 it('retains checked travelers across searches',async()=>{
  await auditSetup()
@@ -282,7 +301,7 @@ it('shows all group flight progress but only edits completed group flights for a
   expect(grid.getByText(code)).toBeVisible()
   expect(screen.queryByText('海外連結')).toBeNull()
   expect(overseas).toHaveBeenCalledWith({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId},expect.any(AbortSignal))
-  fireEvent.click(grid.getByText(guests[0].code))
+  fireEvent.click(await grid.findByText(guests[0].code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByRole('button',{name:'護照'}))
   expect(await drawer.findByText(passport.Number)).toBeVisible()

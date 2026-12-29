@@ -50,6 +50,8 @@ function ticketHold(p:Person) {
 }
 
 export type AnnualOfficeProps={
+  readContact?:import('./EmergencyContact').ReadContact
+  revoked?:()=>void
   itinerary?:ItineraryAccess
   passports?:PassportAccess
   overseas?:Omit<PassportAccess,'endsAt'>&{deadline?:string}
@@ -75,12 +77,8 @@ export type AnnualOfficeProps={
   globalAdmin:boolean
 }
 export function AnnualOffice(props:AnnualOfficeProps){
-  const workspace=useContext(AnnualWorkspace)
-  if(props.itinerary?.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents){
-    const {original,application,reviewRooms,allocation,finishAllocation}=props
-    return <AnnualWorkspace.Provider value={{...workspace,stayDesk:{original,application,reviewRooms,allocation,finishAllocation}}}>
-      <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
-    </AnnualWorkspace.Provider>
+  if(props.itinerary&&(props.itinerary.event.boundAnnualOffice||props.itinerary.event.ticketRegistrationEnabled&&props.ticketDesk&&props.documents)){
+    return <AnnualPeople {...props} itinerary={props.itinerary} ticketDesk={props.ticketDesk}/>
   }
   return <LegacyAnnualOffice {...props}/>
 }

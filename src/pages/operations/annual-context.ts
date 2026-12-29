@@ -20,7 +20,6 @@ export type AnnualPosition = {
 // Keep export inside the authorized roster lifecycle even when shown in the page header.
 export const AnnualWorkspace = createContext<{
   target: HTMLElement | null
-  stayDesk?: Pick<import('./AnnualOffice').AnnualOfficeProps,'original'|'application'|'reviewRooms'|'allocation'|'finishAllocation'>
   tabs?: HTMLElement | null
   initialTab?: AnnualTab
   onTab?: (tab:AnnualTab)=>void
