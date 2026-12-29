@@ -61,7 +61,7 @@ export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
   }
   return !!saved && saved.version!==update.version && saved.kind==='contact' && saved.outcome===update.outcome
 }
-export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
+export const filters = ['全部','待審','待補件','待補照片','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
 export function currentRoomLabel(stay:Stay,tr:(source:string)=>string,groups?:Map<string,string>){
   return roomLabel({...stay,pending:undefined},tr,groups)+
@@ -139,7 +139,8 @@ export function matchesFilter(table:OfficeTable, row:string[], task:Filter) {
   const stay=table.stays?.[row[0]]
   switch(task) {
     case '待審': return !!table.flightRequests?.[row[0]] || !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])
-    case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]==='待補件'||!!table.documentTasks?.[row[0]]?.includes('missing')
+    case '待補照片': return (table.view==='missing'?row[5]:row[4])==='待補照片'
+    case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]!=='待補照片' && (row[4]==='待補件'||!!table.documentTasks?.[row[0]]?.includes('missing'))
     case '待核對': return table.view==='missing'?row[6]==='待同工核對':row[4].includes('待同工核對')||!!table.documentTasks?.[row[0]]?.includes('review')
     case '可訂票': return documentReady(row[4])
     case '住宿待定': return row[2]==='已核准' && !!stay && !stay.room && (stay.choice==='office'||!stay.groupId)

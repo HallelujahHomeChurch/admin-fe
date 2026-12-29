@@ -7,7 +7,7 @@ import {PassportNameRows} from './PassportNameRows'
 import {PassportCorrectionForm, type PassportCorrection} from './PassportCorrectionForm'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {localTime} from './annual-deadlines'
-import {passportLabels} from './passport-status'
+import {onlyPhotoMissing, passportDisplay, passportLabels} from './passport-status'
 import {useVisibleOffice} from './office-session'
 import type {Person, PassportAccess} from './usePassports'
 
@@ -171,8 +171,9 @@ export function PassportDetail({
         )}
       </div>
       <p>
-        {tr(passportLabels[p.Status])}
-        {p.Status!=='provided'&&Array.isArray(p.Missing)&&p.Missing.map(key=>{
+        {tr(passportLabels[passportDisplay(p)])}
+        {p.Status==='overdue' && onlyPhotoMissing(p) && <small> · {tr('待補照片')}</small>}
+        {p.Status!=='provided'&&p.Status!=='unverified'&&!onlyPhotoMissing(p)&&Array.isArray(p.Missing)&&p.Missing.map(key=>{
           const reason=new Map([['passportName','請依護照補填英文姓、名'],['passportAlias','護照外文別名'],['passportNumber','護照號碼'],['nationality','國籍'],['issuingCountry','核發國'],['passportExpiry','護照效期無效或已過期'],['shortValidity','活動開始日後效期不足六個月'],['passportPhoto','護照照片']]).get(key)
           return reason?<small key={key}> · {tr(reason)}</small>:null
         })}
@@ -180,7 +181,7 @@ export function PassportDetail({
           <> · {tr(p.PassportMode === 'booking' ? '辦公室代訂' : '海外及特殊狀況')}</>
         )}
       </p>
-      {p.PhotoOnly && <p>{tr(p.TicketProgress ? '機票已完成登記，請補交護照照片。' : '已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')}</p>}
+      {p.PhotoOnly && onlyPhotoMissing(p) && p.Status==='missing' && <p>{tr(p.TicketProgress ? '機票已完成登記，請補交護照照片。' : '已出票，待補交原護照照片。護照文字與票務資料仍鎖定。')}</p>}
       {p.CareReview && <p>{tr('更正生日後，請核對原照顧安排。')}</p>}
       {passportTab && working && selected === 'passportRead' && <p role="status">{tr('讀取中…')}</p>}
       {readFailed && <p role="alert">{tr('無法讀取護照資料')}</p>}

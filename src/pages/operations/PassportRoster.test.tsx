@@ -35,7 +35,7 @@ const doc = {
 }
 const zero = '00000000-0000-0000-0000-000000000000'
 const member = {...ready, Group: zero}
-function mount(rows = [ready, missing, overdue, unavailable], assigned = true, table: OfficeTable = empty()) {
+function mount(rows: unknown[] = [ready, missing, overdue, unavailable], assigned = true, table: OfficeTable = empty()) {
   const overseas = vi.fn().mockResolvedValueOnce(rows)
   render(
     <AnnualOffice
@@ -76,7 +76,8 @@ async function filter(label: string) {
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', {name}))
 it('filters the full roster and separates unknown documents from outstanding ones', async () => {
-  const call = mount()
+  const call = mount([ready, {...missing, Missing:['passportPhoto','shortValidity']}, overdue, unavailable,
+    {...person('Photo', 'missing'), Missing:['passportPhoto']}])
   await screen.findByText('Demo')
   expect(call.mock.calls[0][0]).toEqual({
     Event: event,
@@ -89,6 +90,10 @@ it('filters the full roster and separates unknown documents from outstanding one
   expect(screen.queryByText('Sky')).toBeNull()
   await filter('待補件')
   expect(screen.getByText('River')).toBeVisible()
+  expect(screen.queryByText('Photo')).toBeNull()
+  await filter('待補照片')
+  expect(screen.getByText('Photo')).toBeVisible()
+  expect(screen.queryByText('River')).toBeNull()
   await filter('無法核對')
   expect(screen.getByText('Sky')).toBeVisible()
   click(/Sky-01/)
@@ -206,11 +211,11 @@ it('moves a missing passport to overdue at its own deadline without another docu
   vi.useFakeTimers()
   try {
     const at = Date.now() + 3000
-    const call = mount([{...missing, PassportUntil: new Date(at).toISOString()}, ready])
+    const call = mount([{...missing, Missing:['passportPhoto'], PassportUntil: new Date(at).toISOString()}, ready])
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2999)
     })
-    expect(screen.getByText('待補件')).toBeVisible()
+    expect(screen.getByText('待補照片')).toBeVisible()
     expect(screen.getByText('River')).toBeVisible()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1)

@@ -1,4 +1,4 @@
-import {passportLabels, passportStatus, usePassportRows} from './passport-status'
+import {passportLabels, passportDisplay, usePassportRows} from './passport-status'
 import {overseasUrl} from './overseas-url'
 import {useEffect, useRef, useState} from 'react'
 import {SearchInput, Button} from '@hallelujahhomechurch/ui'
@@ -19,7 +19,7 @@ type Link = {
   Expires: string
   PasswordAvailable?: boolean
 }
-type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; PassportUntil?:string; CareReview?:boolean}
+type Person = {Name: string; Code: string; Room: string; Provided: boolean; Status?:string; Missing?:string[]; PassportUntil?:string; CareReview?:boolean}
 export function OverseasLinks({
   api,
   event,
@@ -283,13 +283,13 @@ export function OverseasLinks({
                             <p>
                               {staff.people.length} {tr('人')}
                               {Object.entries(passportLabels).map(([key,label])=>{
-                                const count=people.filter(p=>passportStatus(p.Status,p.Provided)===key).length
+                                const count=people.filter(p=>passportDisplay(p)===key).length
                                 return key==='unverified'&&!count?null:<span key={key}> · {tr(label)} {count}</span>
                               })}
                             </p>
                             {people.map((p) => (
                               <p key={p.Code}>
-                                {p.Code} · {p.Name} · {tr(passportLabels[passportStatus(p.Status,p.Provided)])} ·{' '}
+                                {p.Code} · {p.Name} · {tr(passportLabels[passportDisplay(p)])} ·{' '}
                                 {tr(
                                   p.Room === '00000000-0000-0000-0000-000000000000' ? '辦公室安排' : '同住組',
                                 )}{' '}

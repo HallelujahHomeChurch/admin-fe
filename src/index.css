@@ -3157,6 +3157,11 @@ textarea:focus-visible {
   color: var(--color-teal);
 }
 
+.status-badge--info {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
 .status-badge--warning {
   background: var(--color-warning-soft);
   color: var(--color-warning);

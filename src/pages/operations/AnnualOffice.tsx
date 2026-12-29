@@ -1,7 +1,7 @@
 import {ItineraryDesk,type ItineraryAccess} from './ItineraryDesk'
 import {passportKey,useAnnualRoster,type PassportAccess} from './usePassports'
 import {OverseasLinks} from './OverseasLinks'
-import {passportLabels} from './passport-status'
+import {passportDisplay, passportLabels} from './passport-status'
 import { StatusBadge } from '../../components/StatusBadge'
 import { AnnualMore } from './AnnualControls'
 import {ChevronDown,Download} from 'lucide-react'
@@ -160,10 +160,10 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const categories=['待聯絡','查原訂單','待同工核對','待追蹤異動','待補護照資料','待審核異動','待確認聯絡方式','已退件待補正','暫停或資格待確認']
   for (const task of categories) predicates[task]=p=>p.tasks.includes(task)
   const passportFilters:string[]=Object.values(passportLabels)
-  const statusFor=(code:string)=>passportLabels[documentsList.lookup(code)?.Status??'unverified']
+  const statusFor=(code:string)=>passportLabels[passportDisplay(documentsList.lookup(code))]
   for(const label of passportFilters)predicates[label]=p=>!!passports&&!p.closed&&statusFor(p.code)===label
   const includesGuest=(scope:string,status:string)=>scope==='全部'||scope===status
-  const count=(id:string)=>list.filter(predicates[id]).length+guests.filter(p=>includesGuest(id,passportLabels[p.Status])).length
+  const count=(id:string)=>list.filter(predicates[id]).length+guests.filter(p=>includesGuest(id,passportLabels[passportDisplay(p)])).length
   const statusOptions=passports?passportFilters.filter(label=>label!=='無法核對'||scope===label||count(label)):[]
   const active=categories.filter(k=>scope===k||list.some(predicates[k]))
   const choices=rooms?['全部','調整待審','尚無配房紀錄','待成組','取消待審','特殊需求']:tickets?['全部','異動追蹤','待核對','待購票',...active.filter(k=>k!=='待同工核對'),'訂票中','已購票']:['全部',...active,'已取消','已退回','特殊需求']
@@ -185,7 +185,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const members=term===query?list.filter(p=>predicates[scope](p)&&org.matches(table.affiliations?.[p.code])&&(!group||group===p.stay?.groupId)&&matches(p)):[]
   // Group participants belong only to the overview, never to ticket, room or finance inputs.
   const visitors=overview&&term===query&&!org.active&&!group?guests.filter(p=>
-    includesGuest(scope,passportLabels[p.Status])&&words.every(word=>[p.Name,nameKey(p.Name),p.Code,p.GroupLabel].some(value=>normalize(value).includes(word)))
+    includesGuest(scope,passportLabels[passportDisplay(p)])&&words.every(word=>[p.Name,nameKey(p.Name),p.Code,p.GroupLabel].some(value=>normalize(value).includes(word)))
   ).map(visitor=>({visitor,code:passportKey(visitor),row:[visitor.Code,visitor.Name],stay:undefined})):[]
   const results=[...members,...visitors]
   function family(p:typeof results[number]){
@@ -503,7 +503,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
         return <tr key={p.code}>
           <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.Code}</small></button></td>
           <td>{v.GroupLabel}</td><td>{tr('海外團體')}</td>
-          <td data-label={tr('護照')}>{tr(passportLabels[v.Status])}</td>
+          <td data-label={tr('護照')}>{tr(passportLabels[passportDisplay(v)])}</td>
           <td>{v.TicketProgress ? tr(progressLabels[v.TicketProgress]) : '—'}</td><td>—</td>{fees&&<td>—</td>}
         </tr>
       }
@@ -517,7 +517,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
           {!overview&&row[2]!=='已核准'&&<small data-attention="true">{tr(row[2])}</small>}
         </button>
       if(overview){
-        const passport=p.tasks.includes('待補護照資料')?'待補件':p.review?'待同工核對':p.changed?'資料有異動':
+        const passport=p.tasks.includes('待補護照資料')?(p.row[4]==='待補照片'?'待補照片':'待補件'):p.review?'待同工核對':p.changed?'資料有異動':
           ['已核對','資料齊備','不適用'].includes(row[4])?row[4]:'—'
         return <tr key={code}>
           <td>{name}</td>

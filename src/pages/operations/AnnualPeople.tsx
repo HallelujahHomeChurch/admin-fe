@@ -3,6 +3,7 @@ import {AlertDialog,Button,Checkbox,DataTableFrame,Modal,PaginationBar,Select,So
 import {Columns3,Download} from 'lucide-react'
 import {ItineraryForm} from './ItineraryForm'
 import {useTicketPurchases} from './fees/useTicketPurchases'
+import {passportDisplay, passportLabels} from './passport-status'
 import {StatusBadge} from '../../components/StatusBadge'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {AnnualLoading,AnnualMore} from './AnnualControls'
@@ -46,7 +47,7 @@ function readColumns(){
   return defaults
 }
 function passport(p?:Person){
-  return p?.Status==='provided'?'已提供':p?.Status==='missing'||p?.Status==='overdue'?'待補件':p?'無法判斷':''
+  return p ? passportLabels[passportDisplay(p)] : ''
 }
 function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:string)=>string, fallback?:TicketProgress){
   const lines=p?.legs??[]
@@ -259,7 +260,9 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
   }
   function badge(value:string){
     if(!value)return '—'
-    return <span data-progress={value}><StatusBadge tone={[progressLabels.purchased,'已提供'].includes(value)?'success':value==='待補件'?'warning':'neutral'}>{tr(value)}</StatusBadge></span>
+    const tone = [progressLabels.purchased,'已提供'].includes(value) ? 'success' :
+      value==='待補件' ? 'warning' : value==='待補照片' ? 'info' : value==='已逾期' ? 'danger' : 'neutral'
+    return <span data-progress={value}><StatusBadge tone={tone}>{tr(value)}</StatusBadge></span>
   }
   function apply(k:string,v:string){filter({...filters,[k]:v});go(1)}
   const checked=selected.filter(id=>results.some(p=>p.id===id))
@@ -425,7 +428,7 @@ export function AnnualPeople({position,table,passports,overseas,itinerary,ticket
               <div><dt>{tr('緊急聯絡電話')}</dt><dd>{table.emergencyContacts?.[person.code]?.phone||'—'}</dd></div>
             </dl><h3>{tr('同工備註')}</h3><div ref={target}/></>}
           </>}
-          {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail({...person.doc,Status:person.doc.Status==='overdue'?'missing':person.doc.Status},working,true)
+          {section==='護照'&&(person.doc && person.doc.Status!=='unverified'?docs.detail(person.doc,working,true)
             :<><h3>{tr('護照')}</h3>{person.doc?<p>{tr('無法判斷')}</p>:docs.message||<p>{tr('暫無可顯示的護照資訊')}</p>}</>)}
           {section==='機票'&&<>
             <h3>{tr('訂票資訊')} {badge(person.cells.機票)}</h3>

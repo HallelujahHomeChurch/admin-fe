@@ -1313,7 +1313,7 @@ it('uses authorized annual passport parts in both tables without a ticket desk r
   const docs=codes.map((c,i)=>({
     Group:'00000000-0000-0000-0000-000000000000',Entry:refs[c].entryId,Subject:refs[c].subjectId,Code:c,Name:'合成',
     Revision:crypto.randomUUID(),PassportMode:'booking',PassportUntil:event.endsAt,CanRead:i!==2,
-    Status:i===0?'missing':i===4?'unverified':'provided',
+    Status:i===0?'missing':i===4?'unverified':'provided', Missing:i===0?['passportPhoto']:undefined,
     EnglishName:i===1?'SINGLE':'DE LA TEST PERSON',
     NameParts:i===1?{surname:'',givenNames:'SINGLE',blank:'family'}:i===3?undefined:{surname:'DE LA',givenNames:'TEST PERSON'},
   }))
@@ -1327,6 +1327,7 @@ it('uses authorized annual passport parts in both tables without a ticket desk r
   for(const name of ['總覽','機票']){
     if(name==='機票')fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText(name))
     const grid=within(await screen.findByRole('table',{name}))
+    expect(await grid.findByText('待補照片')).toHaveClass('status-badge--info')
     const parts=codes.map(c=>Array.from(grid.getByText(c).closest('tr')!.querySelectorAll('td[data-label="護照英文姓"],td[data-label="護照英文名"]'),cell=>cell.textContent))
     expect(parts).toEqual([['DE LA','TEST PERSON'],['已確認留空','SINGLE'],['—','—'],['—','—'],['—','—']])
   }
