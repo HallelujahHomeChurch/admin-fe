@@ -246,7 +246,9 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   },[table,issuer,api,visibleOffice,eventId,eventVersion,authorityId,assignmentId,onRevoked])
   const renew=useEffectEvent(()=>{
     if(!table||!visibleOffice()||Date.parse(table.until)<=Date.now())return
+    // Don't spend a proof when the remaining window cannot fit the eight-second release check.
     const wait=Math.max(waiting('roster')*1000,clock?.nextAutomaticRead()??0)
+    if(Date.parse(table.until)-Date.now()<=wait+8000)return
     if(current.current||selected||entry||booking||wait){
       retryRenewal(Date.now()+Math.max(wait,1000))
       return
