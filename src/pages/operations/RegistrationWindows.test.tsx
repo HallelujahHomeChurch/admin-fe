@@ -12,6 +12,8 @@ import annual from './annual.json'
 import { ProgramDetails } from './ProgramDesk'
 import type { Draft } from './registration-program'
 import { fixture } from './fees/fixture.test-data'
+import {annualWorkbookCallbackPath,annualWorkbookOAuthMessage} from '../../lib/annual-workbook-oauth-callback'
+import type {WorkbookRequest} from './annual-workbook-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 const event = {
@@ -23,7 +25,7 @@ const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, { supportsGuestPolicy = true, admin = false }: { supportsGuestPolicy?: boolean; admin?: boolean } = {}) {
+async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook }: { supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
   const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     guestPolicy: vi.fn(),
@@ -38,7 +40,7 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
   const registrations = { queryRegistrationEvents: vi.fn().mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: 0 }),
     manageRegistrationProgram: vi.fn().mockResolvedValue({ eventVersion: event.eventVersion, revision: crypto.randomUUID(), draft: annual }) }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
-    api: { registrationOffice:{challenge:windows.challenge}, listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
+    api: { registrationOffice:{challenge:windows.challenge}, ...(workbook?{annualWorkbook:workbook}:{}), listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
     operationsApi: { registrations, windows: supportsGuestPolicy ? windows : {...windows, guestPolicy:undefined} },
     refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
@@ -1857,4 +1859,46 @@ it('filters schedules without exposing registration counts or hiding the clearin
   expect(screen.queryByText(event.title)).toBeNull()
   await click('清除條件')
   expect(screen.getByText(event.title)).toBeVisible()
+})
+
+it('retains only the in-flight workbook authorization when a mobile provider tab hides the roster',async()=>{
+  const state='q'.repeat(43),code='4/test-only'
+  const authorization=new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  authorization.searchParams.set('state',state)
+  authorization.searchParams.set('redirect_uri',location.origin+annualWorkbookCallbackPath)
+  let completed=false,closed=false
+  const workbook=vi.fn(async(body:WorkbookRequest)=>{
+    if(body.action==='status')return {state:completed?'connected':'unlinked',canManage:true}
+    if(body.action==='beginCreate')return {authorizationUrl:authorization.href}
+    if(body.action==='complete'){completed=true;return {eventId:event.eventId}}
+    throw Error()
+  })
+  const popup={get closed(){return closed},location:{replace:vi.fn()},close:vi.fn(()=>{closed=true})}
+  const opener=vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window)
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false)
+  try{
+    const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,workingRosterEnabled:true}
+    const api=await setup(['logistics','documents','export'],false,summary,{workbook})
+    api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+      headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成手機名單','已核准','自行安排','不適用',...Array(9).fill('-')]]})
+    await screen.findByText('合成手機名單')
+    await click('匯出名單')
+    await click('建立 Google 試算表')
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'確認'}))
+    await waitFor(()=>expect(popup.location.replace).toHaveBeenCalledWith(authorization.href))
+    hidden.mockReturnValue(true)
+    fireEvent(document,new Event('visibilitychange'))
+    expect(screen.queryByText('合成手機名單')).toBeNull()
+    expect(popup.close).not.toHaveBeenCalled()
+    const message=new MessageEvent('message',{origin:location.origin,data:{type:annualWorkbookOAuthMessage,state,code}})
+    Object.defineProperty(message,'source',{value:popup})
+    window.dispatchEvent(message)
+    await waitFor(()=>expect(workbook).toHaveBeenCalledWith({action:'complete',state,code},expect.any(AbortSignal)))
+    await waitFor(()=>expect(popup.close).toHaveBeenCalledOnce())
+    hidden.mockReturnValue(false)
+    fireEvent(document,new Event('visibilitychange'))
+    expect(await screen.findByText('合成手機名單')).toBeVisible()
+    await click('匯出名單')
+    expect(await screen.findByText('自動同步已啟用')).toBeVisible()
+  }finally{hidden.mockRestore();opener.mockRestore()}
 })

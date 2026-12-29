@@ -1,4 +1,5 @@
 import { OfficeClock, useOfficeClock } from './office-session'
+import { AnnualWorkbookOAuthContext,AnnualWorkbookOAuthSession } from './annual-workbook-oauth-session'
 import { createTicketDraftStore, DraftContext } from './ticket-draft'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
@@ -90,6 +91,7 @@ async function readWithDeadline<T>(read: (signal: AbortSignal) => Promise<T>, ow
 function RegistrationSession(props: Session) {
   // Navigation and draft state are scoped to the current identity and grants.
   const [draftStore]=useState(createTicketDraftStore)
+  const [workbookOAuth]=useState(()=>new AnnualWorkbookOAuthSession())
   const [memory] = useState(() => new WindowMemory())
   const [cooldowns]=useState({})
   useCooldownChannel(cooldowns)
@@ -101,13 +103,14 @@ function RegistrationSession(props: Session) {
   const [revision, setRevision] = useState(0)
   const tr=useStaffCopy()
   const lock=useCallback(()=>{
+    workbookOAuth.cancel()
     memory.clearDraft()
     clearFeeDraft(feeMemory)
     feeMemory.location=undefined
     editor.current=undefined
     draftStore.clear()
     setDraft(undefined)
-  },[memory,feeMemory,draftStore])
+  },[memory,feeMemory,draftStore,workbookOAuth])
   const {clock,state}=useOfficeClock(lock)
   const [hidden, setHidden] = useState(document.hidden)
   const [page, setPage] = useState(1)
@@ -128,7 +131,8 @@ function RegistrationSession(props: Session) {
       setHidden(false)
       setRevision(value => value + 1)
     }
-    window.addEventListener('pagehide', suspend)
+    const leave=()=>{workbookOAuth.cancel();suspend()}
+    window.addEventListener('pagehide', leave)
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
@@ -138,11 +142,12 @@ function RegistrationSession(props: Session) {
       memory.clearDraft()
       memory.pending.clear()
       draftStore.clear()
-      window.removeEventListener('pagehide', suspend)
+      workbookOAuth.cancel()
+      window.removeEventListener('pagehide', leave)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [memory,feeMemory,draftStore])
+  }, [memory,feeMemory,draftStore,workbookOAuth])
   if (hidden) return state !== 'locked' && typeof route.current === 'object' && clock.navigation && !feeMemory.location
     ? <OfficeClock.Provider value={clock}><AnnualReturn/></OfficeClock.Provider> : null
   if(state==='locked')return <AdminSectionCard title={tr('閒置已滿 15 分鐘，已隱藏資料並清除暫存。')}>
@@ -150,9 +155,9 @@ function RegistrationSession(props: Session) {
   </AdminSectionCard>
   return <OfficeClock.Provider value={clock}>
     {state==='warning' && <p role="alert">{tr('已閒置 14 分鐘，請操作畫面以繼續工作。')}</p>}
-    <DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+    <AnnualWorkbookOAuthContext.Provider value={workbookOAuth}><DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
-    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider></OfficeClock.Provider>
+    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider></AnnualWorkbookOAuthContext.Provider></OfficeClock.Provider>
 }
 
 function Workspace({ memory, route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {

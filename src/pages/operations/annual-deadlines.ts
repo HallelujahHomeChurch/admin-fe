@@ -7,6 +7,7 @@ export type AnnualEvent = RegistrationWindowSummary & {
   itineraryEnabled?: boolean
   ticketRegistrationEnabled?: boolean
   canExportTickets?: boolean
+  workingRosterEnabled?: boolean
 }
 
 const legacy = ['closesAt','supplementUntil','stayChangeUntil'] as const

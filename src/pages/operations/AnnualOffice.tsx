@@ -29,6 +29,7 @@ import { roomIntentLabel, caseLabels, needsOrderDecision, type FollowUp, type Of
 import { groupLabels, roomProgress, stayChoices } from './annual-stay'
 import './annual-office.css'
 import {AnnualPeople} from './AnnualPeople'
+import {AnnualWorkbookDialog,type AnnualWorkbookPort} from './AnnualWorkbookDialog'
 
 type Tab='名單'|'訂票'|'住宿'
 type Person=ReturnType<typeof classify>&{row:string[]}
@@ -60,6 +61,7 @@ export type AnnualOfficeProps={
   documents:boolean
   resolve:(view:'tickets'|'missing'|'close',code:string)=>void
   download?:()=>void
+  workbook?:AnnualWorkbookPort
   hide:()=>void
   openTable?:(view:'missing')=>void
   reviewRooms:()=>void
@@ -77,7 +79,7 @@ export function AnnualOffice(props:AnnualOfficeProps){
   }
   return <LegacyAnnualOffice {...props}/>
 }
-function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:AnnualOfficeProps) {
+function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloadRoster,verify,original,application,resolve,documents,download:exportRoster,workbook,hide,reviewRooms,openTable,track,followUp,allocation,finishAllocation,position,globalAdmin,inspectAlignment}:AnnualOfficeProps) {
   const {edit,fees,initialTab,onTab,target:actionsTarget}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
@@ -89,6 +91,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   useLayoutEffect(()=>{if(guestKey&&!guest)selectGuest(undefined)},[guestKey,guest])
   const people=table.rows.map(row=>({...classify(table,row),row}))
   const download=people.length?exportRoster:undefined
+  const canExport=!!(download||workbook?.downloadWorkingRoster||workbook?.getStatus)
   const names=new Map<string,number>()
   for(const p of people){
     const key=nameKey(p.row[1])
@@ -312,7 +315,13 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   }
   function open(next:typeof mode) {
     if(tools.current)tools.current.open=false
-    verify(()=>{remember();panel(next)})
+    verify(()=>{
+      if(next==='export'){
+        // The authority check can overtake the debounced search; retain the typed filter.
+        if(query!==term){search(query);go(1)}
+      }else remember()
+      panel(next)
+    })
   }
   function canLeavePurchase(){
     return !purchaseDirty.current||window.confirm(tr('捨棄尚未儲存的購票資料？'))
@@ -428,7 +437,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
     {!overview&&!(tickets&&ticketDesk)&&<details ref={tools}><summary>{tr('更多')}</summary><div>
       {officeActions}
-      {download&&<RosterExport open={()=>open('export')}/>}
+      {canExport&&<RosterExport open={()=>open('export')}/>}
     </div></details>}</div>
     {person&&!tickets&&ticketDesk&&deskOpened&&<PersonPanel.Provider value={activePanel}>
       <TicketRoster.Provider value={{extras:[ticketExtra(person)],payers:purchase?.payers,payerPanel:purchase?.payerPanel}}>
@@ -439,7 +448,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       {Object.entries({office:'辦公室代訂',all:'全部',overseas:'海外',special:'特殊狀況'}).map(([id,label])=>
         <button key={id} aria-pressed={itineraryFilter===id} onClick={()=>verify(()=>setFilter(id))}>{tr(label)}</button>)}
     </div>}
-    {journeys?<ItineraryDesk key={itineraryFilter} {...itinerary} table={table} guests={documentsList.identities} loading={documentsList.loading} filter={itineraryFilter}/>:tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot:actionsTarget,officeActions:download?[...actions,{id:'export',label:tr('匯出名單'),run:()=>open('export')}]:actions,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
+    {journeys?<ItineraryDesk key={itineraryFilter} {...itinerary} table={table} guests={documentsList.identities} loading={documentsList.loading} filter={itineraryFilter}/>:tickets&&ticketDesk?<TicketRoster.Provider value={{ticketPosition,flightSlot:actionsTarget,officeActions:canExport?[...actions,{id:'export',label:tr('匯出名單'),run:()=>open('export')}]:actions,payers:purchase?.payers,accounts:purchase?.panel,payerPanel:purchase?.payerPanel,extras:list.map(ticketExtra)}}>
       <PersonPanel.Provider value={activePanel}>
         {ticketDesk(()=>choose('名單'),undefined,focusCode,()=>{dirtyDesk.current=true},intent)}
       </PersonPanel.Provider>
@@ -463,7 +472,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       </AnnualSearch>
       {overview&&<>
         <div className="annual-ops">
-          {download&&<Button variant="secondary" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-export-label">{tr('匯出名單')}</span></Button>}
+          {canExport&&<Button variant="secondary" aria-haspopup="dialog" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-export-label">{tr('匯出名單')}</span></Button>}
           <AnnualMore items={actions}/>
         </div>
         <AppliedFilters items={[
@@ -593,7 +602,9 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     {preview&&<Sheet title={tr("舊單對齊預覽")} close={close}>
       <AlignmentPreview table={table} inspect={inspectAlignment}/>
     </Sheet>}
-    {mode==='export'&&download&&<Sheet title={tr(passports?"匯出會員名單":"匯出全場")} close={close}><p>{tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}</p><Button onPress={()=>{close();download()}}>{tr("確認下載完整 Excel")}</Button></Sheet>}
+    {mode==='export'&&canExport&&<AnnualWorkbookDialog workbook={workbook} legacyDownload={download}
+      legacyDescription={tr(passports?"完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。":"完整 Excel 包含全場 {0} 人及可訂票者的護照資料，不套用目前篩選。", people.length)}
+      close={()=>panel(undefined)}/>}
     {mode==='allocate'&&<Sheet title={tr("安排房間")} close={close} busy={assigning}>{allocation?.(setAssigning)}</Sheet>}
   </div>
 }

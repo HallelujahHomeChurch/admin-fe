@@ -1,0 +1,31 @@
+.annual-workbook-body,.annual-workbook-body section {
+  display:grid;
+  gap:12px;
+  align-items:start;
+  min-inline-size:0;
+}
+.annual-workbook-body section+section {
+  border-top:1px solid var(--admin-border);
+  padding-top:16px;
+}
+.annual-workbook-body :is(h3,p,dl,dd) {margin:0}
+.annual-workbook-body h3 {font-weight:650;font-size:1rem}
+.annual-workbook-body section>p {color:var(--hhc-text-muted)}
+.annual-workbook-body p[role=alert] {color:var(--hhc-danger)}
+.annual-workbook-title,.annual-workbook-actions {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+.annual-workbook-title {justify-content:space-between}
+.annual-workbook-actions a {text-decoration:none}
+.annual-workbook-body section>.hhc-button {justify-self:start}
+.annual-workbook-body dl {
+  display:grid;
+  gap:8px;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.annual-workbook-body dl>div {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:12px}
+.annual-workbook-body dt {color:var(--hhc-text-muted)}

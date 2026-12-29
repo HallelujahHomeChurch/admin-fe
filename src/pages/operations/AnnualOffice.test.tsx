@@ -1731,3 +1731,68 @@ it('shows completed registration even while the itinerary is held for reconcilia
   expect(screen.getByText('已完成登記，但缺少航班，請核對原票。')).toBeVisible()
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })
+
+it.each([false,true])('opens the working roster dialog without changing the annual search or exporting data (modern=%s)',async modern=>{
+  const table=roster([person(code),['BBBBBBBB-01','其他合成','已核准','自行購票','待登記',...Array(9).fill('-')]])
+  const active={...event,ticketRegistrationEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  const downloadWorkingRoster=vi.fn().mockResolvedValue(undefined)
+  const getStatus=vi.fn().mockResolvedValue({state:'unlinked',canManage:false})
+  const download=vi.fn()
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={modern?{api,event:active}:undefined}
+    ticketDesk={modern?()=>null:undefined} workbook={{downloadWorkingRoster,getStatus}} download={download}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const search=screen.getByRole('searchbox')
+  fireEvent.change(search,{target:{value:'合成同名'}})
+  await waitFor(()=>expect(screen.queryByText('其他合成')).toBeNull())
+  const trigger=screen.getByRole('button',{name:'匯出名單'})
+  await userEvent.click(trigger)
+  const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+  expect(await dialog.findByText('尚未連結')).toBeVisible()
+  expect(download).not.toHaveBeenCalled()
+  expect(downloadWorkingRoster).not.toHaveBeenCalled()
+  await userEvent.click(dialog.getByRole('button',{name:'關閉'}))
+  expect(screen.getByRole('searchbox')).toHaveValue('合成同名')
+  expect(screen.queryByText('其他合成')).toBeNull()
+  await waitFor(()=>expect(trigger).toHaveFocus())
+})
+
+it('uses a fresh proof and explicit workingRoster request while Google sync is disabled, keeping the table intact',async()=>{
+  const data=roster()
+  const active={...event,workingRosterEnabled:true}
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  const accountWorkbook=vi.fn().mockRejectedValue({status:404})
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},annualWorkbook:accountWorkbook}} as unknown as ReturnType<typeof useAuth>)
+  const file=new Blob(['synthetic workbook'])
+  const officeDownload=vi.fn().mockResolvedValue(file)
+  const query=vi.fn().mockResolvedValue({rows:[active]})
+  const officeView=vi.fn().mockResolvedValue(data)
+  const api={officeView,officeDownload,query} as unknown as WindowProps['api']
+  const grants={...registrationGrants([]),logistics:true,export:true,documents:false}
+  let filename=''
+  const save=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){filename=this.download})
+  vi.stubGlobal('URL',class extends URL{static createObjectURL=vi.fn(()=> 'blob:workbook');static revokeObjectURL=vi.fn()})
+  try{
+    render(<WindowOfficeTables api={api} grants={grants} binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
+      eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
+    await screen.findByText(code)
+    const search=screen.getByRole('searchbox')
+    fireEvent.change(search,{target:{value:'合成同名'}})
+    await click('匯出名單')
+    const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+    expect(await dialog.findByText('目前無法使用 Google 試算表同步。')).toBeVisible()
+    expect(dialog.queryByRole('button',{name:/含護照資料/})).toBeNull()
+    await userEvent.click(dialog.getByRole('button',{name:'下載 Excel'}))
+    await waitFor(()=>expect(save).toHaveBeenCalledOnce())
+    expect(challenge).toHaveBeenCalledTimes(2)
+    const proofId=await challenge.mock.results[1].value
+    expect(officeDownload).toHaveBeenCalledWith({eventId:event.eventId,eventVersion:event.eventVersion,authorityId:event.authorityId,workingRoster:true,proofId},expect.any(AbortSignal))
+    expect(filename).toBe('年會工作名冊-'+event.eventId.slice(0,8)+'.xlsx')
+    expect(accountWorkbook).toHaveBeenCalledWith({action:'status',authorityId:event.authorityId,eventId:event.eventId,eventVersion:event.eventVersion},expect.any(AbortSignal))
+    await userEvent.click(dialog.getByRole('button',{name:'關閉'}))
+    expect(screen.getByRole('searchbox')).toHaveValue('合成同名')
+    expect(screen.getByText(code)).toBeVisible()
+    expect(officeView).toHaveBeenCalledTimes(1)
+  }finally{save.mockRestore();vi.unstubAllGlobals()}
+})
