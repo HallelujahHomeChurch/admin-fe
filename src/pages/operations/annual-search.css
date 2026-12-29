@@ -171,7 +171,7 @@
 @media(max-width:640px){
   .annual-window .person-grid .annual-name small,
   .annual-window .annual-fee-matrix .fee-person-btn small{font-size:.75rem;letter-spacing:-.02em}
-  .annual-window .annual-fee-matrix .fee-person-btn small span:not(.annual-secondary-code){display:block}
+  .annual-window .annual-fee-matrix .fee-person-btn small>span:not(.annual-secondary-code){display:block}
   .annual-window .annual-fees .admin-section-card:has(.fee-stats){padding-block:10px}
 }
 @media(max-width:640px){
