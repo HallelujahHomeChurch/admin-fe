@@ -489,6 +489,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "選擇": "Select",
   "護照申辦或換發中，可先報名、購票，護照資料可後補。若場次規定照片必填，請在報名時提供。教會代訂請在基本資料期限前補齊，海外及特殊狀況請依護照補件期限辦理。": "You can register and book flights before entering your new passport details. If the event requires a passport photo, provide it when you register. For church bookings, submit details by the personal information deadline. For overseas or special arrangements, use the passport deadline.",
   "待補件（申辦或換發中）": "Pending (application or renewal)",
+  "待補照片": "Passport photo needed",
   "待補件": "Documents needed",
   "已補齊": "Documents complete",
   "可核對": "Ready for review",

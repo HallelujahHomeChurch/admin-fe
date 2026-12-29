@@ -465,7 +465,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       : [{key: String(i), label: roster && i === 4 ? tr("護照狀態") : tr(officeHeader(table.headers[i]))}],
   ) : []
   if (roster && table.stays) columns.push({ key: 'stay', label: tr("住宿") })
-  const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.slice(0,1).concat(filters.slice(2,4)):[]
+  const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.filter(option=>['全部','待補件','待補照片','待核對'].includes(option)):[]
   const hasExtras = roster || table?.view === 'tickets' || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
   const columnCount = columns.length + Number(hasExtras)

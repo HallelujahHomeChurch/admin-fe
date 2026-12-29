@@ -16,7 +16,7 @@ export function classify(t:OfficeTable, r:string[]) {
   const contact=state==='已核准'&&!t.flightRequests?.[code]&&!independent&&(record?.kind==='contact'||contactChoices.has(flight))
   const reasons=t.documentTasks?.[code]
   const review=!closed&&matchesFilter(t,r,'待核對')
-  const missing=matchesFilter(t,r,'待補件')
+  const missing=matchesFilter(t,r,'待補件') || matchesFilter(t,r,'待補照片')
   const confirmContact=check==='待確認聯絡方式'||reasons?.includes('contact')
   const returned=check==='已退件待補正'||reasons?.includes('returned')
   const waiting=!closed&&!!(missing||confirmContact||returned)
