@@ -1888,7 +1888,7 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
     await screen.findByText('合成手機名單')
     await click('匯出名單')
     await click('建立 Google 試算表')
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'確認'}))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     await waitFor(()=>expect(popup.location.replace).toHaveBeenCalledWith(authorization.href))
     hidden.mockReturnValue(true)
     fireEvent(document,new Event('visibilitychange'))
