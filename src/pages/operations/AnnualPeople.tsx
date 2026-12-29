@@ -133,9 +133,10 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     const review=table.participantRefs?.[code]?.review
     if(review==='flight'||table.flightRequests?.[code])return '機票變更待審'
     if(review==='append')return '追加家屬待審'
+    if(row[2]==='已核准'&&table.stays?.[code]?.pending)return '同房調整待審'
     return row[2]==='已核准'?'已報名':row[2]
   }
-  const waiting=(p:Participant)=>['待審查','取消待審','重新報名待審','追加家屬待審','機票變更待審'].includes(p.cells.報名)
+  const waiting=(p:Participant)=>['待審查','取消待審','重新報名待審','追加家屬待審','機票變更待審','同房調整待審'].includes(p.cells.報名)
   function participant(id:string,code:string,name:string,group:string,doc?:Person,row?:string[]):Participant{
     const trip=trips.get(id)
     const parts=doc?.NameParts

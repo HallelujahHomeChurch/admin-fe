@@ -3,7 +3,7 @@ import {expect,it,vi} from 'vitest'
 import {useAuth} from '../../auth/auth-context'
 import {WindowDesk} from './WindowDesk'
 import {registrationGrants} from './registration-finance'
-import type {WindowProps} from './RegistrationWindows'
+import {RegistrationWindows,type WindowProps} from './RegistrationWindows'
 import type {AnnualEvent} from './annual-deadlines'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
@@ -31,7 +31,7 @@ function fixture(row=entry,assigned=false,capability='review'){
   const api={query,desk,decide,officeView} as unknown as WindowProps['api']
   const grants={...registrationGrants([]),logistics:capability!=='review',documents:!['documents','review'].includes(capability)}
   const mount=()=>render(<WindowDesk api={api} event={event} grants={grants} assigned={assigned} back={vi.fn()}/>)
-  return {mount,event,query,desk,decide,challenge,officeView,overseas,table}
+  return {mount,event,api,query,desk,decide,challenge,officeView,overseas,table}
 }
 const click=async(name:string)=>fireEvent.click(await screen.findByRole('button',{name}))
 const cases=[
@@ -122,4 +122,50 @@ it('revokes the restricted drawer if the bound annual authority disappears',asyn
   await screen.findByText(/無法確認本場最新權限/)
   expect(desk).toHaveBeenCalledOnce()
   expect(screen.queryByText('合成答案')).toBeNull()
+})
+
+it.each([
+  ['all','核准',false],['documents','拒絕',false],['documents','拒絕',true]
+] as const)('reviews the selected room request on the bound roster %s %s blocked=%s',async(capability,choice,blocked)=>{
+  const pending={choice:'friends',...(blocked?{invitationInvalid:true}:{groupId:crypto.randomUUID()})}
+  const companion={...participant,subjectId:crypto.randomUUID(),revision:crypto.randomUUID(),position:2}
+  const row={...entry,state:'confirmed',participants:[{...participant,pendingStay:{...pending,affectedPositions:[1,2]}},companion]}
+  const {mount,decide,table}=fixture(row,false,capability)
+  const other=code.slice(0,-1)+'2'
+  table.rows[0][2]='已核准'
+  table.rows.push([other,'合成同行者','已核准','自行安排','不適用',...Array(9).fill('-')])
+  Object.assign(table,{stays:{[code]:{entryId:id,choice:'office',pending},[other]:{entryId:id,choice:'office'}},
+    participantRefs:{[code]:{entryId:id,subjectId:participant.subjectId},[other]:{entryId:id,subjectId:companion.subjectId}}})
+  mount()
+  expect((await screen.findAllByText('同房調整待審')).length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByText(code))
+  await click('審核申請')
+  if(blocked)expect(await screen.findByRole('button',{name:'核准同房調整'})).toBeDisabled()
+  await click(choice+'同房調整')
+  expect(await screen.findByText(/確定.*合成旅客.*合成同行者.*同房調整/)).toBeVisible()
+  await click('確認'+choice+'同房調整')
+  await waitFor(()=>expect(decide).toHaveBeenCalledOnce())
+  expect(decide.mock.calls[0][0]).toMatchObject({entryId:id,entryVersion:entry.entryVersion,subjectId:participant.subjectId,
+    personRevision:participant.revision,decision:choice==='核准'?'approve':'reject'})
+})
+
+it.each(['approve','reject','cancel_pending','confirmed','cancel_person'])('routes basic staff to original initial review only (%s)',async mode=>{
+  const state=mode==='approve'||mode==='reject'?'pending':mode==='cancel_person'?'confirmed':mode
+  const row={...entry,state,participants:[{...participant,state:mode==='cancel_person'?'cancel_pending':'active'}]}
+  const {api,event,decide,officeView,challenge}=fixture(row)
+  Object.assign(event,{globalAdmin:false,eventAdmin:false,officeTables:false})
+  render(<RegistrationWindows api={api} grants={registrationGrants([])} client={{} as WindowProps['client']} events={[]} assigned back={vi.fn()}/>)
+  await click('核對原單')
+  await screen.findByText('合成答案')
+  expect(screen.queryByRole('button',{name:/整單取消|取消報名|代填人|退回資料|移交代辦|同房調整/})).toBeNull()
+  if(state==='pending'){
+    const choice=mode==='approve'?'核准':'拒絕'
+    await click(choice+'整單')
+    await click('確認'+choice+'整單')
+    await waitFor(()=>expect(decide).toHaveBeenCalledOnce())
+    expect(decide.mock.calls[0][0]).toMatchObject({entryId:id,entryVersion:entry.entryVersion,decision:mode})
+    expect(decide.mock.calls[0][0]).not.toHaveProperty('subjectId')
+  }else expect(decide).not.toHaveBeenCalled()
+  expect(officeView).not.toHaveBeenCalled()
+  expect(challenge).not.toHaveBeenCalled()
 })

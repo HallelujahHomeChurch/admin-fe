@@ -118,7 +118,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     stay:[event.stayLocked?'解除同房鎖定':'鎖定同房','鎖定會凍結床位並影響自動核准。解鎖將釋放保留空位，請先確認住宿清單。',!!event.stayLocked],
   } as const
   const canChange = event.controlVersion && (!assigned || !event.paused) && typeof api.pause === 'function'
-  const officeEnabled = !basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
+  const fullReview=registrationId(event.authorityId)&&(event.globalAdmin===true||event.eventAdmin===true&&registrationId(event.assignmentId))
+  const officeEnabled = (!bound||fullReview)&&!basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
   // On return the fresh authorized summary already tells us to open the protected roster.
   const resumeRoster = officeEnabled && event.liveCount>0 && (bound||modern && !!restored && !sameDesk && !version)
   const data = resumeRoster ? {total: event.liveCount, rows: []} : basicData
@@ -211,7 +212,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {!data.total&&<p role="status">{tr('目前沒有報名資料。')}</p>}
     </DataTableFrame>
     {expanded&&<Sheet title={deskTitle(expanded)} busy={busy} close={()=>expand(undefined)}>
-      <WindowApplication table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded}
+      <WindowApplication table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded} fullReview={fullReview}
         onBusy={setBusy} close={()=>expand(undefined)} failed={reason=>{resetRows();fail(reason)}}
         done={()=>{resetRows();refresh(v=>v+1);notify(tr('已處理，請核對最新名單。'))}}/>
     </Sheet>}
