@@ -158,6 +158,55 @@ it('requests the people projection and the ticket list on the annual window rout
   expect(screen.queryByText('已交辦，需追蹤')).toBeNull()
 })
 
+it('keeps passport and overseas participant work available to assigned staff without link management',async()=>{
+  const assignmentId=crypto.randomUUID()
+  const active={...event,globalAdmin:false,eventAdmin:true,assignmentId,passportUntil:event.endsAt,
+    ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
+  const data=roster()
+  const member={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  const guest={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  data.participantRefs={[code]:member}
+  delete data.batchId
+  const guestCode='BBBBBBBB-01'
+  const doc={Group:crypto.randomUUID(),Entry:guest.entryId,Subject:guest.subjectId,
+    Code:guestCode,Name:'合成海外旅客',GroupLabel:'合成團體',Revision:crypto.randomUUID(),
+    PassportMode:'event',PassportUntil:event.endsAt,Status:'provided',CanRead:true}
+  const passport={Family:'SAMPLE',Given:'GUEST',Number:'SYNTHETIC123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
+  const overseas=vi.fn(async({Action})=>{
+    if(Action==='passportList')return [doc]
+    if(Action==='passportRead')return passport
+    throw Error('link management is unavailable')
+  })
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge},overseas},profile:{permissions:[]}} as unknown as ReturnType<typeof useAuth>)
+  const officeView=vi.fn(async({itinerary,view})=>{
+    if(view==='roster'&&itinerary?.action==='people')return data
+    if(view==='tickets'&&itinerary?.action==='tickets')return {...active,until:data.until,rows:[
+      {...member,code,mode:'special',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]},
+      {...guest,code:guestCode,mode:'overseas',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]}
+    ]}
+    throw Error()
+  })
+  const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
+  render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+    binding={{authorityId:event.authorityId!,assignmentId}} event={active} eventId={event.eventId}
+    eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
+  const grid=within(await screen.findByRole('table',{name:'總覽'}))
+  expect(await grid.findByText('合成海外旅客')).toBeVisible()
+  expect(grid.getByText(code)).toBeVisible()
+  expect(screen.queryByText('海外連結')).toBeNull()
+  expect(overseas).toHaveBeenCalledWith({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId},expect.any(AbortSignal))
+  fireEvent.click(grid.getByText(guestCode))
+  const drawer=within(await screen.findByRole('dialog'))
+  fireEvent.click(drawer.getByRole('button',{name:'護照'}))
+  expect(await drawer.findByText(passport.Number)).toBeVisible()
+  await click('關閉')
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+  const guestRow=within((await screen.findByText(guestCode)).closest('tr')!)
+  expect(guestRow.getByRole('button',{name:'登記機票'})).toBeEnabled()
+  expect(overseas.mock.calls.every(([q])=>q.Action==='passportList'||q.Action==='passportRead')).toBe(true)
+})
+
 it('uses one person drawer and a separate registration dialog, with an empty purchased action',async()=>{
   const data=roster()
   const id={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
