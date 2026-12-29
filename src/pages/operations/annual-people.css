@@ -15,6 +15,17 @@
 .annual-bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin-bottom:10px;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-primary-soft)}
 .annual-bulk-bar details[open]{max-height:16rem;overflow:auto;max-width:100%}
 .annual-bulk-bar summary{cursor:pointer}
+.annual-bulk-bar details>div{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.annual-bulk-bar[data-multiple=true]>button:first-of-type{color:var(--hhc-on-primary);background:var(--hhc-primary-solid)}
+.annual-bulk-bar[data-multiple=true]>button:first-of-type[data-hovered]{background:var(--hhc-primary-solid-hover)}
+.person-review:empty{display:none}
+.registration-office:has(>.annual-cancel-summary){display:grid;reading-flow:grid-rows;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.annual-cancel-summary{display:contents}
+.annual-cancel-summary small{grid-column:2;overflow-wrap:anywhere;text-align:end;color:var(--hhc-text-muted)}
+.annual-cancel-summary h3{font-weight:650}
+.annual-cancel-summary h3,.registration-office:has(>.annual-cancel-summary)>div:not(.annual-cancel-summary){grid-column:1/-1}
+.registration-office:has(>.annual-cancel-summary)>button:last-child{grid-area:1/1}
+.registration-office:has(>.annual-cancel-summary) .toolbar-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--admin-border)}
 .person-review{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .annual-bulk-bar strong{font-size:.875rem;margin-inline-end:4px}
 .annual-bulk-hint{font-size:.8125rem;color:var(--hhc-text-muted)}
@@ -82,7 +93,8 @@
   .person-grid.annual-ticket-grid :is(th,td):is(:first-child,:nth-child(2),:last-child){position:sticky;z-index:1;background-color:var(--admin-surface)}
   .person-grid.annual-ticket-grid :is(th,td):first-child{left:0}
   .person-grid.annual-ticket-grid :is(th,td):nth-child(2){left:44px;border-right:1px solid var(--admin-border)}
-  .person-grid.annual-ticket-grid :is(th,td):last-child{right:0;border-left:1px solid var(--admin-border)}
+  .person-grid.annual-ticket-grid .matrix-action button{white-space:nowrap}
+  .person-grid.annual-ticket-grid :is(th,td):last-child{min-width:7rem;right:0;border-left:1px solid var(--admin-border)}
   .person-grid.annual-ticket-grid thead{z-index:3}
   .person-grid.annual-ticket-grid thead th:is(:first-child,:nth-child(2),:last-child){background-color:var(--admin-surface-well);z-index:4}
 }
@@ -90,7 +102,9 @@
   .person-grid .data-table,.person-grid .data-table tbody{display:block;min-width:0}
   .person-grid thead{display:none}
   .person-grid .data-table tr{display:grid;grid-template-columns:1fr;gap:6px;padding:14px;border-bottom:1px solid var(--admin-border)}
-  .person-grid.annual-ticket-grid .data-table tr{grid-template-columns:32px minmax(0,1fr) auto}
+  .person-grid.annual-ticket-grid .data-table tr{display:grid;grid-template-columns:26px minmax(0,1fr) auto}
+  .person-grid.annual-ticket-grid .data-table td[data-label]:has(.annual-name)::before{content:none}
+  .person-grid.annual-ticket-grid .matrix-action button{background:var(--admin-teal-soft);padding-inline:10px;min-height:44px}
   .person-grid .data-table tr>td{white-space:pre-wrap;overflow-wrap:anywhere;border:0;padding:0;min-width:0;height:auto;align-self:center}
   .person-grid .data-table td[data-label]:not(:has(.annual-name)){grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;text-align:right}
   .person-grid .data-table tr td[data-label][data-empty=true]{display:none}
@@ -104,8 +118,11 @@
 .hhc-dialog:has(.person-file) .hhc-dialog__header{flex:none;overflow-wrap:anywhere}
 .hhc-dialog__body:has(.person-file){display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden;padding-bottom:0}
 .annual-sheet:has(.person-file){min-height:0;flex:1;display:flex}
-.person-file{display:flex;flex-direction:column;width:100%;min-height:0;min-width:0}
+.person-file{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:8px;width:100%;min-height:0;min-width:0}
 .person-file>small,.person-file>nav,.person-footer{flex:none;overflow-wrap:anywhere}
+.person-file>small{grid-area:1/1;align-self:center}
+.person-file>.status-badge{grid-area:1/2;white-space:normal;overflow-wrap:anywhere}
+.person-file>:is(nav,.person-detail,.person-footer){grid-column:1/-1;min-width:0}
 .person-file nav{display:flex;margin-top:12px;border-bottom:1px solid var(--admin-border)}
 .person-file nav button{flex:1;min-width:0;padding-inline:0;min-height:48px;color:var(--hhc-text-muted);font-size:.9375rem;border-bottom:2px solid transparent}
 .person-file nav button[aria-current]{color:var(--admin-primary-text);font-weight:650;border-color:currentColor}
@@ -142,6 +159,9 @@
 .journey-fields input:not([type=checkbox]){width:100%;min-width:0}
 .registration-modal [role=status]{margin-right:auto;color:var(--hhc-text-muted);font-size:.8125rem}
 @media(max-width:640px){
+  .annual-bulk-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .annual-bulk-bar :is(details,.annual-bulk-hint),.annual-bulk-bar>span:not(:nth-child(2)),.annual-bulk-bar>button:last-child{grid-column:1/-1}
+  .annual-bulk-bar>button{min-height:44px;padding-inline:5px;white-space:normal;font-size:.875rem}
   .annual-people .annual-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
   .annual-people .annual-progress button{padding-inline:0;min-width:0;min-height:44px;white-space:normal}
   .hhc-modal-overlay:has(.registration-modal){padding:0}
@@ -151,4 +171,11 @@
   .annual-sheet .person-leg{padding:12px}
   .annual-sheet .person-detail dl{row-gap:10px}
   .annual-sheet .person-detail dl,.journey-fields,.journey-fields section,.ticket-leg-fields,.ticket-purchase-grid,.ticket-payer-modes,.ticket-batch-ref-row{grid-template-columns:1fr}
+}
+
+@media(max-width:359px){
+  .annual-people .annual-progress{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:960px){
+  .account-header:has(.annual-header-tabs):has(.admin-header-search:not(:empty)) .admin-header-workspace-title{min-width:0;margin-inline-end:44px}
 }
