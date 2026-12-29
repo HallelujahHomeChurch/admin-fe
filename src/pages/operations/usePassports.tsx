@@ -7,7 +7,7 @@ import type {OfficeTable} from './office-rows'
 import type {AdminApi} from '../../lib/api'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {registrationId} from './registration-receipts'
-import {passportStatus, usePassportRows, type PassportStatus} from './passport-status'
+import {onlyPhotoMissing, passportStatus, usePassportRows, type PassportStatus} from './passport-status'
 import {useVisibleOffice} from './office-session'
 import {passportNameParts, type PassportNameParts} from './passport-name'
 
@@ -42,6 +42,8 @@ export type Person = {
   CanRead: boolean
   CanReadPhoto?: boolean
   CanExtend: boolean
+  CanCreatePassport?: boolean
+  CanAddPassportPhoto?: boolean
   CanCorrectPassport?: boolean
   CanKeepPhoto?: boolean
   PassportVersion?: string
@@ -79,6 +81,8 @@ function summaries(result: unknown): Person[] {
     const verified =
       status !== 'unverified' && registrationId(row.Revision) && Number.isFinite(Date.parse(row.PassportUntil))
     const canRead = verified && row.CanRead === true
+    const purchased = verified && row.TicketProgress === 'purchased'
+    const canCorrect = canRead && row.CanCorrectPassport === true && registrationId(row.PassportVersion)
     return {
       ...row,
       Status: status,
@@ -87,7 +91,10 @@ function summaries(result: unknown): Person[] {
       CanRead: canRead,
       CanReadPhoto: verified && row.CanReadPhoto === true,
       CanExtend: verified && row.CanExtend === true,
-      CanCorrectPassport: canRead && row.CanCorrectPassport === true && registrationId(row.PassportVersion),
+      CanCorrectPassport: canCorrect,
+      CanCreatePassport: purchased && row.CanCreatePassport === true && row.CanRead === false && (!row.PassportVersion || row.PassportVersion === member) &&
+        (status === 'missing' || status === 'overdue') && !onlyPhotoMissing(row),
+      CanAddPassportPhoto: purchased && canCorrect && row.CanAddPassportPhoto === true && !row.CanKeepPhoto && onlyPhotoMissing(row),
       CanKeepPhoto: canRead && row.CanKeepPhoto === true,
       PassportVersion: canRead && registrationId(row.PassportVersion) ? row.PassportVersion : undefined,
       PhotoOnly: verified && row.PhotoOnly === true && Array.isArray(row.Missing) && row.Missing.includes('passportPhoto'),
@@ -167,7 +174,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
           {message}
           {p && (
             <PassportDetail
-              key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.PassportVersion,p.CanRead].join('/')}
+              key={[access.event,access.version,access.assignment,access.endsAt,passportKey(p),p.Revision,p.PassportVersion,p.CanRead,p.CanCreatePassport,p.CanAddPassportPhoto,p.CanCorrectPassport].join('/')}
               passportTab={passportTab}
               {...access}
               p={p}

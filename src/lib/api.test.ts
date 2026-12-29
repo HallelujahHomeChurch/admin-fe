@@ -346,3 +346,15 @@ describe('email correction approval cancellation', () => {
     expect(fetcher.mock.calls[2][1]).toMatchObject({ method: 'POST', signal: next.signal, body: '{"requestVersion":4}' })
   })
 })
+
+it.each(['passportCreate', 'passportAddPhoto', 'passportCorrect'])('sends %s once on the staff photo route', async Action => {
+  const calls: string[] = []
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({csrf_token:'csrf'}))
+    calls.push(String(input))
+    throw new TypeError('connection lost')
+  })
+  const api = new AdminApi({baseUrl:'https://account.example.test', fetcher})
+  await expect(api.overseas({Action}, new AbortController().signal)).rejects.toThrow()
+  expect(calls).toEqual([expect.stringMatching(/\/admin\/registrations\/overseas\/passport-photo$/)])
+})

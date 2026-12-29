@@ -16,8 +16,8 @@ export type CorrectionDocument = {
   IssuingCountry: string
 }
 export type PassportCorrection = {
-  Passport: CorrectionDocument
-  Reason: string
+  Passport?: CorrectionDocument
+  Reason?: string
   Operation: string
   KeepPhoto?: true
   ImageBase64?: string
@@ -50,8 +50,9 @@ async function preparePhoto(file: File): Promise<string> {
   }
 }
 
-export function PassportCorrectionForm({document: original, canKeepPhoto, busy, close, save}: {
-  document: CorrectionDocument
+export function PassportCorrectionForm({mode, document: original, canKeepPhoto, busy, close, save}: {
+  mode: 'passportCorrect' | 'passportCreate' | 'passportAddPhoto'
+  document?: CorrectionDocument
   canKeepPhoto: boolean
   busy: boolean
   close: () => void
@@ -61,8 +62,8 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
   const locale = useStaffLocale()
   const countries = passportCountries(locale)
   const [document, setDocument] = useState<CorrectionDocument>(() => ({
-    Family: original.Family || '', Given: original.Given || '', NameBlank: original.NameBlank, PassportAlias: original.PassportAlias || '',
-    Number: original.Number, Expiry: original.Expiry, Nationality: original.Nationality, IssuingCountry: original.IssuingCountry,
+    Family: original?.Family || '', Given: original?.Given || '', NameBlank: original?.NameBlank, PassportAlias: original?.PassportAlias || '',
+    Number: original?.Number || '', Expiry: original?.Expiry || '', Nationality: original?.Nationality || '', IssuingCountry: original?.IssuingCountry || '',
   }))
   const initial = useRef(document)
   const [reason, setReason] = useState('')
@@ -96,8 +97,18 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
   }
   const nameReady = !!passportNameParts({surname: document.Family, givenNames: document.Given, blank: document.NameBlank})
   const changed = JSON.stringify(initial.current) !== JSON.stringify(document) || !!image
-  const valid = !busy && !picking && !processing && changed && nameReady && !!document.Number.trim() &&
-    !!document.Expiry && !!document.Nationality && !!document.IssuingCountry && !!reason.trim() && (canKeepPhoto && keep || !!image)
+  const photoOnly = mode === 'passportAddPhoto'
+  const correcting = mode === 'passportCorrect'
+  const hint = picking || processing ? '正在處理護照照片…'
+    : !photoOnly && !nameReady ? '請依護照補填英文姓、名'
+    : !photoOnly && !document.Number.trim() ? '請填寫護照號碼。'
+    : !photoOnly && !document.Expiry ? '請填寫護照效期。'
+    : !photoOnly && !document.Nationality ? '請選擇國籍。'
+    : !photoOnly && !document.IssuingCountry ? '請選擇核發國。'
+    : correcting && !reason.trim() ? '請填寫更正原因。'
+    : !image && !(canKeepPhoto && keep) ? (canKeepPhoto ? '請核對原照片或選擇新照片。' : '請選擇護照照片。')
+    : !changed ? '尚未變更護照資料或照片。' : ''
+  const valid = !busy && !hint && !photoError
   const countrySelect = (key: 'Nationality' | 'IssuingCountry', title: string) => {
     const value = document[key]
     const selected = countries.find(country => country.id === value || country.alpha3 === value)?.id || ''
@@ -112,9 +123,16 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
     e.preventDefault()
     if (!valid) return
     const Passport = {...document, NameBlank:document.NameBlank || undefined, PassportAlias:document.PassportAlias?.trim() || undefined}
-    save({Passport, Reason:reason.trim(), Operation:operation.current, ...(canKeepPhoto && keep ? {KeepPhoto:true} : {ImageBase64:image})})
+    save({
+      Operation:operation.current,
+      ...(!photoOnly ? {Passport} : {}),
+      ...(correcting ? {Reason:reason.trim()} : {}),
+      ...(canKeepPhoto && keep ? {KeepPhoto:true} : {ImageBase64:image}),
+    })
   }}>
-    <p>{tr('逐項核對護照與照片後儲存更正。')}</p>
+    <p>{tr(photoOnly ? '請核對照片與上方護照資料相符。只會補上照片，護照文字不變。'
+      : correcting ? '逐項核對護照與照片後儲存更正。' : '請依護照填寫資料並選擇照片，僅用於本次年會。')}</p>
+    {!photoOnly && <>
     <label>{tr('護照英文姓')}<Input value={document.Family} maxLength={128} disabled={busy || document.NameBlank === 'family'} onChange={e => field('Family', e.target.value)}/></label>
     <label>{tr('護照英文名')}<Input value={document.Given} maxLength={128} disabled={busy || document.NameBlank === 'given'} onChange={e => field('Given', e.target.value)}/></label>
     <label>{tr('護照姓名欄位')}
@@ -132,16 +150,18 @@ export function PassportCorrectionForm({document: original, canKeepPhoto, busy, 
     <label>{tr('護照號碼')}<Input value={document.Number} disabled={busy} maxLength={32} onChange={e => field('Number', e.target.value)}/></label>
     <label>{tr('護照效期')}<input type="date" value={document.Expiry} disabled={busy} onChange={e => field('Expiry', e.target.value)}/></label>
     {countrySelect('Nationality','國籍')}{countrySelect('IssuingCountry','核發國')}
-    <label>{tr('更正原因')}<textarea value={reason} maxLength={500} disabled={busy} required onChange={e => setReason(e.target.value)}/></label>
+    </>}
+    {correcting && <label>{tr('更正原因')}<textarea value={reason} maxLength={500} disabled={busy} required onChange={e => setReason(e.target.value)}/></label>}
     {canKeepPhoto && <label><input type="checkbox" checked={keep} disabled={busy || processing || !!image} onChange={e => setKeep(e.target.checked)}/> {tr('我已核對原護照照片，與更正後資料相符。')}</label>}
-    <PassportPhotoField label={tr('更換護照照片')} labels={{add:tr('選擇護照照片'), drop:tr('拖曳照片至此'), tooManyFiles:tr('請選擇一張照片'), replace:tr('更換照片'), remove:tr('移除照片')}}
+    <PassportPhotoField label={tr(canKeepPhoto ? '更換護照照片' : '護照照片')} labels={{add:tr('選擇護照照片'), drop:tr('拖曳照片至此'), tooManyFiles:tr('請選擇一張照片'), replace:tr('更換照片'), remove:tr('移除照片')}}
       selected={image ? tr('照片已選好') : undefined} accept="image/jpeg,image/png" isDisabled={busy} pending={processing}
       error={photoError ? tr('無法處理護照照片，請選擇清晰的 JPEG 或 PNG。') : undefined}
-      onPicking={setPicking} onFile={selectFile} onRejected={() => setPhotoError(true)} onRemove={() => {selection.current++; setImage(undefined); setProcessing(false)}}
+      onPicking={setPicking} onFile={selectFile} onRejected={() => {selection.current++; setProcessing(false); setImage(undefined); setPhotoError(true)}} onRemove={() => {selection.current++; setImage(undefined); setProcessing(false); setPhotoError(false)}}
       actions={image && <Button type="button" variant="ghost" isDisabled={busy} onPress={() => setPreview(true)}>{tr('預覽照片')}</Button>}/>
     {preview && image && <PassportPhotoPreview locale={locale} title={tr('護照照片')} closeLabel={tr('關閉')} source={'data:image/jpeg;base64,'+image.replace(/-/g,'+').replace(/_/g,'/')} onClose={() => setPreview(false)}/>}
+    {!busy && !photoError && hint && <p role="status">{tr(hint)}</p>}
     <div className="toolbar-actions">
-      <Button type="submit" isDisabled={!valid}>{tr('確認更正護照')}</Button>
+      <Button type="submit" isDisabled={!valid}>{tr(photoOnly ? '確認補上照片' : correcting ? '確認更正護照' : '確認新增護照')}</Button>
       <Button type="button" variant="ghost" isDisabled={busy} onPress={close}>{tr('取消')}</Button>
     </div>
   </form>

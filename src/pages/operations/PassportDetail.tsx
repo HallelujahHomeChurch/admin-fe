@@ -24,7 +24,7 @@ type DocumentFields = {
   Nationality: string
   IssuingCountry: string
 }
-type Action = 'passportRead' | 'passportExtend' | 'passportRestore' | 'passportCorrect'
+type Action = 'passportRead' | 'passportExtend' | 'passportRestore' | 'passportCorrect' | 'passportCreate' | 'passportAddPhoto'
 export function PassportDetail({
   api,
   event,
@@ -55,6 +55,13 @@ export function PassportDetail({
   const expires = Date.parse(until + '+08:00')
   const later = expires > Math.max(Date.now(), Date.parse(p.PassportUntil)) && expires <= Date.parse(endsAt)
 
+  const creating = selected === 'passportCreate'
+  const editing = creating || selected === 'passportAddPhoto' || selected === 'passportCorrect'
+  function allowed(action: Action) {
+    if (action === 'passportCreate') return p.CanCreatePassport && !p.CanRead
+    return doc && documentRevision === p.Revision && registrationId(p.PassportVersion) &&
+      (action === 'passportAddPhoto' ? p.CanAddPassportPhoto : p.CanCorrectPassport)
+  }
   function reset() {
     setReadFailed(false)
     select(undefined)
@@ -63,9 +70,9 @@ export function PassportDetail({
   }
   async function run(action: Action, correction?: PassportCorrection) {
     if (active.current || !visible() || !(Date.parse(endsAt) > Date.now())) return
-    const correcting = action === 'passportCorrect'
+    const correcting = action === 'passportCorrect' || action === 'passportAddPhoto' || action === 'passportCreate'
     const writing = action !== 'passportRead'
-    if (correcting ? !correction || !p.CanCorrectPassport || !registrationId(p.PassportVersion) || documentRevision !== p.Revision
+    if (correcting ? !correction || !allowed(action)
       : writing && (!p.CanExtend || (action === 'passportExtend' ? !later : !p.Extended))) return
     if (action === 'passportRead' && !p.CanRead) return
     const request = new AbortController()
@@ -85,7 +92,8 @@ export function PassportDetail({
           Subject: p.Subject,
           Expected: p.Revision,
           ...(action === 'passportExtend' ? {Expires: new Date(expires).toISOString()} : {}),
-          ...(correcting ? {PassportVersion:p.PassportVersion, ...correction} : {}),
+          ...(correcting && action !== 'passportCreate' ? {PassportVersion:p.PassportVersion} : {}),
+          ...correction,
         },
         request.signal,
       )
@@ -109,7 +117,7 @@ export function PassportDetail({
       reset()
       if (correcting) { reveal(undefined); setDocumentRevision(undefined) }
       await reload(correcting)
-    } catch {
+    } catch (error) {
       if (!request.signal.aborted) {
         reset()
         if (!writing && passportTab) {
@@ -117,7 +125,11 @@ export function PassportDetail({
           return
         }
         if (correcting) { reveal(undefined); setDocumentRevision(undefined) }
-        fail(correcting ? '請重新載入護照確認更正結果，勿重複送出。' : writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
+        if (correcting && error instanceof Error && 'status' in error && error.status === 422) {
+          fail('活動開始日後效期不足六個月')
+          return
+        }
+        fail(correcting ? '請重新載入護照確認儲存結果，勿重複送出。' : writing ? '請重新載入核對個人期限，勿重複送出。' : '無法讀取護照資料，請重新載入清單。')
       }
     } finally {
       if (active.current === request) {
@@ -147,17 +159,20 @@ export function PassportDetail({
     }
   }, [busy])
   useEffect(() => {
-    if (!doc) return
-    const deadline = Math.min(Date.parse(endsAt), passportTab ? Infinity : Date.now() + 60000)
+    if (!doc && !creating) return
+    const deadline = Math.min(Date.parse(endsAt), passportTab || creating ? Infinity : Date.now() + 60000)
     let timer: ReturnType<typeof setTimeout>
     function expire() {
       const remaining = deadline - Date.now()
       if (remaining > 0) timer = setTimeout(expire, Math.min(remaining, 2_147_483_647))
-      else reveal(undefined)
+      else {
+        reveal(undefined)
+        select(undefined)
+      }
     }
     expire()
     return () => clearTimeout(timer)
-  }, [doc, endsAt, passportTab])
+  }, [doc, endsAt, passportTab, creating])
   const Heading = passportTab ? 'h3' : 'h4'
   return (
     <section className="sentry-block" data-sentry-block="" aria-busy={working}>
@@ -190,6 +205,7 @@ export function PassportDetail({
           {tr(passportTab ? '重試' : '查看護照')}
         </Button>
       )}
+      {p.CanCreatePassport && !editing && <Button isDisabled={working} onPress={() => select('passportCreate')}>{tr('新增護照資料')}</Button>}
       {doc && p.CanRead && documentRevision === p.Revision && (
         <div className={passportTab ? undefined : 'passport-detail'}>
           <dl>
@@ -201,7 +217,8 @@ export function PassportDetail({
             <div><dt>{tr('核發國')}</dt><dd>{doc.IssuingCountry}</dd></div>
           </dl>
           {doc.NameNeedsCorrection && <p>{tr('這份舊資料的護照姓名仍需更正。')}</p>}
-          {p.CanCorrectPassport && registrationId(p.PassportVersion) && selected !== 'passportCorrect' && <Button variant="secondary" isDisabled={working} onPress={() => select('passportCorrect')}>{tr('更正護照')}</Button>}
+          {p.CanAddPassportPhoto && !editing && <Button isDisabled={working} onPress={() => select('passportAddPhoto')}>{tr('補上護照照片')}</Button>}
+          {p.CanCorrectPassport && registrationId(p.PassportVersion) && !editing && <Button variant="secondary" isDisabled={working} onPress={() => select('passportCorrect')}>{tr('更正護照')}</Button>}
           {!passportTab && <Button variant="ghost" onPress={reset}>{tr('隱藏護照')}</Button>}
         </div>
       )}
@@ -211,7 +228,7 @@ export function PassportDetail({
         </p>
       )}
       <div className="toolbar-actions">
-        {p.CanExtend && (
+        {!editing && p.CanExtend && (
           <Button
             variant="secondary"
             isDisabled={working}
@@ -223,7 +240,7 @@ export function PassportDetail({
             {tr('展延護照期限')}
           </Button>
         )}
-        {p.Extended && p.CanExtend && (
+        {!editing && p.Extended && p.CanExtend && (
           <Button
             variant="ghost"
             isDisabled={working}
@@ -236,8 +253,10 @@ export function PassportDetail({
           </Button>
         )}
       </div>
-      {selected === 'passportCorrect' && doc && documentRevision === p.Revision && p.CanCorrectPassport && <PassportCorrectionForm key={[p.Revision,p.PassportVersion].join('/')} document={doc} canKeepPhoto={p.CanKeepPhoto === true} busy={working} close={() => select(undefined)} save={correction => void run('passportCorrect', correction)}/>}
-      {selected && selected !== 'passportRead' && selected !== 'passportCorrect' && (
+      {editing && allowed(selected) && <PassportCorrectionForm key={selected} mode={selected} document={doc}
+        canKeepPhoto={selected === 'passportCorrect' && p.CanKeepPhoto === true} busy={working}
+        close={() => select(undefined)} save={correction => void run(selected, correction)}/>}
+      {(selected === 'passportExtend' || selected === 'passportRestore') && (
         <div className="passport-detail">
           {selected === 'passportExtend' ? (
             <>
