@@ -21,6 +21,9 @@ const statusErrors:Record<string,string>={
   'creation-uncertain':'系統仍在確認建立結果，請稍後重新整理。',
   'snapshot-invalid':'名冊資料尚待確認，保留上次成功內容。',
   'stop-pending':'正在結束前次同步。',
+  'sheet-identity-conflict':'試算表工作頁有衝突，請核對工作頁後重新同步。',
+  'sheet-column-conflict':'試算表欄位有衝突，請核對欄位後重新同步。',
+  'schema-downgrade':'名冊版本暫時不相容，保留上次成功內容。',
 }
 const allowedStates = new Set(['unlinked','creating','connected','syncing','stopped','authorization-required','missing','error'])
 function status(value: unknown): AnnualWorkbookStatus {

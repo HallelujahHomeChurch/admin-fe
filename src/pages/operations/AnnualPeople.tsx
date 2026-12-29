@@ -82,7 +82,7 @@ function editScope(p:Registration){
 }
 
 const emptyNote={text:'',correction:'new'}
-export function AnnualPeople({documents,readContact,revoked,position,table,passports,overseas,itinerary,ticketDesk,verify,download,workbook,hide,original,application}:Props){
+export function AnnualPeople({documents,readContact,revoked,position,table,passports,overseas,itinerary,ticketDesk,verify,workbook,hide,original,application}:Props){
   const tr=useStaffCopy()
   const {initialTab,onTab,fees,openSettings}=useContext(AnnualWorkspace)
   const enabled=!!(ticketDesk&&documents&&itinerary.event.ticketRegistrationEnabled&&(!itinerary.event.boundAnnualOffice||itinerary.event.itineraryEnabled))
@@ -131,7 +131,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   },[service.data])
   const [busy,working]=useState(false)
   const [exportOpen,setExportOpen]=useState(false)
-  const canExport=!!(download||workbook?.downloadWorkingRoster||workbook?.getStatus)
+  const canExport=!!(workbook?.download||workbook?.getStatus)
   const [notice,tell]=useState('')
   const [notes,target]=useState<HTMLDivElement|null>(null)
   const [discard,askDiscard]=useState<{trip?:Registration}>()
@@ -435,7 +435,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         {tab==='名單'&&overseas&&<OverseasLinks {...overseas}/>}
         {!compact&&tickets&&<div className="annual-ticket-tools-slot" ref={setTicketOpsSlot}/>}
         {!compact&&tickets&&<Button variant="secondary" onPress={()=>configure(true)}><Columns3 size={16} aria-hidden/>{tr('欄位')}</Button>}
-        {!tickets&&canExport&&<Button aria-label={tr('匯出名單')} variant="secondary" aria-haspopup="dialog" onPress={()=>verify(()=>setExportOpen(true))}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
+        {canExport&&<Button aria-label={tr('匯出名單')} variant="secondary" aria-haspopup="dialog" onPress={()=>verify(()=>setExportOpen(true))}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
         <AnnualMore items={[
           ...(compact&&tickets?[...ticketActions,{id:'columns',label:tr('欄位'),run:()=>configure(true)}]:[]),
           ...(openSettings?[{id:'settings',label:tr('設定'),run:openSettings}]:[]),{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
@@ -503,9 +503,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       </table>
       {!incomplete&&!rows.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
     </DataTableFrame>}
-    {!tickets&&exportOpen&&canExport&&<AnnualWorkbookDialog workbook={workbook} legacyDownload={download}
-      legacyDescription={tr("完整 Excel 包含會員報名 {0} 人及可訂票者的護照資料，不含海外團體，不套用目前篩選。", table.rows.length)}
-      close={()=>setExportOpen(false)}/>}
+    {exportOpen&&canExport&&<AnnualWorkbookDialog workbook={workbook} close={()=>setExportOpen(false)}/>}
     {batch&&service.data&&<Modal isOpen onOpenChange={open=>{if(!open&&!busy)group(undefined)}}>
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
         <Modal.Dialog><Modal.Header><Modal.Heading>{tr('批次登記行程')}</Modal.Heading></Modal.Header>

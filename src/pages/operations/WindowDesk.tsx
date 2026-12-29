@@ -125,6 +125,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const resumeRoster = officeEnabled && event.liveCount>0 && (bound||modern && !!restored && !sameDesk && !version)
   const data = resumeRoster ? {total: event.liveCount, rows: []} : basicData
   const office = officeEnabled && !!data?.total
+  const emptyWorkbook = !office && data?.total===0 && event.liveCount===0 &&
+    event.workingRosterEnabled===true && !event.paused && !stay && !basicOnly &&
+    (!bound||fullReview) && registrationId(event.authorityId) && grants.logistics && grants.export && typeof api.officeDownload==='function'
   function discard(hidden: boolean) {
     allowRetry(false)
     request.current?.abort()
@@ -333,9 +336,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </div>}
       {message && <p role="status">{tr(message)}</p>}
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
-        {office && event.authorityId &&
-          <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
-            fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
+        {(office||emptyWorkbook) && event.authorityId &&
+          <WindowOfficeTables modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook].join('/')}
+            fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={!emptyWorkbook&&(modern || openRoster && page === 1 && !version)} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {!bound&&basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&
           <EmptyAnnualLinks key={navigationKey} event={event}/>}

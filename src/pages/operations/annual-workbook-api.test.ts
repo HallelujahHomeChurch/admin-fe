@@ -135,3 +135,13 @@ it('uses authenticated no-store POST and never retries a rejected completion',as
   expect(fetcher).toHaveBeenCalledTimes(2)
   expect(fetcher).toHaveBeenLastCalledWith('/api/account/v1/admin/registrations/annual-workbook',expect.objectContaining({method:'POST',cache:'no-store',redirect:'error',body:JSON.stringify(body),signal}))
 })
+
+
+it.each([
+  ['sheet-identity-conflict','試算表工作頁有衝突，請核對工作頁後重新同步。'],
+  ['sheet-column-conflict','試算表欄位有衝突，請核對欄位後重新同步。'],
+  ['schema-downgrade','名冊版本暫時不相容，保留上次成功內容。'],
+])('reports actionable workbook migration errors (%s)',async(error,copy)=>{
+  const port=annualWorkbookCloudPort(vi.fn().mockResolvedValue({state:'error',canManage:true,error}),scope)
+  await expect(port.getStatus!(new AbortController().signal)).resolves.toMatchObject({state:'error',error:copy})
+})

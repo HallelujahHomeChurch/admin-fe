@@ -1407,7 +1407,7 @@ it.each([true,false])('opens the scoped passport roster from the annual list and
   expect((screen.getByLabelText(/有效至/) as HTMLInputElement).value).toMatch(/^2090-04-03T00:00/)
 })
 
-it('renews passport summaries with the roster, cancels stale reads and excludes overseas participants from export',async()=>{
+it('renews passport summaries with the roster, cancels stale reads and offers the full server roster',async()=>{
   const visitor={Group:crypto.randomUUID(),Entry:crypto.randomUUID(),Subject:crypto.randomUUID(),
     Code:'G-01',Name:'Guest',EnglishName:'SAMPLE GUEST',GroupLabel:'Team',Revision:crypto.randomUUID(),
     PassportMode:'event',PassportUntil:'2090-01-01T00:00:00Z',Status:'provided',CanRead:true}
@@ -1421,11 +1421,11 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
     .mockResolvedValueOnce([])
   const access={api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}
   const view=(table:OfficeTable)=><AnnualOffice table={table} documents globalAdmin verify={apply=>apply()} original={vi.fn()} resolve={vi.fn()}
-    hide={vi.fn()} download={vi.fn()} reviewRooms={vi.fn()} passports={access}/>
+    hide={vi.fn()} workbook={{download:vi.fn()}} reviewRooms={vi.fn()} passports={access}/>
   const {rerender}=render(view(roster([])))
   await screen.findByText('Guest')
   expect(screen.queryByText('SAMPLE GUEST')).toBeNull()
-  expect(screen.queryByRole('button',{name:'匯出名單'})).toBeNull()
+  expect(screen.getByRole('button',{name:'匯出名單'})).toBeVisible()
   await openPerson('G-01')
   const dialog=within(await screen.findByRole('dialog'))
   expect(dialog.queryByText('訂票資料')).toBeNull()
@@ -1439,7 +1439,8 @@ it('renews passport summaries with the roster, cancels stale reads and excludes 
   expect(overseas.mock.calls[3][0]).toMatchObject({Action:'passportRestore',Expected:renewed.Revision})
   await click('關閉')
   await click('匯出名單')
-  expect(await screen.findByText(/包含會員報名 1 人.*不含海外團體/)).toBeVisible()
+  expect(await screen.findByRole('button',{name:'下載 Excel'})).toBeVisible()
+  expect(screen.queryByText(/不含海外團體|原有票務資料匯出/)).toBeNull()
   await click('關閉')
   rerender(view(roster()))
   expect(screen.queryByText('Guest')).toBeNull()
@@ -1757,11 +1758,10 @@ it.each([false,true])('opens the working roster dialog without changing the annu
   const active={...event,ticketRegistrationEnabled:true}
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
   const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
-  const downloadWorkingRoster=vi.fn().mockResolvedValue(undefined)
+  const download=vi.fn().mockResolvedValue(undefined)
   const getStatus=vi.fn().mockResolvedValue({state:'unlinked',canManage:false})
-  const download=vi.fn()
   render(<AnnualOffice table={table} documents globalAdmin itinerary={modern?{api,event:active}:undefined}
-    ticketDesk={modern?()=>null:undefined} workbook={{downloadWorkingRoster,getStatus}} download={download}
+    ticketDesk={modern?()=>null:undefined} workbook={{download,getStatus}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   const search=screen.getByRole('searchbox')
   fireEvent.change(search,{target:{value:'合成同名'}})
@@ -1771,11 +1771,19 @@ it.each([false,true])('opens the working roster dialog without changing the annu
   const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
   expect(await dialog.findByText('尚未連結')).toBeVisible()
   expect(download).not.toHaveBeenCalled()
-  expect(downloadWorkingRoster).not.toHaveBeenCalled()
+  expect(dialog.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
   await userEvent.click(dialog.getByRole('button',{name:'關閉'}))
   expect(screen.getByRole('searchbox')).toHaveValue('合成同名')
   expect(screen.queryByText('其他合成')).toBeNull()
   await waitFor(()=>expect(trigger).toHaveFocus())
+  if(modern){
+    await userEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByRole('button',{name:'機票'}))
+    await click('匯出名單')
+    const ticketExport=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+    expect(ticketExport.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
+    await userEvent.click(ticketExport.getByRole('button',{name:'下載 Excel'}))
+    expect(download).toHaveBeenCalledOnce()
+  }
 })
 
 it('uses a fresh proof and explicit workingRoster request while Google sync is disabled, keeping the table intact',async()=>{
@@ -1831,19 +1839,24 @@ it('keeps the compact toolbar scoped to the current tab and opens authorized too
     const overseas=vi.fn().mockResolvedValue([])
     const user=userEvent.setup()
     render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=><TicketDesk api={api} event={active} back={vi.fn()} allowExport/>}
-      overseas={{api:{overseas},event:event.eventId,version:event.eventVersion}} download={vi.fn()}
+      overseas={{api:{overseas},event:event.eventId,version:event.eventVersion}} workbook={{download:vi.fn()}}
       verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
     const more=()=>user.click(screen.getByRole('button',{name:'更多'}))
     const select=async(name:string)=>user.click(await screen.findByRole('menuitem',{name}))
     expect(document.querySelectorAll('.annual-ops button')).toHaveLength(3)
     await user.click(screen.getByRole('button',{name:'匯出名單'}))
-    expect(await screen.findByRole('dialog',{name:'匯出名單'})).toBeVisible()
+    const rosterExport=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+    expect(rosterExport.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button',{name:'海外連結'}))
     expect(await screen.findByRole('dialog')).toBeVisible()
     expect(overseas).toHaveBeenCalledOnce()
     await user.keyboard('{Escape}')
     await user.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+    await user.click(screen.getByRole('button',{name:'匯出名單'}))
+    const ticketExport=within(await screen.findByRole('dialog',{name:'匯出名單'}))
+    expect(ticketExport.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
+    await user.keyboard('{Escape}')
     await more()
     expect(screen.queryByRole('menuitem',{name:'海外連結'})).toBeNull()
     await select('管理航班')

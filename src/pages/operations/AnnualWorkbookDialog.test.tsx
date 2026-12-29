@@ -1,21 +1,22 @@
 import {useState} from 'react'
-import {render, screen, waitFor, within} from '@testing-library/react'
+import {act, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {expect, it, vi} from 'vitest'
 import {AnnualWorkbookDialog, type AnnualWorkbookPort, type AnnualWorkbookStatus} from './AnnualWorkbookDialog'
+import {AnnualWorkbookActionError} from './annual-workbook-api'
 
 const sheet = 'https://docs.google.com/spreadsheets/d/test_123/edit'
 const connected: AnnualWorkbookStatus = {
   state:'connected',canManage:true,sheetUrl:sheet,lastCheckedAt:'2026-12-29T01:00:00Z',lastSyncedAt:'2026-12-29T01:00:00Z',count:24,
 }
 
-function mount(workbook?: AnnualWorkbookPort, legacyDownload?:()=>void) {
+function mount(workbook?: AnnualWorkbookPort) {
   function Example() {
     const [open,setOpen] = useState(false)
     return <>
       <input aria-label="姓名" defaultValue="搜尋中"/>
       <button onClick={()=>setOpen(true)}>匯出名單</button>
-      {open && <AnnualWorkbookDialog workbook={workbook} legacyDownload={legacyDownload} close={()=>setOpen(false)}/>}
+      {open && <AnnualWorkbookDialog workbook={workbook} close={()=>setOpen(false)}/>}
     </>
   }
   const page = render(<Example/>)
@@ -24,31 +25,26 @@ function mount(workbook?: AnnualWorkbookPort, legacyDownload?:()=>void) {
 }
 
 it('downloads the full working roster independently and restores the unchanged table input and focus', async()=>{
-  const downloadWorkingRoster=vi.fn().mockResolvedValue(undefined)
-  const legacyDownload=vi.fn()
-  const page=mount({downloadWorkingRoster},legacyDownload)
+  const download=vi.fn().mockResolvedValue(undefined)
+  const page=mount({download})
   await page.open()
   const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
-  expect(dialog.getByText('包含會員及海外團體全場名冊，不套用目前篩選。')).toBeVisible()
+  expect(dialog.queryByText(/年會工作名冊|不套用目前篩選|原有票務資料匯出|每五分鐘/)).toBeNull()
+  expect(dialog.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
   expect(dialog.getByText('目前無法使用 Google 試算表同步。')).toBeVisible()
   await userEvent.click(dialog.getByRole('button',{name:'下載 Excel'}))
-  expect(downloadWorkingRoster).toHaveBeenCalledOnce()
-  expect(legacyDownload).not.toHaveBeenCalled()
+  expect(download).toHaveBeenCalledOnce()
   await userEvent.click(dialog.getByRole('button',{name:'關閉'}))
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByLabelText('姓名')).toHaveValue('搜尋中')
   await waitFor(()=>expect(page.trigger).toHaveFocus())
 })
 
-it('labels the existing sensitive download truthfully when the new feature port is unavailable', async()=>{
-  const legacy=vi.fn()
-  const page=mount(undefined,legacy)
+it('shows a single disabled Excel operation if the download is unavailable', async()=>{
+  const page=mount(undefined)
   await page.open()
-  expect(screen.queryByRole('button',{name:'下載 Excel'})).toBeNull()
-  expect(screen.getByText('目前無法下載一般工作名冊。')).toBeVisible()
-  await userEvent.click(screen.getByRole('button',{name:'下載原有 Excel（含護照資料）'}))
-  expect(legacy).toHaveBeenCalledOnce()
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button',{name:'下載 Excel'})).toBeDisabled()
+  expect(screen.queryByText(/原有票務資料匯出|下載原有 Excel/)).toBeNull()
 })
 
 it('requires creation consent and never offers choosing an arbitrary existing document', async()=>{
@@ -80,7 +76,9 @@ it('shows authoritative sync status, preserves the existing spreadsheet, and con
   const page=mount({getStatus,syncNow,stop,rebuild,reauthorize})
   await page.open()
   expect(await screen.findByText('24')).toBeVisible()
-  expect(screen.getByText(/每五分鐘檢查異動/)).toBeVisible()
+  expect(screen.getByText('已連結')).toBeVisible()
+  expect(screen.queryByText(/每五分鐘檢查異動|最後檢查時間/)).toBeNull()
+  expect(screen.getByText('最後同步成功時間')).toBeVisible()
   await userEvent.click(screen.getByRole('button',{name:'立即同步'}))
   expect(await screen.findByText('25')).toBeVisible()
   expect(syncNow).toHaveBeenCalledOnce()
@@ -108,7 +106,7 @@ it('hides managing actions when access is denied and only opens a known Google s
   const getStatus=vi.fn().mockResolvedValue({...connected,canManage:false,sheetUrl:'https://untrusted.example/spreadsheets/d/test_123/edit'})
   const page=mount({getStatus,beginCreate:vi.fn(),syncNow:vi.fn(),stop:vi.fn(),reauthorize:vi.fn(),rebuild:vi.fn()})
   await page.open()
-  await screen.findByText('自動同步已啟用')
+  await screen.findByText('已連結')
   expect(screen.queryByRole('link',{name:'開啟試算表'})).toBeNull()
   for(const name of ['立即同步','停止同步','重新授權','建立 Google 試算表','建立替代試算表']){
     expect(screen.queryByRole('button',{name})).toBeNull()
@@ -134,14 +132,14 @@ it('rechecks an uncertain operation before allowing retry and aborts an outstand
 
 it('keeps Excel available even when the cloud status read is hanging', async()=>{
   const getStatus=vi.fn((_signal:AbortSignal)=>new Promise<AnnualWorkbookStatus>(()=>{}))
-  const downloadWorkingRoster=vi.fn().mockResolvedValue(undefined)
-  const page=mount({getStatus,downloadWorkingRoster})
+  const download=vi.fn().mockResolvedValue(undefined)
+  const page=mount({getStatus,download})
   await page.open()
   await screen.findByText('讀取同步狀態中…')
   const signal=getStatus.mock.calls[0][0]
   await userEvent.click(screen.getByRole('button',{name:'下載 Excel'}))
-  expect(downloadWorkingRoster).toHaveBeenCalledOnce()
-  expect(signal.aborted).toBe(true)
+  expect(download).toHaveBeenCalledOnce()
+  expect(signal.aborted).toBe(false)
 })
 
 it.each(['creating','error'] as const)('allows an authorized owner to stop a persisted %s binding without creating another file',async state=>{
@@ -150,4 +148,41 @@ it.each(['creating','error'] as const)('allows an authorized owner to stop a per
   expect(await screen.findByRole('button',{name:'停止同步'})).toBeVisible()
   expect(screen.queryByRole('button',{name:'建立 Google 試算表'})).toBeNull()
   if(state==='error')expect(screen.getByRole('button',{name:'立即同步'})).toBeVisible()
+})
+
+it('preserves the prior successful sync data while a sync is running and lets Excel download independently',async()=>{
+  let finish!:()=>void
+  const syncNow=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve}))
+  const getStatus=vi.fn().mockResolvedValueOnce(connected).mockResolvedValue({...connected,count:25})
+  const download=vi.fn().mockResolvedValue(undefined)
+  await mount({getStatus,syncNow,download}).open()
+  await userEvent.click(await screen.findByRole('button',{name:'立即同步'}))
+  expect(screen.getByText('24')).toBeVisible()
+  expect(screen.getByRole('link',{name:'開啟試算表'})).toHaveAttribute('href',sheet)
+  await userEvent.click(screen.getByRole('button',{name:'下載 Excel'}))
+  expect(download).toHaveBeenCalledOnce()
+  await act(async()=>finish())
+  expect(await screen.findByText('25')).toBeVisible()
+})
+
+it('keeps a failed Google status visible after a successful Excel download',async()=>{
+  const download=vi.fn().mockResolvedValue(undefined)
+  await mount({getStatus:vi.fn().mockRejectedValue(Error()),download}).open()
+  expect(await screen.findByText('無法取得同步狀態，請重新查詢。')).toBeVisible()
+  await userEvent.click(screen.getByRole('button',{name:'下載 Excel'}))
+  expect(download).toHaveBeenCalledOnce()
+  expect(screen.getByText('無法取得同步狀態，請重新查詢。')).toBeVisible()
+})
+
+
+it.each(['popup-blocked','cancelled'] as const)('keeps Excel available after Google authorization %s',async reason=>{
+  const download=vi.fn().mockResolvedValue(undefined)
+  const beginCreate=vi.fn().mockRejectedValue(new AnnualWorkbookActionError(reason))
+  await mount({download,beginCreate,getStatus:vi.fn().mockResolvedValue({state:'unlinked',canManage:true})}).open()
+  await userEvent.click(await screen.findByRole('button',{name:'建立 Google 試算表'}))
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'確認'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent(reason==='cancelled'?'已取消 Google 授權。':'瀏覽器封鎖 Google 授權視窗')
+  expect(screen.getByRole('button',{name:'建立 Google 試算表'})).toBeEnabled()
+  await userEvent.click(screen.getByRole('button',{name:'下載 Excel'}))
+  expect(download).toHaveBeenCalledOnce()
 })
