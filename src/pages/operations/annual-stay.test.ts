@@ -1,6 +1,6 @@
 import {currentRoomLabel,requestLabel,validRoom,roomLabel} from './office-rows'
 import { expect,it } from 'vitest'
-import { roomDecision,groupLabels } from './annual-stay'
+import { roomDecision,groupLabels,stayWait,officeReview } from './annual-stay'
 
 it('keeps invalid and unresolved joins out of approval while allowing rejections',()=>{
   const join={choice:'friends' as const,groupId:'abc'}
@@ -46,4 +46,11 @@ it.each([['host','等邀請人完成報名'],['self','等本人處理'],['verify
   const pending={choice:'friends' as const,waitReason}
   expect(roomDecision(pending).blocked).toBe(true)
   expect(requestLabel(pending,v=>v)).toContain(label)
+})
+
+it('uses a legacy pending host flag without inferring office responsibility from a missing reason',()=>{
+  const pending={choice:'friends',awaitingHost:true} as const
+  expect(stayWait(pending)).toBe('等邀請人完成報名')
+  expect(officeReview(pending)).toBe(false)
+  expect(stayWait({})).toBe('已收到，待確認')
 })

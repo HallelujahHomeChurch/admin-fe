@@ -24,13 +24,13 @@ export const stayChoices = { office:'由辦公室安排',family:'與家人同住
 export type RoomIntent = {waitReason?:'self'|'host'|'office'|'verifying'; invitationExpired?:boolean; create?:boolean; invitationInvalid?:boolean; awaitingHost?:boolean}
 export function stayWait(intent:RoomIntent) {
   if(intent.waitReason==='self')return '等本人處理'
-  if(intent.waitReason==='host')return '等邀請人完成報名'
+  if(intent.waitReason==='host'||intent.waitReason===undefined&&intent.awaitingHost)return '等邀請人完成報名'
   if(intent.waitReason==='verifying')return '已收到，系統核對中'
   if(intent.waitReason==='office')return '等辦公室確認'
   return '已收到，待確認'
 }
 export function officeReview(intent:RoomIntent & Pick<Stay,'choice'>) {
-  return intent.waitReason===undefined||intent.waitReason==='office'
+  return intent.waitReason===undefined?!intent.awaitingHost:intent.waitReason==='office'
 }
 export function roomDecision(intent:RoomIntent & Pick<Stay,'choice'|'groupId'>) {
   if (intent.invitationInvalid) return {blocked:true,label:'邀請碼已失效，請拒絕此申請'}
