@@ -1,3 +1,4 @@
+import { AdminHeaderContext } from '../../components/admin-header-context'
 import { ticketColumns } from './passport-name'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -25,7 +26,7 @@ const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:Omit<typeof event,'officeTables'> & {officeTables?:boolean;annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook }: { supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
+async function setup(scopes: string[] = [], assigned = false, summary:Omit<typeof event,'officeTables'> & {officeTables?:boolean;annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook, leading }: { leading?: HTMLElement; supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
   const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     guestPolicy: vi.fn(),
@@ -44,7 +45,8 @@ async function setup(scopes: string[] = [], assigned = false, summary:Omit<typeo
     operationsApi: { registrations, windows: supportsGuestPolicy ? windows : {...windows, guestPolicy:undefined} },
     refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
+  const router = <RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />
+  render(leading ? <AdminHeaderContext.Provider value={{leading,center:null,search:null}}>{router}</AdminHeaderContext.Provider> : router)
   if (admin) await click('返回活動總覽')
   if (!assigned) await click('報名排程與名單')
   return windows
@@ -582,6 +584,24 @@ it('keeps flight answers per person on the roster and original without enabling 
   await click('返回名冊')
   const restored = await screen.findAllByRole('button',{name:'查看整筆報名'})
   await waitFor(()=>expect(restored[2]).toHaveFocus())
+})
+
+it.each([false,true])('keeps annual recovery scoped when the shared header replaces roster settings, assigned=%s', async assigned => {
+  const summary={...event,annual:true,roomsEnabled:true,boundAnnualOffice:true,paused:true,stayLocked:false,globalAdmin:!assigned}
+  const api=await setup(['logistics'],assigned,summary,{leading:document.createElement('div')})
+  expect(await screen.findByText(/本場已全面暫停/)).toBeVisible()
+  expect(api.desk).not.toHaveBeenCalled()
+  expect(api.officeView).not.toHaveBeenCalled()
+  if (assigned) {
+    expect(screen.queryByRole('button',{name:'恢復原排程'})).toBeNull()
+    return
+  }
+  api.pause.mockResolvedValue({eventId:event.eventId,paused:false})
+  await click('恢復原排程')
+  expect(api.pause).not.toHaveBeenCalled()
+  await click('確認恢復原排程')
+  await screen.findByText(/已恢復原排程/)
+  expect(api.pause).toHaveBeenCalledExactlyOnceWith({eventId:event.eventId,controlVersion:event.controlVersion,authorityId:officeAuthority,paused:false},expect.any(AbortSignal))
 })
 
 it('restores a paused window without requesting the blocked roster', async () => {

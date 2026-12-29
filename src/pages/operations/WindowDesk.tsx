@@ -330,7 +330,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           </Modal.Dialog>
         </Modal.Container></Modal.Backdrop>
       </Modal>}
-      {event.paused ? <p role="status">{tr("本場已全面暫停，名單與補件暫不開放。")}</p> : <>
+      {event.paused ? <>
+        <p role="status">{tr("本場已全面暫停，名單與補件暫不開放。")}</p>
+        {useGlobalHeader && controlButtons && <div className="toolbar-actions">{controlButtons}</div>}
+      </> : <>
       {roomEnabled && (!modern||stay||basicOnly||!officeEnabled||data?.total===0) && <div className="toolbar-actions">
         <Button isDisabled={!stay} onPress={() => { setStay(false); switchDesk(false); notify('') }}>{tr("正式名單")}</Button>
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>{tr("同房需求")}</Button>
