@@ -179,7 +179,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       const {subjectId,revision}=person??{}
       const target=person && 'pendingFlightOptionId' in person ? flightLabel(person.pendingFlightOptionId) : undefined
       const current=person && 'flightOptionId' in person ? flightLabel(person.flightOptionId) : undefined
-      const operation=person?.state==='append_pending'?'追加家屬':person?.state==='cancel_pending' && state==='取消待審'?'取消報名':
+      const operation=entry?.hiddenCount?undefined:person?.state==='append_pending'?'追加家屬':person?.state==='cancel_pending' && state==='取消待審'?'取消報名':
         person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?tr('更改機票安排為{0}', tr(annualFlightLabel(target))):'改為自行購票':
         undefined
       const affected=people.filter(([other])=>other!==code &&
@@ -207,7 +207,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
           </div>}
       </>:<>
       {!onBusy && !cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
-      {!entry?.hiddenCount&&(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
+      {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['reject','approve'] as const).map(choice=><Button key={choice} variant={choice==='reject'?'secondary':'primary'} isDisabled={choice==='approve'&&!!person?.pendingStay&&roomDecision(person.pendingStay).blocked}
           onPress={()=>{verified(false);pick({subjectId,personRevision:revision,reapply:person?.state==='reapply_pending',cancelCode:operation==='取消報名'?code:undefined,
             label:name+'（'+code+'）'+tr("的")+tr(operation)});choose(choice)}}>
