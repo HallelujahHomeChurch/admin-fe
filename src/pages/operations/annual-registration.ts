@@ -21,9 +21,15 @@ type TargetRevision=Pick<Registration,'entryId'|'subjectId'|'revision'>
 export type Write='completeMissingLeg'|'start'|'draft'|'finish'|'abandon'
 export type Save=(action:Write,person:Registration,form?:TicketForm,operationId?:string)=>Promise<Registration>
 
+export function canRegisterInOffice(p:Registration){
+  return p.group===undefined&&p.canRegister&&p.progress!=='purchased'&&p.mode!=='review'
+}
+
 export function actionLabel(p?:Registration){
-  if((p?.canEdit||p?.canAddLeg)&&p.mode!=='review')return '編輯機票'
-  if(!p?.canRegister||p.progress==='purchased'||p.mode==='review')return
+  if(!p||p.mode==='review')return
+  if(p.group!==undefined)return p.progress==='purchased'&&p.canEdit?'編輯機票':undefined
+  if(p.canEdit||p.canAddLeg)return '編輯機票'
+  if(!canRegisterInOffice(p))return
   if(p.hasDraft||p.legs?.length)return '繼續登記'
   return p.mode==='office'?'開始訂票':'登記機票'
 }
@@ -77,7 +83,8 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       for(const row of next.rows as Registration[]){
         if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCompleteMissingLeg!=null&&typeof row.canCompleteMissingLeg!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
-      if(action==='exportSelected' && (next.rows as Registration[]).some(p=>p.restriction || !actionLabel(p)))throw Error()
+      if(action==='exportSelected' && (next.rows as Registration[]).some(p=>p.restriction||p.mode==='review'||
+        !(p.canEdit||p.canAddLeg||p.canRegister&&p.progress!=='purchased')))throw Error()
       return next
     }catch(e){
       if(!controller.signal.aborted){

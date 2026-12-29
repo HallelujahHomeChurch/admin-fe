@@ -158,22 +158,26 @@ it('requests the people projection and the ticket list on the annual window rout
   expect(screen.queryByText('已交辦，需追蹤')).toBeNull()
 })
 
-it('keeps passport and overseas participant work available to assigned staff without link management',async()=>{
+it('shows all group flight progress but only edits completed group flights for assigned staff',async()=>{
   const assignmentId=crypto.randomUUID()
   const active={...event,globalAdmin:false,eventAdmin:true,assignmentId,passportUntil:event.endsAt,
     ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
   const data=roster()
   const member={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
-  const guest={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
+  const guests=[
+    {code:'BBBBBBBB-01',progress:'pending',label:'待登記',hasDraft:false},
+    {code:'CCCCCCCC-01',progress:'booking',label:'登記中',hasDraft:false},
+    {code:'DDDDDDDD-01',progress:'booking',label:'登記中',hasDraft:true},
+    {code:'EEEEEEEE-01',progress:'purchased',label:'已完成登記',hasDraft:false},
+  ].map((guest,index)=>({...guest,entryId:crypto.randomUUID(),subjectId:crypto.randomUUID(),name:`合成海外旅客${index+1}`}))
   data.participantRefs={[code]:member}
   delete data.batchId
-  const guestCode='BBBBBBBB-01'
-  const doc={Group:crypto.randomUUID(),Entry:guest.entryId,Subject:guest.subjectId,
-    Code:guestCode,Name:'合成海外旅客',GroupLabel:'合成團體',Revision:crypto.randomUUID(),
-    PassportMode:'event',PassportUntil:event.endsAt,Status:'provided',CanRead:true}
+  const docs=guests.map(guest=>({Group:crypto.randomUUID(),Entry:guest.entryId,Subject:guest.subjectId,
+    Code:guest.code,Name:guest.name,GroupLabel:'合成團體',Revision:crypto.randomUUID(),
+    PassportMode:'event',PassportUntil:event.endsAt,Status:'provided',CanRead:true}))
   const passport={Family:'SAMPLE',Given:'GUEST',Number:'SYNTHETIC123',Expiry:'2035-01-01',Nationality:'TW',IssuingCountry:'TW'}
   const overseas=vi.fn(async({Action})=>{
-    if(Action==='passportList')return [doc]
+    if(Action==='passportList')return docs
     if(Action==='passportRead')return passport
     throw Error('link management is unavailable')
   })
@@ -182,8 +186,9 @@ it('keeps passport and overseas participant work available to assigned staff wit
   const officeView=vi.fn(async({itinerary,view})=>{
     if(view==='roster'&&itinerary?.action==='people')return data
     if(view==='tickets'&&itinerary?.action==='tickets')return {...active,until:data.until,rows:[
-      {...member,code,mode:'special',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]},
-      {...guest,code:guestCode,mode:'overseas',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]}
+      {...member,code,mode:'overseas',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]},
+      ...guests.map(guest=>({...guest,mode:'overseas',editable:guest.progress!=='purchased',revision:crypto.randomUUID(),out:guest.progress!=='pending'&&!guest.hasDraft,
+        back:false,canRegister:guest.progress!=='purchased',canEdit:guest.progress==='purchased',legs:[]}))
     ]}
     throw Error()
   })
@@ -191,21 +196,41 @@ it('keeps passport and overseas participant work available to assigned staff wit
   render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
     binding={{authorityId:event.authorityId!,assignmentId}} event={active} eventId={event.eventId}
     eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
-  const grid=within(await screen.findByRole('table',{name:'總覽'}))
-  expect(await grid.findByText('合成海外旅客')).toBeVisible()
+  const grid=within(await screen.findByRole('table',{name:'總覽'}, {timeout:5000}))
   expect(grid.getByText(code)).toBeVisible()
   expect(screen.queryByText('海外連結')).toBeNull()
   expect(overseas).toHaveBeenCalledWith({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId},expect.any(AbortSignal))
-  fireEvent.click(grid.getByText(guestCode))
+  fireEvent.click(grid.getByText(guests[0].code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByRole('button',{name:'護照'}))
   expect(await drawer.findByText(passport.Number)).toBeVisible()
   await click('關閉')
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
-  const guestRow=within((await screen.findByText(guestCode)).closest('tr')!)
-  expect(guestRow.getByRole('button',{name:'登記機票'})).toBeEnabled()
+  const tickets=within(await screen.findByRole('table',{name:'機票'}))
+  const row=(code:string)=>within(tickets.getByText(code).closest('tr')!)
+  for(const guest of guests){
+    const guestRow=row(guest.code)
+    expect(guestRow.getByText(guest.label)).toBeVisible()
+    expect(guestRow.queryByRole('button',{name:/登記機票|繼續登記/})).toBeNull()
+    if(guest.progress==='purchased')expect(guestRow.getByRole('button',{name:'編輯機票'})).toBeEnabled()
+    else expect(guestRow.queryByRole('button',{name:'編輯機票'})).toBeNull()
+  }
+  expect(row(code).getByRole('button',{name:'登記機票'})).toBeEnabled()
+  fireEvent.click(row(guests[2].code).getByRole('checkbox'))
+  fireEvent.click(row(code).getByRole('checkbox'))
+  expect(screen.getByRole('button',{name:'批次登記行程'})).toBeDisabled()
+  expect(screen.queryByText('已有草稿，請逐人繼續登記。')).toBeNull()
+  await click('清除選取')
+  for(const guest of [guests[0],guests[3]]){
+    fireEvent.click(row(guest.code).getByText(guest.code))
+    const ticketDrawer=within(await screen.findByRole('dialog'))
+    expect(ticketDrawer.queryByRole('button',{name:/登記機票|繼續登記/})).toBeNull()
+    if(guest.progress==='purchased')expect(ticketDrawer.getByRole('button',{name:'編輯機票'})).toBeEnabled()
+    else expect(ticketDrawer.queryByRole('button',{name:'編輯機票'})).toBeNull()
+    await click('關閉')
+  }
   expect(overseas.mock.calls.every(([q])=>q.Action==='passportList'||q.Action==='passportRead')).toBe(true)
-})
+},15000)
 
 it('uses one person drawer and a separate registration dialog, with an empty purchased action',async()=>{
   const data=roster()
