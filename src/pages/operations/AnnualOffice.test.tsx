@@ -133,6 +133,87 @@ it('explains unavailable actions and distinguishes existing drafts',()=>{
   }
 })
 
+const second='BBBBBBBB-01'
+async function auditSetup(jump=false,expired=false){
+  const a=person(code),b=person(second)
+  a[2]='取消待審';a[4]='';b[1]='乙合成';b[2]='重新報名待審';b[4]=''
+  const table=roster([a,b])
+  const ref=()=>({entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()})
+  table.participantRefs={[code]:ref(),[second]:ref()}
+  table.stays={[code]:{choice:'office',entryId:table.participantRefs[code].entryId},[second]:{choice:'office',entryId:table.participantRefs[second].entryId}}
+  const active={...event,ticketRegistrationEnabled:true,ticketDeskEnabled:true,itineraryEnabled:true}
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const api={officeView:async()=>({...event,until:table.until,rows:[code,second].map(c=>({...table.participantRefs![c],code:c,mode:'review',revision:crypto.randomUUID(),progress:'pending',canRegister:false,canEdit:false,editable:false,out:false,back:false,legs:[]}))}), query:async()=>({rows:[active]})} as unknown as WindowProps['api']
+  const original=vi.fn()
+  render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    position={jump?{jump:{code:second,expires:Date.now()+(expired?-1:60000)}}:{}}
+    verify={fn=>fn()} original={original} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const grid=within(await screen.findByRole('table',{hidden:jump}))
+  if(!jump)expect(grid.getByText(code)).toBeVisible()
+  if(!jump)expect(grid.getByText(second)).toBeVisible()
+  return {grid,original}
+}
+
+it('opens live application review from the modern roster',async()=>{
+ const {grid,original}=await auditSetup()
+ expect(grid.getByText('取消待審')).toBeVisible()
+ expect(grid.getByText('重新報名待審')).toBeVisible()
+ fireEvent.click(grid.getByText(code))
+ fireEvent.click(await screen.findByRole('button',{name:'審核申請'}))
+ await waitFor(()=>expect(original).toHaveBeenCalledWith(expect.any(String),code,false))
+})
+it('locates the fee exception by exact code',async()=>{
+ await auditSetup(true)
+ expect(await screen.findByRole('dialog')).toHaveTextContent(second)
+})
+it('retains checked travelers across searches',async()=>{
+ await auditSetup()
+ fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+ const input=screen.getByPlaceholderText('姓名、編號或訂位代號')
+ const find=(value:string)=>fireEvent.change(input,{target:{value}})
+ find(code)
+ fireEvent.click(await screen.findByRole('checkbox',{name:'合成同名'}))
+ expect(screen.getByText(/已選 1 人/)).toBeVisible()
+ find(second)
+ expect(screen.getByText('目前篩選外 1 人')).toBeVisible()
+ find('')
+ expect(screen.getByRole('checkbox',{name:'合成同名'})).toBeChecked()
+ find(second)
+ fireEvent.click(screen.getByRole('checkbox',{name:'乙合成'}))
+ find('')
+ expect(screen.getByRole('checkbox',{name:'合成同名'})).toBeChecked()
+ expect(screen.getByRole('checkbox',{name:'乙合成'})).toBeChecked()
+ expect(screen.getByText(/已選 2 人/)).toBeVisible()
+ fireEvent.click(screen.getByText('查看已選'))
+ fireEvent.click(screen.getAllByRole('button',{name:'移除'})[1])
+ expect(screen.getByRole('checkbox',{name:'乙合成'})).not.toBeChecked()
+ expect(screen.getByRole('checkbox',{name:'合成同名'})).toBeChecked()
+})
+
+it('rejects an expired fee link without opening a person',async()=>{
+ await auditSetup(true,true)
+ expect(await screen.findByText('無法定位此人，請重新核對報名編號。')).toBeVisible()
+ expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('limits same-name cancellation decisions to the selected modern subject',async()=>{
+  const table=roster([person(code),person('AAAAAAAA-02')])
+  const id=entryId(code)
+  table.stays=Object.fromEntries(table.rows.map(([c])=>[c,{choice:'office',entryId:id}]))
+  table.rows.forEach(row=>{row[2]='取消待審'})
+  const participants=[1,2].map(position=>({position,state:'cancel_pending',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}))
+  const entry={entryId:id,entryVersion:crypto.randomUUID(),state:'confirmed',mode:'live',participants}
+  const decide=vi.fn().mockResolvedValue(entry)
+  const done=vi.fn()
+  render(<WindowApplication api={{desk:async()=>({rows:[entry],total:1}),decide} as unknown as WindowProps['api']}
+    binding={{authorityId:event.authorityId}} table={table} entryId={id} selectedCode={code} expectedSubject={participants[0].subjectId}
+    close={vi.fn()} done={done} failed={vi.fn()} onBusy={vi.fn()}/>)
+  fireEvent.click(await screen.findByRole('button',{name:'核准取消報名'}))
+  fireEvent.click(screen.getByRole('button',{name:'確認核准取消報名'}))
+  await waitFor(()=>expect(done).toHaveBeenCalledWith([code]))
+  expect(decide.mock.calls[0][0]).toMatchObject({entryId:id,entryVersion:entry.entryVersion,subjectId:participants[0].subjectId,personRevision:participants[0].revision})
+})
+
 it('requests the people projection and the ticket list on the annual window route',async()=>{
   const active={...event,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
   const data=roster()

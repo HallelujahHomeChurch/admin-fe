@@ -556,7 +556,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         verify={access.verify} original={(id,code,tools)=>open({id,code,tools})}
         application={entry?{busy:applicationBusy,close:()=>open(undefined),content:
           <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
-            toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
+            expectedSubject={event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
             failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
         }:undefined} reviewRooms={reviewRooms}
         download={download?()=>void run('download'):undefined} workbook={rosterWorkbook} hide={clear}
