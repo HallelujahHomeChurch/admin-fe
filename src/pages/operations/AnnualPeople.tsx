@@ -431,7 +431,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         </PersonPanel.Provider>
       </TicketRoster.Provider>
     </RegistrationTools.Provider>
-    {tickets&&checked.length>0&&<div className="annual-bulk-bar" role="region" aria-label={tr('批次操作')}>
+    {tickets&&checked.length>0&&<div className="annual-bulk-bar" data-multiple={checked.length>1} role="region" aria-label={tr('批次操作')}>
       <strong>{tr('已選 {0} 人',checked.length)}</strong>
       {outside>0&&<span>{tr('目前篩選外 {0} 人',outside)}</span>}
       <details><summary>{tr('查看已選')}</summary>
@@ -511,12 +511,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
           else if(dismiss(undefined,true))restore()
         }}/>}
       {application?application.content:<div className="person-file">
+        {person.row&&<StatusBadge tone={waiting(person)?'warning':'neutral'}>{tr(person.cells.報名)}</StatusBadge>}
         <small>{[person.code,person.group].filter(Boolean).join(' · ')}</small>
         <nav aria-label={tr('個人分類')}>{tabs.filter(k=>k==='個人'||k==='護照'&&documents||k==='機票'&&enabled).map(k=><button key={k} aria-current={section===k?'page':undefined} disabled={busy} onClick={()=>choose(k)}>{tr(k)}</button>)}</nav>
         <div className="person-detail" key={section} ref={panel}>
           {section==='個人'&&<>
             {person.row&&<div className="person-review">
-              <strong>{tr(person.cells.報名)}</strong>
               {canOpen&&(actionable||person.row[2]==='已核准')&&<Button isDisabled={busy||!!draft.text.trim()}
                 onPress={()=>verify(()=>original(reviewRef.entryId,person.code,!actionable))}>
                 {tr(actionable?'審核申請':'代辦與補正')}

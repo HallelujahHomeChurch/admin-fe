@@ -149,6 +149,8 @@ export function WindowApplication({api,table,review,entryId,selectedCode,expecte
     {!single&&!!people.length&&<h3>{tr("{0} · 報名明細 · 共 {1} 人", applicant && applicant !== '-' && applicant !== '資料待確認' ? applicant : receipt, people.length)}</h3>}
     {selectedMember&&!onBusy&&<p>{tr('報名表編號')} {receipt} · {tr('目前選取的成員')} {selectedCode}</p>}
     {selectedMember&&annualRoomManagement&&people.length>1&&<p>{tr('同單不代表同房。正式房號請逐晚核對。')}</p>}
+    {single&&selectedMember&&!decision&&people[0][2]==='取消待審'&&
+      <div className="annual-cancel-summary"><small>{selectedCode}</small><h3>{tr('取消待審')}</h3></div>}
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))
       const {subjectId,revision}=person??{}
