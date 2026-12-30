@@ -4,6 +4,7 @@ import { createContext, type ReactNode, type RefObject } from 'react'
 import type { Passenger } from './ticket-tools'
 
 export const RegistrationTools=createContext<{
+  flightsSaved?:()=>void
   setLoading?:(loading:boolean)=>void
   setActions?:(items:DeskAction[])=>void
   tickets:boolean

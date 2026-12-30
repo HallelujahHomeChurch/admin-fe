@@ -33,11 +33,11 @@ function detailFor(person:{name:string;code:string;state:string;englishName?:str
   const status=({ready:'可訂票',assigned:'已交辦',issued:'已出票'} as Record<string,string>)[person.state]
   return {...desk,rows:[person],details:[[person.code,person.name,'TEST','NAME','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',status]]}
 }
-async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement){
+async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement,segments=false){
   const cooldowns:{ticketDesk?:number}={}
   const profile={id:crypto.randomUUID(),permissions:[],roles:[],annualDesk:true}
   const challenge=vi.fn(async()=>crypto.randomUUID())
-  const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(desk)}
+  const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(segments?{...desk,flightSegments:[],usedSegments:[]}:desk)}
   vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',profile,
     refreshProfile:vi.fn().mockResolvedValue(profile),api:{registrationOffice:{challenge}},operationsApi:{windows,registrations:{}}} as unknown as ReturnType<typeof useAuth>)
   const child=<TicketDesk api={windows as never} event={event as never} back={vi.fn()}/>
@@ -52,6 +52,25 @@ async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement){
   await screen.findByText('合成甲')
   return {...windows,challenge,unmount,profile,cooldowns}
 }
+it('adds a single return flight in one submission and stays inside the drawer',async()=>{
+  const slot=document.createElement('div')
+  const api=await setup(false,true,slot,true)
+  fireEvent.click(within(slot).getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  fireEvent.click(panel.getByRole('button',{name:'新增回程'}))
+  for(const [label,value] of Object.entries({'航班號碼':'MH366','回程日期':'2027-04-08','回程時間':'14:00'}))
+    fireEvent.change(panel.getByLabelText(label),{target:{value}})
+  expect(panel.getByLabelText('航空公司')).toHaveValue('馬來西亞航空')
+  const token=crypto.randomUUID()
+  const segment={direction:'back',flight:'MH366',route:'KUL-TPE',zone:'Asia/Kuala_Lumpur',date:'2027-04-08',time:'14:00',airline:'馬來西亞航空'}
+  api.officeView.mockResolvedValueOnce({...desk,flightPreview:{token,affected:166,locked:0,unassigned:0}})
+    .mockResolvedValueOnce({...desk,flightSegments:[{...segment,id:crypto.randomUUID(),default:true}],usedSegments:[]})
+  fireEvent.click(panel.getByRole('button',{name:'新增航班'}))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'applyFlight',previewToken:token,flightChange:{kind:'saveSegment',segment}})
+  expect(within(screen.getByRole('dialog',{name:'管理航班'})).getByText('MH366')).toBeVisible()
+  expect(screen.queryByText(/166/)).toBeNull()
+})
 it('adds a mixed itinerary inside the drawer using a validated preview and fresh authorization',async()=>{
   const slot=document.createElement('div')
   const api=await setup(false,true,slot)

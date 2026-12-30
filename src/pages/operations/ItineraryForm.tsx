@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Field, Input } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { useStaffCopy } from '../../preferences/staff-copy'
-import type { GroupFlight } from './ticket-flight'
+import {presetLeg,type GroupFlight} from './ticket-flight'
 import { cleanLeg, commonDirections, journeyIssue, legIssue, type Change, type Leg, type Traveler } from './itinerary'
 import { today } from './fees/statement'
 import { TicketLegFields, TicketPlatform } from './TicketSelectors'
@@ -40,8 +40,8 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
   const allowed = batch ? commonDirections(people) : directions
   const [selected, setSelected] = useState<Leg['direction'][]>(() => allowed.slice(0, 1))
   const [legs, setLegs] = useState<Record<Leg['direction'], Leg>>(() => ({
-    out: initialLeg('out', batch ? undefined : people[0].legs?.find((l) => l.direction === 'out')),
-    back: initialLeg('back', batch ? undefined : people[0].legs?.find((l) => l.direction === 'back')),
+    out: initialLeg('out', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'out')) ?? presetLeg('out',presets,people)),
+    back: initialLeg('back', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'back')) ?? presetLeg('back',presets,people)),
   }))
   const [refs, setRefs] = useState<Record<string, { bookingCode: string; ticketNumber: string }>>(
     () => {

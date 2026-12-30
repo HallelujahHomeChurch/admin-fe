@@ -1,3 +1,4 @@
+import {carriers} from './flight-options'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PlaneLanding, PlaneTakeoff, Plus, Plane, Ellipsis } from 'lucide-react'
 import { changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
@@ -6,24 +7,15 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState } from 'react'
 
 const flightFields={outRoute:'去程航線',outDate:'去程日期',outTime:'去程時間',outZone:'去程時區',outFlight:'去程航班',backRoute:'回程航線',backDate:'回程日期',backTime:'回程時間',backZone:'回程時區',backFlight:'回程航班'}
-// Local copies of https://www.gstatic.com/flights/airline_logos/70px/{code}.png.
-const carriers = [
-  {code:'CI', name:'中華航空', out:['CI721'], back:['CI722']},
-  {code:'JX', name:'星宇航空', out:['JX725'], back:['JX726']},
-  {code:'BR', name:'長榮航空', out:['BR217','BR227'], back:['BR218','BR228']},
-  {code:'MH', name:'馬來西亞航空', out:['MH367'], back:['MH366']},
-  {code:'AK', name:'亞洲航空', out:['AK177','AK179'], back:['AK176','AK178']},
-  {code:'OD', name:'峇迪航空', out:['OD699'], back:['OD698']},
-]
 
-export function Airline({number}:{number?:string}){
+export function Airline({number,name}:{number?:string;name?:string}){
   const tr=useStaffCopy()
   const code=number?.trim().toUpperCase().match(/^([A-Z0-9]{2})\s*\d/)?.[1]
   const carrier=carriers.find(item=>item.code===code)
-  if(!carrier)return number?<Plane size={18} aria-hidden/>:null
+  if(!carrier)return number?<span className="flight-airline"><Plane size={18} aria-hidden/>{name}</span>:null
   return <span className="flight-airline">
     <img width="24" height="24" src={new URL(`../../assets/airlines/${carrier.code}.png`, import.meta.url).href} alt=""/>
-    {tr(carrier.name)}
+    {name&&name!==carrier.name?name:tr(carrier.name)}
   </span>
 }
 

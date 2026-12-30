@@ -42,3 +42,26 @@
 .annual-flight-manager .flight-editor footer{margin:0;padding-block:12px calc(12px + env(safe-area-inset-bottom))}
 @media(max-width:380px){.flight-editor fieldset{gap:8px}.flight-editor input:not([type=checkbox]){padding-inline:5px}}
 .annual-window .ticket-work>.booking-query:has(.annual-find){border-start-end-radius:0}
+.segment-manager{display:grid;gap:24px;min-width:0;padding-block:4px 24px}
+.annual-sheet .segment-manager section{margin:0;min-width:0}
+.segment-heading,.segment-heading h3,.segment-row,.segment-summary{display:flex;align-items:center;gap:8px}
+.segment-heading{justify-content:space-between;padding:3px 6px 3px 14px;background:var(--admin-surface-well);border-radius:var(--admin-radius-md)}
+.segment-heading h3,.annual-flight-manager h3,.flight-review h3{margin:0;font-size:1rem;font-weight:650}
+.segment-heading svg{color:var(--admin-primary-text)}
+.segment-row{padding:14px 0 14px 10px}
+.segment-row+.segment-row{border-top:1px solid var(--admin-border)}
+.segment-row>div:first-child{min-width:0;flex:1}
+.segment-row button,.segment-heading button{min-height:44px;min-width:44px}
+.segment-summary{justify-content:space-between;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.segment-summary>div:first-child{min-width:0}
+.segment-summary>div:last-child{text-align:end;flex:none}
+.segment-summary>div:last-child strong{font-size:18px}
+.segment-summary .flight-airline{margin-inline-end:4px}
+.segment-summary small{display:block;color:var(--hhc-text-muted);font-size:13px;margin-top:3px}
+.segment-date{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.flight-editor .segment-summary,.flight-review .segment-summary{padding:14px;background:var(--admin-surface-well);border-radius:var(--admin-radius-md)}
+@media(max-width:420px){
+  .segment-summary .flight-airline{display:flex;margin:0 0 4px}
+  .segment-summary>div:last-child{align-self:end}
+  .segment-row{padding-inline-start:2px;gap:2px}
+}
