@@ -28,6 +28,8 @@ const n=41
 document.documentElement.lang='zh-Hant'
 const event={eventId:uid(),eventVersion:uid(),authorityId:uid(),title:'2027 年會',annual:true,endsAt:new Date(Date.now()+86400000).toISOString(),officeTables:true,liveCount:n,globalAdmin:true,paused:false,ticketRegistrationEnabled:true,ticketDeskEnabled:true,itineraryEnabled:true}
 const rows=Array.from({length:n},(_,i)=>[(i+1).toString(16).padStart(8,'0').toUpperCase()+'-01','測試'+(i+1),'已核准',(i+1)%8?'請辦公室協助訂票':'自行安排','',...Array(5).fill('-'),'1990-05-12','-','-','-'])
+rows[1][1]='歐陽小明'
+rows[2][1]=rows[22][1]='測試同名'
 const refs=Object.fromEntries(rows.map(([c])=>[c,{entryId:c.slice(0,8).toLowerCase()+'-'+uid().slice(9),subjectId:uid()}]))
 const table={...event,view:'roster',headers:['報名編號','姓名','報名狀態','購票方式','目前補件狀態','家庭同行','首次參加','手機','Email','性別','生日','送件時間（台灣）','報名時回答（護照效期）','報名時回答（英文姓名）'],rows,participantRefs:refs,batchId:uid(),until:new Date(Date.now()+600000).toISOString()}
 const group={id:uid(),version:uid(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}

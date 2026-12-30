@@ -39,6 +39,11 @@
 .studio-modal .hhc-dialog__body{min-height:0;overflow:auto;overscroll-behavior:contain}
 .admin-content:has(.annual-window--header-integrated){grid-template-columns:minmax(0,1fr)}
 .admin-header-center .annual-header-tabs .annual-tabs{justify-content:safe center}
+@media(max-width:640px){
+  .admin-header-center .annual-header-tabs .annual-tabs{gap:0}
+  .admin-header-center .annual-header-tabs .annual-tabs button{flex:1 0 auto;justify-content:center}
+  .admin-header-center .annual-header-tabs .annual-tabs button[aria-current]{color:var(--admin-primary-text);background:var(--admin-primary-soft);font-weight:700}
+}
 @media(max-width:374px){
   .admin-header-center .annual-header-tabs .annual-tabs:lang(en){gap:6px}
   .admin-header-center .annual-header-tabs .annual-tabs:lang(en) button{font-size:.875rem}

@@ -42,6 +42,17 @@ try {
       if(!auxiliary){
         const offset=await frame.locator('.hhc-data-table-frame__body').evaluate(el=>el.scrollLeft)
         assert.equal(offset,0,width+' '+tab+' should open at the first column')
+        const names=frame.locator('tbody .annual-name')
+        assert.equal(await names.first().locator('small').isVisible(),width>640,tab+' unique code')
+        assert.ok(await names.nth(2).locator('small').isVisible(),tab+' same name on another page')
+        if(width<=640){
+          const cell=await names.nth(1).evaluate(el=>[el.parentElement.offsetWidth,el.offsetHeight])
+          assert.deepEqual(cell,[72,44],tab+' four-character name')
+          assert.equal((await frame.locator('thead').boundingBox()).height,45,tab+' mobile header')
+          assert.equal((await frame.locator('footer').boundingBox()).height,49,tab+' mobile footer')
+          const tabs=await page.locator('.annual-tabs').evaluate(el=>[...el.children].map(b=>b.offsetWidth))
+          assert.ok(Math.min(...tabs)>=44&&Math.max(...tabs)-Math.min(...tabs)<=1,tab+' equal tap areas')
+        }
       }
       if(tab==='機票'||tab==='費用'){
         const context=width+' '+tab
@@ -76,7 +87,7 @@ try {
             await body.evaluate(el=>el.scrollLeft=el.scrollWidth)
             const row=frame.locator('tbody tr').first()
             const pinned=await row.locator('td').nth(1).boundingBox()
-            const start=await row.getByRole('button',{name:'開始訂票'}).boundingBox()
+            const start=await row.getByRole('button',{name:'登記機票'}).boundingBox()
             assert.ok(start.x>=pinned.x+pinned.width&&start.x+start.width<=width,context+' reachable past pinned name')
           }
         }
