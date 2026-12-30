@@ -2192,7 +2192,7 @@ it.each([375,1280])('matches each home separately in the registered overview at 
 })
 
 it('revokes the connected workbook after hiding a nonempty roster',async()=>{
-  const active={...event,workingRosterEnabled:true}
+  const active={...event,workingRosterEnabled:true as const}
   const query=vi.fn().mockResolvedValue({rows:[active]})
   const api={officeView:vi.fn().mockResolvedValue(roster()),officeDownload:vi.fn(),query} as unknown as WindowProps['api']
   const annualWorkbook=vi.fn().mockResolvedValue({state:'connected',canManage:true,sheetUrl:'https://docs.google.com/spreadsheets/d/test_123/edit'})
