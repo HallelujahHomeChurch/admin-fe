@@ -1,3 +1,6 @@
+import { annualPage } from './annual-table-size'
+import { AnnualTable, AnnualTableToolbar } from './AnnualTable'
+import { AnnualPagination } from './AnnualPagination'
 import { AnnualLoading, AnnualMore, AnnualReturn } from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
@@ -7,7 +10,7 @@ import {useEffectEvent} from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
-import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, Modal, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { FeeEntry } from './fees/entry'
 import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
@@ -75,6 +78,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [feeMode,setFeeMode]=useState<'office'|'legacy'>()
   const annualFees=feeMode==='office'
+  const [page, go] = useState(1)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [sort, setSort] = useState<{ key: 'title' | 'dates' | 'window' | 'liveCount' | 'status'; direction: SortDirection } | null>(null)
@@ -242,11 +246,12 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         status: phases.indexOf(item.phase),
       })[sort.key], sort.direction, tr.locale)
     : filtered
+  const { pages, current, rows } = annualPage(matches ?? [], page)
   const sortHeader = (key: 'title' | 'dates' | 'window' | 'liveCount' | 'status', label: string, className?: string, firstDirection: SortDirection = 'asc') => (
     <SortableColumnHeader
       className={className}
       direction={sort?.key === key ? sort.direction : undefined}
-      onSort={() => setSort(current => nextSort(current, key, firstDirection))}
+      onSort={() => { go(1); setSort(current => nextSort(current, key, firstDirection)) }}
     >
       {label}
     </SortableColumnHeader>
@@ -288,8 +293,8 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           {c.status === 'scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結訂票")} {String(c.pendingBookings)} {tr("人")}</>}
         </p>)}</div>}
         {!pending && !list.length && <p className="schedule-empty">{tr(annualFees ? "本場名單已關閉，可在保存期限內繼續核對年會費用。" : "尚無排程。")}</p>}
-        {!pending && list.length > 0 && <div className="annual-query schedule-query">
-          <AnnualSearch sharedSearch label={tr('搜尋場次')} placeholder={tr('搜尋場次')} value={search} onValueChange={setSearch} />
+        {!pending && list.length > 0 && <AnnualTableToolbar className="schedule-query">
+          <AnnualSearch sharedSearch label={tr('搜尋場次')} placeholder={tr('搜尋場次')} value={search} onValueChange={value => { go(1); setSearch(value) }} />
           <div className="schedule-filter-chips" role="group" aria-label={tr('場次狀態')}>
             {filterOptions.map(opt => (
               <button
@@ -297,18 +302,18 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
                 type="button"
                 className="schedule-filter-chip"
                 aria-pressed={status === opt.id}
-                onClick={() => setStatus(opt.id)}
+                onClick={() => { go(1); setStatus(opt.id) }}
               >
                 <span>{opt.label}</span>
                 <b className="schedule-filter-count">{opt.count}</b>
               </button>
             ))}
           </div>
-          {(search || status) && <Button variant="ghost" size="sm" onPress={() => { setSearch(''); setStatus('') }}>{tr('清除條件')}</Button>}
-        </div>}
+          {(search || status) && <Button variant="ghost" size="sm" onPress={() => { go(1); setSearch(''); setStatus('') }}>{tr('清除條件')}</Button>}
+        </AnnualTableToolbar>}
         {!!list.length && !matches?.length && <p className="schedule-empty" role="status">{tr('沒有符合條件的場次。')}</p>}
-        {!!matches?.length && <DataTableFrame className="schedule-table-frame">
-          <table className="data-table schedule-table">
+        {!!matches?.length && <AnnualTable frameClass="schedule-table-frame" className="schedule-table" aria-label={tr('報名排程與名單')}
+          footer={<AnnualPagination page={current} totalPages={pages} countLabel={tr('{0} 筆', matches.length)} onPageChange={go}/>}>
             <thead>
               <tr>
                 {sortHeader('title', tr('活動名稱'))}
@@ -320,7 +325,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
               </tr>
             </thead>
             <tbody>
-              {matches.map(item => {
+              {rows.map(item => {
                 const editable = !assigned && !memory?.pending.has(item.eventId) && canEdit(item)
                 const copyable = !assigned && !memory?.pending.has(item.eventId) && canCopy(item)
                 const binding = !assigned && item.globalAdmin && registrationId(item.authorityId)
@@ -356,8 +361,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
                 </tr>
               })}
             </tbody>
-          </table>
-        </DataTableFrame>}
+        </AnnualTable>}
         {bindingItem && <Modal
           isOpen
           onOpenChange={open => { if (!open) setBindingItem(undefined) }}

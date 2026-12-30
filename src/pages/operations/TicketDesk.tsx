@@ -1,3 +1,6 @@
+import {annualPage} from './annual-table-size'
+import {AnnualTableToolbar} from './AnnualTable'
+import {AnnualPagination} from './AnnualPagination'
 import {progressLabels} from './ticket-progress'
 import { type DeskAction, AnnualLoading,AnnualMore,AnnualRefresh } from './AnnualControls'
 import { MessageSquare, Plane } from 'lucide-react'
@@ -21,7 +24,7 @@ import { legs } from './fees/ledger'
 import { downloadTickets, legStatus, passengerPassportParts, worksheetStatus, states, ticketProgress, type Passenger } from './ticket-tools'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { Button, PaginationBar, Checkbox, Select } from '@hallelujahhomechurch/ui'
+import { Button, Checkbox, Select } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useAuth } from '../../auth/auth-context'
 import { useDeskAccess } from './useOfficeAccess'
@@ -451,18 +454,13 @@ function PassengerDocument({person,read,confirmName,children}:{person:Passenger;
   </section>
 }
 type QueueProps={compact:boolean;refreshList?:()=>void;clearList:()=>void;readDetail:ReadDetail;busy:boolean;renewing:boolean;notice:string;capture:React.Ref<()=>void>;recheckRow?:Props['recheckRow'];preview?:Command;resumeActions?:React.ReactNode;operationScope:string;start?:string;position?:ViewPosition;remember:(p:ViewPosition)=>void;restore?:DraftFields;draftKey:string;initialEdit?:Purchase|null;reconciled:boolean;selectedCodes:string[];desk:Result;focusCode?:string;person?:string;manager:boolean;allowExport?:boolean;run:(c:Command,shortcut?:Purchase|null,rejected?:TicketDraft)=>void;verify:(f:()=>void,delay?:number)=>void}
-function MobileTicketActions({publish,flight,report,open,reconcile}:{
-  publish:(items:DeskAction[])=>void;flight?:string;report?:string;open:()=>void;reconcile:()=>void
-}){
-  const latest=useRef({open,reconcile})
-  useLayoutEffect(()=>{latest.current={open,reconcile}})
+function ReportAction({publish,label,run}:{publish:(items:DeskAction[])=>void;label:string;run:()=>void}){
+  const latest=useRef(run)
+  useLayoutEffect(()=>{latest.current=run})
   useLayoutEffect(()=>{
-    publish([
-      ...(flight?[{id:'flights',label:flight,run:()=>latest.current.open()}]:[]),
-      ...(report?[{id:'reconcile',label:report,run:()=>latest.current.reconcile()}]:[]),
-    ])
+    publish([{id:'reconcile',label,run:()=>latest.current()}])
     return ()=>publish([])
-  },[publish,flight,report])
+  },[publish,label])
   return null
 }
 
@@ -473,7 +471,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const tools=useContext(RegistrationTools)
   const panel=useContext(PersonPanel)
   const [receiptCode,showReceipt]=useState<string>()
-  const {columns:visibleColumns,controls,showColumns,dialog}=useTicketColumns()
+  const {columns:visibleColumns,columnLabel,showColumns,dialog}=useTicketColumns()
   const [accounts,showAccounts]=useState(false)
   const flightPanel=useRef<HTMLDivElement>(null)
   const [managing,manage]=useState(false)
@@ -495,7 +493,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const [records,setRecordOnly]=useState(false)
   const recordOnly=panel?.recordOnly??records
   const [expanded,expand]=useState<string|undefined>(start)
-  const grid=useRef<HTMLDivElement>(null)
+  const grid=useRef<HTMLTableElement>(null)
   const [scope,filter]=useState(position?.scope??'全部')
   const [sort,order]=useState(position?.sort==='英文名字'?'護照英文姓':position?.sort??'編號')
   const [direction,setDirection]=useState<SortDirection>(position?.direction??'asc')
@@ -569,15 +567,13 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       ...(byCode.get(r.code)??[]).flatMap(({purchase:p,line:l})=>[p.ref,p.platform,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode]),...(desk.notes??[]).filter(n=>n.code===r.code).map(n=>n.text)]
     .some(v=>v?.toLowerCase().includes(query))),values,direction,tr.locale)
   const results=matching.filter(filters[scope]??filters['全部'])
-  const pages=Math.max(1,Math.ceil(results.length/20))
-  const current=Math.min(page,pages)
+  const {pages,current,rows:visible}=annualPage(results,page)
   const ticketPosition=roster?.ticketPosition
   useLayoutEffect(()=>{
     if(!ticketPosition||person||focusCode)return
     ticketPosition.current={term:input,sort,direction,scope:scope==='已選取'?'全部':scope,flight,page:current,
       family:org.family,home:org.home,expires:Date.parse(desk.until)}
   },[ticketPosition,person,focusCode,input,sort,direction,scope,flight,current,org.family,org.home,desk.until])
-  const visible=results.slice(20*(current-1),20*current)
   const pageCodes=visible.filter(r=>authorizedCodes.has(r.code)&&!blocked(r)).map(r=>r.code)
   const pageSelected=pageCodes.length>0&&pageCodes.every(c=>codes.includes(c))
   const combined=[...new Set([...codes,...pageCodes])]
@@ -768,19 +764,16 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     if(flightPanel.current&&!flightPanel.current.closest('[inert],fieldset:disabled'))manage(true)
   }
   const flightActionLabel=tr(groups.length?'管理航班':'新增航班')
-  const flightButton=<Button variant="secondary" isDisabled={busy} onPress={openFlights}><Plane size={16} aria-hidden/>{flightActionLabel}</Button>
+  const flightButton=<Button variant="secondary" aria-label={flightActionLabel} isDisabled={busy} onPress={openFlights}>
+    <Plane size={16} aria-hidden/><span className="annual-tool-label">{flightActionLabel}</span>
+  </Button>
   if(tools){
-    const actions=<>
-      {tools.tickets&&changeEnabled&&flightButton}
-      {tools.tickets&&allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
-    </>
     return <>
       {panel?.target&&createPortal(editor,panel.target)}
       <div className="annual-flight-anchor" ref={flightPanel}>
-        {tools.compact ? tools.tickets&&tools.setActions&&!busy&&<MobileTicketActions
-          publish={tools.setActions} flight={changeEnabled?flightActionLabel:undefined}
-          report={allowExport?tr('匯出與對帳'):undefined} open={openFlights} reconcile={()=>submit({action:'reconcile'})}/>
-          : tools.toolbarSlot?createPortal(actions,tools.toolbarSlot):<div className="toolbar-actions">{actions}</div>}
+        {tools.tickets&&changeEnabled&&tools.toolbarSlot&&createPortal(flightButton,tools.toolbarSlot)}
+        {tools.tickets&&allowExport&&tools.setActions&&!busy&&<ReportAction
+          publish={tools.setActions} label={tr('匯出與對帳')} run={()=>submit({action:'reconcile'})}/>}
       </div>
       {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
         <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
@@ -789,7 +782,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   }
   const more=[
     ...(compact&&changeEnabled?[{id:'flights',label:flightActionLabel,run:openFlights}]:[]),
-    ...(compact?[{id:'columns',label:tr('欄位'),run:showColumns}]:[]),
+    {id:'columns',label:columnLabel,run:showColumns},
     ...(compact&&allowExport?[{id:'report',label:tr('匯出與對帳'),run:()=>submit({action:'reconcile'})}]:[]),
     ...(compact&&refreshList?[{id:'refresh',label:tr('重新查詢'),run:refreshList}]:[]),
     ...(roster?.accounts?[{id:'accounts',label:tr('歷次票款與代墊人'),run:()=>showAccounts(true)}]:[]),
@@ -813,7 +806,14 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       {!changeEnabled&&manager&&desk.legacyFlightEnabled&&desk.ticketRevision&&<LegacyFlight value={desk.flight} save={flight=>submit({action:'flight',flight})}/>}
       {!roster&&changeEnabled&&<TicketFlights rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>submit({action:'previewFlight',flightChange})}/>}
     </div>
-    <div className="list-toolbar annual-query booking-query" data-multi={multi}>
+    <AnnualTableToolbar className="booking-query" data-multi={multi} actions={roster&&<>
+          {!compact&&<>
+            {changeEnabled&&!roster.flightSlot&&flightButton}
+            {allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
+            {refreshList&&<AnnualRefresh disabled={busy} reload={refreshList}/>}
+          </>}
+          <AnnualMore items={more} disabled={busy}/>
+        </>}>
       <AnnualSearch filtered={roster?!!org.active||!!flight||sorted||scope!=='全部':undefined} label={tr('搜尋機票')} placeholder={tr('姓名、票號、訂單或備註')} value={input} onValueChange={v=>{typeSearch(v);verify(()=>{search(v);go(1)},250)}}>
       {roster&&<Select hideLabel label={tr('購票進度')} selectedKey={scope} onSelectionChange={key=>verify(()=>{filter(key);search(input);go(1)})}
         items={Object.keys(filters).filter(k=>k==='全部'||scope===k||matching.some(filters[k])).map(id=>({id,label:tr(id)+' · '+matching.filter(filters[id]).length}))}/>}
@@ -824,15 +824,6 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         items={[{id:'all',label:tr('全部航班')},...Array.from(new Map([...desk.flightGroups,...rows.flatMap(r=>r.flightGroup?[r.flightGroup]:[])].map(g=>[g.id,g.name])),([id,label])=>({id,label}))]}/>}
       </AnnualSearch>
       {roster?<>
-        <div className="annual-ops">
-          {!compact&&<>
-            {changeEnabled&&!roster.flightSlot&&flightButton}
-            {controls}
-            {allowExport&&<Button variant="secondary" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
-            {refreshList&&<AnnualRefresh disabled={busy} reload={refreshList}/>}
-          </>}
-          <AnnualMore items={more} disabled={busy}/>
-        </div>
         <div className="annual-progress">{options.map(k=>
           <button type="button" key={k} aria-pressed={scope===k} onClick={()=>verify(()=>{filter(k);search(input);go(1)})}>
             {tr(k)} <b>{matching.filter(filters[k]).length}</b>
@@ -844,7 +835,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           [sorted?tr(sort)+(direction==='asc'?' ↑':' ↓'):'',()=>verify(()=>{order('編號');setDirection('asc');go(1)})]
         ]} clear={()=>verify(()=>{org.clear();setFlight('');search('');typeSearch('');filter('全部');order('編號');setDirection('asc');go(1)})}/>
       </>:(input||org.active||flight||scope!=='全部')&&<Button variant="ghost" onPress={()=>clear()}>{tr('清除篩選')}</Button>}
-    </div>
+    </AnnualTableToolbar>
     {!roster&&<div className="ticket-bar"><div className="annual-shortcuts">{Object.keys(filters).filter(k=>options.includes(k)||scope===k||matching.some(filters[k])).map(k=>
       <button key={k} aria-pressed={scope===k} onClick={()=>verify(()=>{filter(k);search(input);go(1)})}>{tr(k)} <b>{matching.filter(filters[k]).length}</b></button>)}</div>
     {results.length!==rows.length&&<p className="annual-hint">{tr('符合 {0} 人',results.length)}</p>}
@@ -867,7 +858,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
       </>}
       </>}
     </div>}
-    <PaginationBar page={current} totalPages={pages} countLabel={results.length+' '+tr('人')} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={n=>verify(()=>go(n))}/>
+    <AnnualPagination page={current} totalPages={pages} countLabel={results.length+' '+tr('人')} onPageChange={n=>verify(()=>go(n))}/>
     </>} label={tr('機票工作表')} gridRef={grid} className={'booking-list'+(multi?' multiple':'')+(roster?' annual-ticket-grid':'')}
       columns={roster?visibleColumns:undefined} tick={<input type="checkbox" aria-label={tr('選取本頁可用乘客')}
         disabled={!pageCodes.length||combined.length>100} checked={pageSelected}
@@ -983,18 +974,18 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
           <span key="pnr">{l.bookingCode||p.bookingCode||'—'}<small>{l.ticketNumber||'—'}</small></span>,
           <span key="order">{p.platform||'—'}<small>{p.platformOrder||'—'}</small></span>
         ])}>{sheet}</TicketPassenger>
-      return <div className="annual-line" tabIndex={-1} data-passenger={r.code} key={r.code}>
-        <div className="annual-name">{checkbox}{name}</div>
-        <span data-label={tr('護照英文姓')}>{parts?.surname||'—'}</span>
-        <span data-label={tr('護照英文名')}>{parts?.givenNames||'—'}</span>
-        {multi&&<span data-label={tr('航班')}>{flight}</span>}{progress}
-        <span data-label={tr('票款')} className="booking-money" data-empty={!lines.length}>{lines.length?amount:''}</span>
-        <div data-label={tr('購票資訊')} data-empty={!lines.length&&!last}>
+      return <tr tabIndex={-1} data-passenger={r.code} key={r.code}>
+        <td><div className="annual-name">{checkbox}{name}</div></td>
+        <td data-label={tr('護照英文姓')}>{parts?.surname||'—'}</td>
+        <td data-label={tr('護照英文名')}>{parts?.givenNames||'—'}</td>
+        {multi&&<td data-label={tr('航班')}>{flight}</td>}<td>{progress}</td>
+        <td data-label={tr('票款')} className="booking-money" data-empty={!lines.length}>{lines.length?amount:''}</td>
+        <td data-label={tr('購票資訊')} data-empty={!lines.length&&!last}>
           {lines.length?<button onClick={()=>open()}>{lines[0].purchase.purchaseDate||lines[0].purchase.date}
             <small>{lines[0].line.bookingCode||lines[0].purchase.bookingCode}{lines.length>1?' +'+(lines.length-1):''}</small></button>:null}
           {noteLink}
-        </div>{next()}{sheet}
-      </div>
+        </td><td>{next()}{sheet}</td>
+      </tr>
   }
 }
 

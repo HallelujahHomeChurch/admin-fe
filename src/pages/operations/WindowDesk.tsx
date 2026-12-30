@@ -1,3 +1,5 @@
+import {AnnualTable} from './AnnualTable'
+import {AnnualPagination} from './AnnualPagination'
 import { useAuth } from '../../auth/auth-context'
 import { OverseasLinks } from './OverseasLinks'
 import { overseasManagement } from './usePassports'
@@ -20,7 +22,7 @@ import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { WindowApplication } from './WindowApplication'
 import { Sheet } from './AnnualGrid'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { Button, Modal, PaginationBar, DataTableFrame, SortableColumnHeader } from '@hallelujahhomechurch/ui'
+import { Button, Modal, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
 import { AnnualLoading } from './AnnualControls'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
@@ -204,11 +206,26 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const reviewTable=useMemo(()=>({eventId,eventVersion,until:event.endsAt,rows:[]}),[eventId,eventVersion,event.endsAt])
   const columns={entryId:tr('報名編號'),submittedAt:tr('送出時間'),state:tr('報名狀態')}
   const [sort,setSort]=useState<{key:keyof typeof columns;direction:SortDirection}|null>(null)
-  const queue=data&&<>
-    <DataTableFrame className="cms-list-frame annual-matrix-frame" footer={data.total>size&&
-      <PaginationBar page={page} totalPages={Math.ceil(data.total/size)} countLabel={tr('{0} 筆',data.total)}
-        labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={v=>{resetRows();go(v)}}/>}>
-      <table className="data-table annual-review-queue" aria-label={tr('報名審核')}>
+  const basicActions=(row:Row)=><>
+    {row.answers.length > 0 && <>
+      <Button variant="secondary" aria-expanded={expanded === row} onPress={() => {
+        if (expanded === row) { access.cancelInteraction(); expand(undefined) }
+        else access.verify(() => expand(row))
+      }}>{expanded === row ? tr("收起回答") : tr("查看回答")}（{row.answers.length}）</Button>
+      {expanded === row && row.answers.map(({ label, value }, i) => {
+        const flight = annual && label.replace(/^\d+ · /, '') === '這次的機票如何安排？' ? annualFlightLabel(value) : value
+        return <p key={i}><strong>{label}</strong>　{flight === value ? value : tr(flight)}</p>
+      })}
+    </>}
+    {!verifyingEntry(row)&&(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
+      <Button onPress={() => confirm({ row, decision: 'approve' })}>{tr("核准{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
+      <Button variant="danger" onPress={() => confirm({ row, decision: 'reject' })}>{tr("拒絕{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
+    </div>}
+  </>
+  const queue=(bound||annual)&&data&&<>
+    <AnnualTable className="annual-review-queue" aria-label={tr('報名審核')}
+      empty={!data.total&&<p role="status">{tr('目前沒有報名資料。')}</p>} footer={
+      <AnnualPagination page={page} totalPages={Math.ceil(data.total/size)} countLabel={tr(bound?'{0} 筆':'正式共 {0} 筆',data.total)} onPageChange={v=>{resetRows();go(v)}}/>}>
         {data.total>size&&<caption>{tr('排序僅限本頁')}</caption>}
         <thead><tr>{(Object.keys(columns) as (keyof typeof columns)[]).map(key=>
           <SortableColumnHeader key={key} direction={sort?.key===key?sort.direction:undefined}
@@ -217,37 +234,22 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </tr></thead>
         <tbody>{(sort ? sortTableRows(data.rows,row=>sort.key==='state'?tr(state[row.state]):
           sort.key==='submittedAt'?Date.parse(row.submittedAt):row.entryId.slice(0,8),sort.direction,tr.locale):data.rows).map(row=><tr key={row.entryId}>
-          <td>{row.entryId.slice(0,8).toUpperCase()}</td><td>{taipei(row.submittedAt,tr.locale)}</td>
-          <td>{tr(state[row.state])}</td>
-          <td><Button variant="ghost" onPress={()=>access.verify(()=>expand(row))}>{tr('核對原單')}</Button></td>
+          <td>{bound?row.entryId.slice(0,8).toUpperCase():deskTitle(row)}</td><td>{taipei(row.submittedAt,tr.locale)}</td>
+          <td>{tr(!bound&&verifyingEntry(row)?verifyingLabel:state[row.state])}</td>
+          <td>{bound?<Button variant="ghost" onPress={()=>access.verify(()=>expand(row))}>{tr('核對原單')}</Button>:basicActions(row)}</td>
         </tr>)}</tbody>
-      </table>
-      {!data.total&&<p role="status">{tr('目前沒有報名資料。')}</p>}
-    </DataTableFrame>
-    {expanded&&<Sheet title={deskTitle(expanded)} busy={busy} close={()=>expand(undefined)}>
+    </AnnualTable>
+    {bound&&expanded&&<Sheet title={deskTitle(expanded)} busy={busy} close={()=>expand(undefined)}>
       <WindowApplication table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded} fullReview={fullReview}
         onBusy={setBusy} close={()=>expand(undefined)} failed={reason=>{resetRows();fail(reason)}}
         done={()=>{resetRows();refresh(v=>v+1);notify(tr('已處理，請核對最新名單。'))}}/>
     </Sheet>}
   </>
-  const basic=data && <>
+  const basic=!annual&&!bound&&data && <>
         <h2>{tr("正式共 {0} 筆", data.total)}</h2>
         {data.rows.map(row => <AdminSectionCard key={row.entryId} title={deskTitle(row)}
-          description={tr(verifyingEntry(row)?verifyingLabel:state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + (annual ? '' : ' · ' + row.entryId.slice(0, 8))}>
-          {row.answers.length > 0 && <>
-            <Button variant="secondary" aria-expanded={expanded === row} onPress={() => {
-              if (expanded === row) { access.cancelInteraction(); expand(undefined) }
-              else access.verify(() => expand(row))
-            }}>{expanded === row ? tr("收起回答") : tr("查看回答")}（{row.answers.length}）</Button>
-            {expanded === row && row.answers.map(({ label, value }, i) => {
-              const flight = annual && label.replace(/^\d+ · /, '') === '這次的機票如何安排？' ? annualFlightLabel(value) : value
-              return <p key={i}><strong>{label}</strong>　{flight === value ? value : tr(flight)}</p>
-            })}
-          </>}
-          {!verifyingEntry(row)&&(row.state === 'pending' || row.state==='cancel_pending') && <div className="toolbar-actions">
-            <Button onPress={() => confirm({ row, decision: 'approve' })}>{tr("核准{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
-            <Button variant="danger" onPress={() => confirm({ row, decision: 'reject' })}>{tr("拒絕{0}", row.state==='cancel_pending' && tr("整單取消"))}</Button>
-          </div>}
+          description={tr(verifyingEntry(row)?verifyingLabel:state[row.state]) + ' · ' + taipei(row.submittedAt,tr.locale) + ' · ' + row.entryId.slice(0, 8)}>
+          {basicActions(row)}
         </AdminSectionCard>)}
         {data.total > size && <PaginationBar page={page} totalPages={Math.ceil(data.total / size)} countLabel={data.total + ' ' + tr("筆")}
           labels={{ previous: tr("上一頁"), next: tr("下一頁") }} onPageChange={v => { resetRows(); go(v) }} />}
@@ -341,12 +343,12 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {message && <p role="status">{tr(message)}</p>}
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
         {(office||emptyWorkbook) && event.authorityId &&
-          <WindowOfficeTables modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook].join('/')}
+          <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook].join('/')}
             fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={!emptyWorkbook&&(modern || openRoster && page === 1 && !version)} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {!bound&&basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&
           <EmptyAnnualLinks key={navigationKey} event={event}/>}
-        {!office && (bound?queue:basic)}
+        {!office && (bound||annual?queue:basic)}
       </>}
       </>}
       </>}

@@ -8,7 +8,7 @@ import { useOfficeCooldown } from '../useOfficeCooldown'
 import { stillReadable } from '../useOfficeAccess'
 import { clearFeeDraft } from './entry'
 import { FeeForm, type Editor } from './FeeForm'
-import { ticketPosting, actions, active, ledger, readScopes, sameAccess, type Command, type Scope, type View } from './ledger'
+import { voidPreview, ticketPosting, actions, active, ledger, readScopes, sameAccess, type Command, type Scope, type View } from './ledger'
 import { OfficeLedger, postEntry } from './posting'
 import { money, statuses } from './statement'
 import { bookable, ticketHistory } from './ticketHistory'
@@ -163,7 +163,7 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         {receipt!==undefined&&<TicketReceipts allowTicketPosting={!unified} history={history} view={view} person={person} focus={receipt}
           close={()=>detail(undefined)} edit={canEdit?open:undefined}/>}
       </>}
-    {editor&&view&&!(unified&&ticketPosting(editor.action))&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
+    {editor&&view&&!(unified&&ticketPosting(editor.action))&&<FeeForm previewVoid={account&&voidPreview(access.client,account.scope,view.version,access.api)} key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
       onUsePayer={unified?undefined:payer=>open({action:'buy',payer,passengers:selection.length?selection:undefined})}/>}
   </section>
   function checkbox(code:string) {

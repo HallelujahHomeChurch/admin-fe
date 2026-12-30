@@ -11,7 +11,7 @@ export const bookingLabels = {none:'待訂票', assigned:'訂票中', issued:'�
 export const legs = {both:'全程', out:'去程', back:'回程'}
 export const actions = {
   fee:'設定團費', payer:'新增代墊人', buy:'登記購票', change:'改票加價', return:'平台實退',
-  deposit:'團費已收', withdraw:'團費已退', void:'沖銷錯帳', publish:'發布站內通知',
+  deposit:'預收款已登記', withdraw:'預收款已退回', void:'沖銷錯帳', publish:'發布站內通知',
   remind:'提醒未確認者', notify:'確認人工通知', read:'本人已查看', collect:'補款已收', refund:'退款已付',
   reopen:'重新開帳', close:'確認結案',
 }
@@ -22,8 +22,16 @@ export const totalsLabels = {
 export const totalKeys = Object.keys(totalsLabels) as (keyof typeof totalsLabels)[]
 export type Totals = Record<keyof typeof totalsLabels, number>
 export type Action = keyof typeof actions
+// Completed ledger entries retain their historical wording.
+export function entryLabel(action:Action) {
+  if(action==='deposit')return '登記預收款'
+  if(action==='withdraw')return '退回指定預收款'
+  return action==='collect'?'登記收款':action==='refund'?'登記退款':actions[action]
+}
 // The unified desk registers the purchase. The ledger still shows historical
 // adjustments and supports corrections, deposits and final balance payments.
+export const cashPosting=(action:Action)=>['withdraw','collect','refund','deposit'].includes(action)
+export const duplicateReference='交易碼已使用，請核對原始憑證，勿重複登記。'
 export const ticketPosting=(action:Action)=>action==='buy'||action==='change'||action==='return'
 export type Line = {code:string; leg:keyof typeof legs; amount:number}
 export type Command = {
@@ -33,9 +41,14 @@ export type Command = {
 }
 export type Row = {
   code:string; mode:keyof typeof modes; booking:keyof typeof bookingLabels; self:boolean
+  excludedLegs?:keyof typeof legs
   ticketProgress?:import('../ticket-progress').TicketProgress
   fee:number|null; other:number; received:number; share:number; personal:number
   advanced:number; collected:number; refunded:number; balance:number; notified:boolean
+}
+export function bookingMode(row:Row) {
+  if(row.mode!=='office'||!row.excludedLegs)return modes[row.mode]
+  return {both:'自行安排',out:'代訂回程',back:'代訂去程'}[row.excludedLegs]
 }
 export type MailRow = {
   code:string; state:'ready'|'queued'|'accepted'|'failed'|'blocked'
@@ -45,17 +58,23 @@ export type Mail = {
   enabled:boolean; rows:MailRow[]
   reminders:{operationId:string;count:number;queuedAt:string}[]
 }
+export type VoidBalances = Record<string,number> | null
+export type PreviewVoid = (ref:string,signal:AbortSignal)=>Promise<VoidBalances>
 export type View = {
+  voidPreview?:{ref:string;balances:VoidBalances}
   mail?:Mail
   status:'draft'|'published'|'closed'|'stale'; publication?:string; publishedAt?:string
   rows:Row[]; totals:Totals; blockers:string[]; entries:Command[]
   version:string; expiresAt:string; operationIds:string[]; canExport?:boolean
 }
 
+// Legacy events are readable in the audit history only.
+const historical=(action:Action)=>['read','notify','publish','remind'].includes(action)
+
 export function mayWrite(action:Action, grants:FeeGrants) {
-  if (!grants.finance || action==='read') return false
+  if (!grants.finance || historical(action)) return false
   if (['withdraw','return','refund','void'].includes(action)) return grants.refund
-  return grants.collect && (!['notify','publish','remind'].includes(action) || grants.notify)
+  return grants.collect
 }
 
 export const active = (deadline:string) => typeof deadline==='string' && Date.parse(deadline)>Date.now()
@@ -63,6 +82,7 @@ const positive = (n:unknown) => Number.isSafeInteger(n) && Number(n)>=0
 const code = (value:string) => typeof value==='string' && /^(?:[A-F0-9]{8}-(?:0[1-9]|[1-9][0-9]|100)|P-[0-9]{4,8})$/.test(value)
 function validRow(row:Row) {
   return row && code(row.code) && Object.hasOwn(modes,row.mode) && Object.hasOwn(bookingLabels,row.booking) &&
+    (row.excludedLegs===undefined || Object.hasOwn(legs,row.excludedLegs)) &&
     typeof row.self==='boolean' && typeof row.notified==='boolean' && (row.fee===null || positive(row.fee)) &&
     [row.other,row.received,row.share,row.personal,row.advanced,row.collected,row.refunded].every(positive) &&
     Number.isSafeInteger(row.balance)
@@ -141,17 +161,20 @@ function sameReceipt(entry:Command, sent:Command) {
   })
 }
 
-type Write = {publication?:string; command:Command; operationId:string; version:string}
-type FeeRequest = (eventId:string, body: typeof annual & {eventVersion:string} & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
-type OfficeRequest = (body:typeof annual & {office:true;eventId:string;eventVersion:string} & Binding & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
+type Write = {command:Command; operationId:string; version:string}
+type FeeRequest = (eventId:string, body: typeof annual & {eventVersion:string} & Partial<Write> & {previewVoid?:string}, signal:AbortSignal)=>Promise<unknown>
+type OfficeRequest = (body:typeof annual & {office:true;eventId:string;eventVersion:string} & Binding & Partial<Write> & {previewVoid?:string}, signal:AbortSignal)=>Promise<unknown>
 
 export function sameAccess(a:Pick<Scope,'eventId'|'eventVersion'|'authorityId'|'assignmentId'>, b:Scope) {
   return a.eventId===b.eventId && a.eventVersion===b.eventVersion &&
     a.authorityId===b.authorityId && a.assignmentId===b.assignmentId
 }
 
-export async function ledger(client:Client, scope:Scope, signal:AbortSignal, write?:Write, office?:WindowProps['api']) {
+export async function ledger(client:Client, scope:Scope, signal:AbortSignal, write?:Write, office?:WindowProps['api'], previewVoid?:string) {
+  if(write&&previewVoid) throw Error('Invalid ledger request')
+  const requestBody=previewVoid?{previewVoid}:write
   const action=write?.command.action
+  if(action&&historical(action)) throw Error('Unsupported annual fee action')
   const request = (!action ? client.queryRegistrationFees :
     ['deposit','collect'].includes(action) ? client.collectRegistrationFees :
     ['withdraw','return','refund','void'].includes(action) ? client.reverseRegistrationFees :
@@ -161,20 +184,30 @@ export async function ledger(client:Client, scope:Scope, signal:AbortSignal, wri
     const {eventId,eventVersion,authorityId,assignmentId}=scope
     if (!registrationId(authorityId) || (assignmentId!==undefined && !registrationId(assignmentId))) throw Error()
     const send=(write ? office.decide : office.query) as unknown as OfficeRequest
-    result=await send({...annual,office:true,eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{}),...write},signal)
+    result=await send({...annual,office:true,eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{}),...requestBody},signal)
   } else {
     if (scope.authorityId!==undefined || scope.assignmentId!==undefined) throw Error()
-    result=await request(scope.eventId, {...annual,eventVersion:scope.eventVersion,...write},signal)
+    result=await request(scope.eventId, {...annual,eventVersion:scope.eventVersion,...requestBody},signal)
   }
   signal.throwIfAborted()
   const view=checkedView(result,scope)
-  if (write && action==='remind') {
-    if (!view.mail?.reminders.some(item=>item.operationId===write.operationId))
-      throw Error('Unverified reminder receipt')
-  } else if (write) {
+  if (write) {
     const entry=view.entries[view.operationIds.indexOf(write.operationId)]
     if (write.version===view.version || !sameReceipt(entry,write.command))
       throw Error('Unverified annual fee receipt')
   }
   return view
+}
+
+export function voidPreview(client:Client,scope:Scope,version:string,office?:WindowProps['api']):PreviewVoid {
+  return async (ref,signal)=>{
+    const view=await ledger(client,scope,signal,undefined,office,ref)
+    const result=view.voidPreview
+    if (view.status!=='draft'||view.version!==version||!result||result.ref!==ref) throw Error('Stale reversal preview')
+    const balances=result.balances
+    if (balances!==null && (!balances||typeof balances!=='object'||Array.isArray(balances)||
+      Object.keys(balances).length!==view.rows.length||view.rows.some(row=>!Number.isSafeInteger(balances[row.code]))))
+      throw Error('Invalid reversal preview')
+    return balances
+  }
 }

@@ -1,5 +1,6 @@
+import {AnnualPagination} from './AnnualPagination'
 import { useStaffCopy } from '../../preferences/staff-copy'
-import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
 import { sameStayRequest, failure, roomLabel, currentRoomLabel, validRoom, type Stay } from './office-rows'
@@ -120,8 +121,7 @@ export function WindowStayDesk({api,eventId,binding,annual=true,original}:{origi
           <Button isDisabled={busy} variant="danger" onPress={()=>choose({room,decision:'reject'})}>{tr("拒絕調整")}</Button>
         </div>)}
       </section>)}
-      {rooms.total>size&&<PaginationBar page={page} totalPages={Math.ceil(rooms.total/size)} countLabel={rooms.total+' ' + tr("筆")}
-        labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={p=>{if(!busy){setDecisionResult('');load(undefined);choose(undefined);go(p)}}}/>}
+      {rooms.total>size&&<AnnualPagination page={page} totalPages={Math.ceil(rooms.total/size)} countLabel={rooms.total+' ' + tr("筆")} onPageChange={p=>{if(!busy){setDecisionResult('');load(undefined);choose(undefined);go(p)}}}/>}
     </div>}
   </AdminSectionCard>
 }

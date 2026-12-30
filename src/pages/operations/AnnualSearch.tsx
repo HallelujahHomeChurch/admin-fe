@@ -12,6 +12,7 @@ type SearchProps = {
   value:string
   filtered?:boolean
   sharedSearch?:boolean
+  isDisabled?:boolean
   children?:ReactNode
   onValueChange:(value:string)=>void
 }

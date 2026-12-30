@@ -81,6 +81,12 @@ corepack pnpm lint
 corepack pnpm build
 ```
 
+For annual registration layout changes run `node scripts/test-annual-layout.mjs`
+with Chrome and Playwright available. If Playwright is installed outside the
+checkout, set `PLAYWRIGHT_MODULE` to its absolute `playwright/index.mjs` path.
+The local fixture blocks API and off-origin requests. It checks toolbar positions,
+table scrolling, sticky headers and columns, and page jumps from 320 to 1280 px.
+
 Vitest runs at most two test files concurrently by default, and one on
 runners with one or two available CPUs. This limits contention during browser
 tests and coverage collection. On a busy shared host, use
@@ -739,7 +745,11 @@ Overseas travelers enter flights directly without a group preset or payment.
 When Operations returns `canChooseArrangement`, select 辦公室代訂 or 自行安排
 for each new direction in the individual form. A mixed round trip posts only
 the office direction. Existing directions keep their arrangement when edited.
-The fee desk cannot publish the event until allocation is resolved.
+The fee desk uses the server's net fare per office-booked direction. A
+round trip counts twice, a mixed or explicit one-way trip once, and a
+self-arranged direction never participates. The office control counts
+travelers, not legs. A missing charge for an office direction still needs
+review before settlement.
 
 Use 登記此航段 for the first half of a split purchase, or 只需要單程 for a
 one-way trip. 批次登記行程 records travel without posting payments. For
@@ -760,6 +770,15 @@ Only global administrators with form studio access see 報名表單.
 lists. Passport details use
 the single English name or a complete legacy pair. Search state stays in
 memory. Only ticket column preferences are saved in local storage.
+In the current annual workspace, use 更多 → 欄位 to adjust optional columns
+on the roster, ticket and fee tables at any screen width. Filter 登記狀態 in 機票 and use
+the plane beside 匯出名單 for flights. Authorized staff can still open
+匯出與對帳 under 更多. Use the page selector to jump within a result.
+Keep wide tables inside DataTableFrame with annual-matrix-frame, fitAnnualTable
+and AnnualPagination. Verify horizontal scrolling, a visible header and a
+reachable footer at 320 and 390 px with 1, 20, 21 and 41 results.
+When a roster expires, 重新整理 requests a fresh authorized view.
+Manual hiding still allows separately authorized code-only accounting.
 Ordinary events keep their basic review and pagination.
 
 The annual roster shows document tasks separately from booking progress.
@@ -792,7 +811,16 @@ reports `passportUntil`. After registration closes, the basic and booking
 deadline precedes or equals both the overseas passport and lodging cutoffs.
 Older events keep their three existing cutoffs. Preview and
 confirm only the authorized changes in 場次設定.
-Use 登記費用 for draft receipts, withdrawals, fee amounts and corrections.
+In 費用, use 登記費用 for 設定團費 and 登記預收款. For ordinary settlement
+use 登記收款 or 登記退款 in the participant row. For a specific deposit,
+open the person's details and use 退回指定預收款. The limit is the smaller
+of the verified credit and the unreturned amount on the original receipt.
+Choose 沖銷錯帳 from an entry or 更多 to preview the effect, select a reason
+and confirm. If recalculation leaves unresolved items, resolve them before
+settling. A reversal corrects the journal without transferring funds. 更多 contains
+欄位 and the authorized 新增代墊人 and 沖銷錯帳 actions. 帳務摘要 opens a
+drawer for totals, allocation, history and the current settlement action.
+Closing it preserves the list filters, page and scroll position.
 Ticket purchases stay in 機票 when unified ticketing is active.
 
 Authorized managers filter passport receipt status in 總覽. The passport
@@ -861,13 +889,20 @@ TWD amounts, passengers, legs and payer. Link changes and returns to the
 original transaction. Verify issuance separately in 訂票. The purchase form
 does not charge a card, issue a ticket or refund anyone.
 
-一鍵結算 previews amounts only. Resolve all exceptions and compare the
-counts and amounts against independent records before publishing the
-in-site notices. Confirm manual delivery separately for recipients
-without personal access. Record completed collections and refunds.
-Close only when every balance is zero and every notice is acknowledged.
-Corrections require reopening and a new publication. Prior cash entries
-stay in the journal. Transactions involving the operator or someone they
+In 費用, review exceptions by person and follow the links to 總覽 or 機票.
+一次設定 N 人團費 lists everyone in scope and everyone skipped. It covers all
+eligible people without an assessment, including those outside the current
+filter. Enter zero explicitly for a waived fee. Once blockers clear, the
+table shows balances and offers 登記收款 or 登記退款 with the remaining
+amount filled in. Adjust it for a partial payment and select 現金 or 轉帳.
+Record only actual payments. The desk assigns the transaction reference at
+submission. If another payment conflicts, review the refreshed ledger before
+recording anything else. The desk never replays a payment automatically.
+Find references in expanded history entries or the authorized export.
+帳務摘要 links to unsettled people. Once every balance
+is zero, 確認結案 rechecks the current version. Reopen to correct a receipt.
+The journal retains prior receipts. There is no publication or notice step.
+Transactions involving the operator or someone they
 assisted require another authorized operator.
 
 ### Annual passport name rollout

@@ -1,5 +1,4 @@
 .annual-matrix-frame{container-type:inline-size;min-width:0;max-width:100%;min-height:0}
-.annual-matrix-frame>.hhc-data-table-frame__body{max-height:max(15rem,calc(100dvh - var(--annual-offset, 23rem)));scroll-padding-top:44px}
 .annual-matrix{table-layout:fixed;min-width:0}
 .annual-matrix :is(th,td){white-space:normal;overflow-wrap:anywhere}
 .annual-matrix .hhc-sortable-column-header__button{white-space:normal}
@@ -34,8 +33,6 @@
  .annual-ticket-grid .annual-matrix th:is(:first-child,:nth-child(2),:last-child){z-index:4}
  .annual-ticket-grid .annual-matrix td:is(:first-child,.matrix-name,.matrix-action):not(.matrix-receipt){z-index:1}
 }
-.annual-matrix-frame>.hhc-data-table-frame__body{overflow:auto}
-.annual-matrix-frame thead{position:sticky;top:0;z-index:3}
 .annual-overview .annual-matrix :is(th,td):first-child{position:sticky;left:0;background:var(--admin-surface);z-index:1}
 @container(max-width:48rem){
  .annual-matrix-frame .annual-matrix{min-width:48rem;table-layout:auto}
@@ -64,3 +61,4 @@
   .annual-matrix-frame .annual-review-queue :is(th,td){padding-inline:4px}
   .annual-review-queue td:last-child button{padding-inline:6px}
 }
+.hhc-pagination-bar select.annual-page{height:44px;min-height:44px;min-width:4.5rem;background:var(--admin-surface);color:inherit;border:1px solid var(--admin-border);border-radius:8px;padding-inline:6px;font-variant-numeric:tabular-nums}

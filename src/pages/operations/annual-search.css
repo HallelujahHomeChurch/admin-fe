@@ -5,17 +5,14 @@
 .annual-window .list-toolbar{justify-content:flex-start}
 .annual-window .annual-query:has(>.annual-find),.annual-window .fee-find:has(>.annual-find){align-items:center}
 
-.annual-fees .annual-summary-slot,.annual-fee-state,.annual-ops{margin-inline-start:auto}
-.annual-summary-slot:empty,.annual-fee-toolbar:empty{display:none}
-.annual-fees .annual-summary-slot button{min-height:44px;color:var(--admin-primary-text);font-weight:600}
-.annual-fees .annual-summary-slot button[aria-expanded=true]{text-decoration:underline}
+.annual-fee-toolbar:empty{display:none}
 .annual-fees .admin-editor-page__body:has(>.annual-fee-toolbar){row-gap:0}
 .annual-window .annual-desk>.annual-query:has(.annual-find),.annual-window .ticket-work>.booking-query:has(.annual-find){display:flex;flex-wrap:wrap;margin:0;gap:8px;align-items:center;padding:12px 0}
-.annual-refine,.annual-ops,.annual-applied,.annual-filter-fields:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.annual-refine,.annual-applied,.annual-filter-fields:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .annual-filter-fields[hidden]{display:none}
 .annual-filter-fields,.annual-applied{order:5;flex-basis:100%;padding-block-start:4px}
 .annual-filter-fields :is(select,.hhc-select){min-width:0;max-width:100%;flex:1 1 9rem}
-.annual-ops>button,.annual-applied button{font-size:14px;color:var(--admin-primary-text);cursor:pointer;padding:6px 8px;min-height:40px;border-radius:8px}
+.annual-applied button{font-size:14px;color:var(--admin-primary-text);cursor:pointer;padding:6px 8px;min-height:40px;border-radius:8px}
 .annual-refine[aria-expanded=true],.annual-applied button:not(:last-child),.annual-ops button:hover{background:var(--admin-surface-well)}
 .annual-applied{order:6}
 .annual-applied button{display:flex;gap:6px;align-items:center;min-height:32px;max-width:100%;overflow-wrap:anywhere}
@@ -26,9 +23,9 @@
 .annual-window .admin-section-card:has(.annual-fee-matrix){padding:0;border:none;box-shadow:none}
 .annual-window .admin-section-card:has(.annual-fee-matrix){gap:0;margin:0;overflow:visible}
 .annual-window .annual-fee-matrix tbody th{position:static;background:transparent;z-index:auto;font-weight:500}
-.annual-window .annual-fee-matrix th:first-child{width:26%}
+.annual-window .annual-fee-matrix th:first-child{width:10rem}
 .annual-window .annual-fee-matrix tbody th button{min-height:32px}
-.annual-window .annual-fee-matrix .fee-person-btn{display:grid;text-align:left;gap:2px;font-weight:650;color:var(--admin-primary-text);cursor:pointer;min-height:44px}
+.annual-window .annual-fee-matrix .fee-person-btn{font-family:inherit;font-size:inherit;font-weight:650;line-height:inherit;color:var(--admin-primary-text);gap:0}
 .annual-window .annual-fee-matrix .fee-person-btn:hover{text-decoration:underline}
 .annual-window .annual-fee-matrix .fee-person-btn small{font-family:var(--admin-font-mono);font-size:.8125rem;font-weight:400;color:var(--hhc-text-muted)}
   .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){position:sticky;left:0;min-width:10rem;border-right:1px solid var(--admin-border)}
@@ -37,24 +34,16 @@
   .annual-window .annual-fee-matrix tbody tr:hover th:first-child{background-color:var(--admin-surface-well)}
 .annual-window .annual-fee-matrix th,.annual-window .annual-fee-matrix td{overflow-wrap:anywhere}
 .annual-window .annual-fee-matrix tbody tr:hover{background:var(--admin-surface-well)}
-.annual-window .annual-fee-toolbar .fee-expanded dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-block:12px}
-.annual-window .annual-fee-toolbar .fee-expanded dd{font-weight:600;font-variant-numeric:tabular-nums}
-.annual-window .annual-ledger-panel[hidden]{display:none}
 @media(max-width:960px){
  .annual-window :is(.annual-query,.fee-find):has(.annual-refine)>.annual-find{width:auto;flex:1 1 110px;height:44px;font-size:16px}
  .annual-window .annual-refine{min-width:44px;padding:4px;gap:4px}
- .annual-fees .annual-summary-slot button span{display:none}
- .annual-fees .annual-summary-slot button{padding-inline:.25rem;font-size:.875rem}
  .annual-find input::placeholder{font-size:13px}
- .annual-ops{gap:4px}
- .annual-ops>button,.annual-applied button{min-height:44px}
+ .annual-applied button{min-height:44px}
  .annual-filter-fields :is(select,.hhc-select){flex:1 1 120px}
  .annual-window .annual-query:has(.annual-find) .annual-filter-fields{width:100%}
  .annual-window .ticket-desk:has(.booking-list) .ticket-work>.booking-query>.annual-find{flex-basis:80px}
  .annual-window .annual-refine{font-size:13px}
- .annual-window .annual-ops>button{min-width:44px}
  .annual-window .annual-fee-matrix tbody td:last-child{width:auto}
- .annual-window .annual-fee-state{font-size:13px}
 }
 .registration-windows-page{--admin-editor-max-width:100%}
 .schedule-cleanup-banner{display:grid;gap:6px;padding:12px 16px;border-radius:10px;background:var(--admin-surface-well);border:1px solid var(--admin-border-subtle);font-size:13px;color:var(--hhc-text-muted)}
@@ -84,15 +73,15 @@
 .schedule-binding-list code{display:inline-block;padding:4px 8px;border-radius:6px;background:var(--admin-surface-well);font-size:13px}
 .annual-fees.annual-window{--admin-editor-max-width:100%}
 @media(max-width:768px){
- .schedule-table thead{display:none}
- .schedule-table tbody{display:grid;gap:10px}
- .schedule-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--admin-border-subtle);border-radius:12px;background:var(--admin-surface)}
- .schedule-table tbody td{display:block;padding:0;border:none;white-space:normal;text-align:left}
- .schedule-table tbody td[data-column-kind=primary]{grid-column:1/-1;font-size:15px}
- .schedule-table tbody td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--hhc-text-muted);margin-bottom:2px}
- .schedule-table tbody td[data-column-kind=primary]::before,.schedule-table tbody td.schedule-col-actions::before{display:none}
- .schedule-table tbody td.schedule-col-actions{grid-column:1/-1;width:auto;padding-top:8px;margin-top:4px;border-top:1px solid var(--admin-border-subtle)}
- .schedule-row-actions{width:100%;justify-content:flex-start}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table thead{display:none}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody{display:grid;gap:10px}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--admin-border-subtle);border-radius:12px;background:var(--admin-surface)}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody td{display:block;padding:0;border:none;white-space:normal;text-align:left}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody td[data-column-kind=primary]{grid-column:1/-1;font-size:15px}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--hhc-text-muted);margin-bottom:2px}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody td[data-column-kind=primary]::before,.schedule-table tbody td.schedule-col-actions::before{display:none}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-table tbody td.schedule-col-actions{grid-column:1/-1;width:auto;padding-top:8px;margin-top:4px;border-top:1px solid var(--admin-border-subtle)}
+ .schedule-table-frame:not(.annual-matrix-frame) .schedule-row-actions{width:100%;justify-content:flex-start}
 }
 
 @media(max-width:520px){
@@ -105,9 +94,7 @@
 .registration-roster .schedule-query>.annual-find{flex:1 1 12rem}
 @media(max-width:960px){.annual-window .admin-page-header button,.annual-window .fee-find>button{min-height:44px}}
 .annual-window .annual-find .hhc-search-input{width:clamp(18rem,24cqw,25rem);max-width:100%;min-width:0}
-.annual-window .annual-ops>button{min-height:40px;height:40px;gap:6px}
 .annual-progress{display:flex;gap:2px;flex-wrap:wrap}
-.annual-window .annual-ops{order:2}
 .annual-progress button{min-height:36px;padding-inline:9px;border-radius:var(--admin-radius-md);font-size:14px;white-space:nowrap}
 .annual-progress button[aria-pressed=true],.annual-progress button:hover{color:var(--admin-primary-text);background:var(--admin-primary-soft)}
 .annual-progress b{font-variant-numeric:tabular-nums}
@@ -116,25 +103,19 @@
  .annual-progress button{padding-inline:3px;font-size:13px;min-height:40px}
  .annual-window .annual-find .hhc-search-input{width:100%}
 }
-.annual-window .annual-fee-toolbar .fee-find{min-height:68px}
-.annual-window .annual-fee-matrix .fee-table tbody th button{min-height:40px}
-.annual-window .annual-fee-toolbar .fee-actions{justify-content:flex-end}
-.annual-window .annual-fee-toolbar .fee-actions button{min-height:40px}
+.annual-window .annual-fee-toolbar .fee-find{min-height:64px}
+.annual-window .annual-fee-matrix .fee-table tbody th button{min-height:44px}
 .annual-window .annual-fee-matrix .fee-table tbody td{font-variant-numeric:tabular-nums}
 .annual-window .annual-fee-matrix .fee-table tbody tr>td:nth-child(5){white-space:nowrap}
-.annual-window .admin-editor-page__body>.fee-history{margin-top:8px}
 .annual-window .fee-access{display:flex;justify-content:flex-end}
 @container(max-width:40rem){
- .annual-window .annual-fee-toolbar .fee-find:has(.annual-refine)>.annual-find{flex:1 0 100%}
- .annual-window .annual-fee-toolbar .fee-find>.annual-fee-state{position:static;clip-path:none;margin:0 auto 0 0}
- .annual-window .annual-fee-toolbar .fee-find>button{padding-inline:8px}
+ .annual-window .annual-fee-toolbar .fee-find:has(.annual-refine)>.annual-find:not([data-shared-search]){flex:1 0 100%}
 }
 @container(max-width:48rem){
   .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){min-width:7.75rem;width:7.75rem}
 }
 @media(max-width:640px){
   .annual-window :is(.annual-query,.fee-find):has(.annual-refine)>.annual-find:has(.hhc-search-input){flex:1 0 100%}
-  .annual-window .annual-ops>button{min-height:44px;min-width:44px}
   .annual-window .annual-query>.annual-find[data-shared-search]{flex:0 0 auto;width:auto}
 }
 @media(max-width:640px){
@@ -143,17 +124,13 @@
   .annual-window .annual-filter-check>*{flex:0 0 auto}
   .annual-window .annual-filter-check input[type=checkbox]{width:1rem;height:1rem;min-height:0;min-width:0}
   .annual-window :is(.annual-people .annual-query,.annual-fee-toolbar) button{min-height:44px}
-  .annual-window .annual-people .annual-query>.annual-find[data-shared-search] .annual-refine{padding-inline:10px}
-  .annual-window .annual-fee-matrix .fee-table tbody :is(th,td){padding:5px 10px;font-size:13px;line-height:1.4}
-  .annual-window .annual-fee-matrix .fee-table tbody th{padding-block:2px}
-  .annual-window .annual-fee-matrix .fee-table tbody th .fee-person-btn{min-height:44px;line-height:1.25;gap:2px;align-content:center}
-  .annual-window .annual-fee-matrix .fee-person-btn small{line-height:1.25}
+  .annual-window .annual-table-toolbar>.annual-find[data-shared-search] .annual-refine{padding-inline:10px}
+  .annual-window .annual-fee-matrix .fee-table tbody :is(th,td){padding:1px 10px;font-size:13px;line-height:1.45}
+  .annual-window .annual-fee-matrix .fee-table tbody th .fee-person-btn{min-height:44px;align-content:center}
+
 }
 @media(max-width:640px){
-  .annual-secondary-code,.annual-ops .annual-tool-label,.annual-window .annual-fee-repeat{display:none}
-  .annual-window .annual-ops{gap:4px;flex-wrap:nowrap}
-  .annual-window .annual-ops>button{width:44px;padding:0;justify-content:center}
-  .annual-window .annual-multipage>.hhc-data-table-frame__body{height:max(7rem,calc(100dvh - var(--annual-offset,23rem) - env(safe-area-inset-bottom)))}
+  .annual-secondary-code,.annual-window .annual-fee-repeat{display:none}
   .annual-window .person-grid:not(.annual-ticket-grid) :is(th,td):first-child,
   .annual-window .person-grid.annual-ticket-grid :is(th,td):nth-child(2),
   .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){width:6rem;min-width:6rem;max-width:6rem;overflow-wrap:anywhere}
@@ -165,23 +142,22 @@
   .annual-window .annual-fees .fee-stats dd{font-size:1rem}
 }
 @media(max-width:359px){
+  .annual-window .annual-desk>.annual-query:has(.annual-find){gap:4px}
+  .annual-window .annual-desk>.annual-query>.hhc-button{font-size:14px;padding-inline:4px}
   .annual-window .annual-filter-label{display:none}
   .annual-window .annual-refine{min-width:44px}
 }
 @media(max-width:640px){
   .annual-window .person-grid .annual-name small,
   .annual-window .annual-fee-matrix .fee-person-btn small{font-size:.75rem;letter-spacing:-.02em}
-  .annual-window .annual-fee-matrix .fee-person-btn small>span:not(.annual-secondary-code){display:block}
   .annual-window .annual-fees .admin-section-card:has(.fee-stats){padding-block:10px}
 }
 @media(max-width:640px){
   .annual-window .person-grid tbody td:has(.annual-name),
   .annual-window .annual-fee-matrix .fee-table tbody th:has(.fee-person-btn){padding-inline:6px}
   .annual-window .annual-fee-matrix .fee-person-btn{padding-inline:0;overflow-wrap:anywhere}
-  .annual-window :is(.person-grid,.annual-fee-matrix):not(.annual-multipage) .hhc-pagination-bar__navigation{display:none}
 }
 @media(max-width:640px){
-  .annual-window .fee-code-separator{display:none}
   .annual-window .annual-query>.hhc-button{padding-inline:8px}
 }
 @media(max-width:410px){

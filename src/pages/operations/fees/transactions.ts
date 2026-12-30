@@ -12,9 +12,12 @@ export function nextCode(entries: Command[], prefix: 'O' | 'T') {
 
 export const overlaps=(a:Line,b:Line)=>a.code===b.code && (a.leg===b.leg || a.leg==='both' || b.leg==='both')
 
+// A round-trip entitlement also permits two separately purchased directions.
+export const allowsLeg=(allowed:Line['leg'],leg:Line['leg'])=>allowed==='both'||allowed===leg
+
 export function validSelection(lines:Line[], eligible:Line[], buy:boolean) {
   return lines.length<=100 && lines.every((line,index)=>
-    Object.hasOwn(legs,line.leg) && eligible.some(p=>p.code===line.code && (buy || p.leg===line.leg)) &&
+    Object.hasOwn(legs,line.leg) && eligible.some(p=>p.code===line.code && (buy ? allowsLeg(p.leg,line.leg) : p.leg===line.leg)) &&
     !lines.slice(0,index).some(p=>overlaps(p,line)))
 }
 
@@ -48,6 +51,6 @@ export function transactionHistory(view:View, receipts:Receipts) {
     const ticket=target?.ref ? tickets.get(target.ref) : undefined
     const order=ticket?.order??target?.order, payer=ticket?.payer??target?.payer
     const related=[item.ref,item.original,target?.original,order,payer,target?.code,...(target?.lines??[]).map(l=>l.code)]
-    return {item,id:view.operationIds[i],related,voided:!!item.ref && voided.has(item.ref),order,payer}
+    return {item,target,id:view.operationIds[i],related,voided:!!item.ref && voided.has(item.ref),order,payer}
   }).reverse()
 }

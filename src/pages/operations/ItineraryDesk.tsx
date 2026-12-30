@@ -1,5 +1,8 @@
+import {AnnualTableToolbar} from './AnnualTable'
+import {annualPage} from './annual-table-size'
+import {AnnualPagination} from './AnnualPagination'
 import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
-import {Button,Checkbox,PaginationBar} from '@hallelujahhomechurch/ui'
+import {Button,Checkbox} from '@hallelujahhomechurch/ui'
 import {useAuth} from '../../auth/auth-context'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {AnnualGrid,Sheet} from './AnnualGrid'
@@ -110,20 +113,20 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
   const common=picks.every(p=>!p.out)||picks.every(p=>!p.back)
   const results=rows.filter(p=>(filter==='all'||p.mode===filter)&&
     [p.name,p.code,p.group].some(v=>v?.toLowerCase().includes(query.toLowerCase().trim())))
-  const pages=Math.max(1,Math.ceil(results.length/30))
-  const current=Math.min(page,pages)
+  const {pages,current,rows:pageRows}=annualPage(results,page)
   const feedback=notice&&<p role="status">{tr(notice)}</p>
   return <>
     {!(edit||person)&&feedback}
     {target?<Button variant="secondary" isDisabled={busy} onPress={()=>{if(open)void reload();else show(true)}}>{tr('查看機票行程')}</Button>:<>
-      <div className="annual-query" style={{flexWrap:'wrap'}}>
-        <AnnualSearch label={tr('搜尋姓名、編號或海外團體')} placeholder={tr('搜尋姓名、編號或海外團體')}
-          value={query} onValueChange={v=>{search(v);go(1)}}/>
+      <AnnualTableToolbar actions={<>
         <Button variant="secondary" isDisabled={busy||!open} onPress={()=>void reload()}>{tr('重新載入')}</Button>
         {event.canExportTickets&&data&&!data.partial&&rows.length>0&&<Button variant="secondary" isDisabled={busy} onPress={()=>{
           if(window.confirm(tr('下載全部行程、訂位代號及電子票號？不套用篩選。')))void run({action:'export'})
         }}>{tr('匯出全員行程')}</Button>}
-      </div>
+      </>}>
+        <AnnualSearch label={tr('搜尋姓名、編號或海外團體')} placeholder={tr('搜尋姓名、編號或海外團體')}
+          value={query} onValueChange={v=>{search(v);go(1)}}/>
+      </AnnualTableToolbar>
       {(busy||!open)&&<p role="status">{tr('處理中')}</p>}
       {data?.partial&&<p role="alert">{tr('部分行程無法核對，暫停匯出。')}</p>}
       {data&&<>
@@ -132,19 +135,18 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
           {!common&&<span>{tr('請選取有相同未登記航段的乘客。')}</span>}
           <Button variant="ghost" onPress={()=>select([])}>{tr('清除選取')}</Button>
         </div>}
-        <PaginationBar page={current} totalPages={pages} countLabel={tr('{0} 人',results.length)} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>
-        <AnnualGrid headers={['姓名','購票方式','去程','回程','操作'].map(s=>tr(s))}>
-          {results.slice((current-1)*30,current*30).map(p=>{
+        <AnnualGrid label={tr('機票行程')} footer={<AnnualPagination page={current} totalPages={pages} countLabel={tr('{0} 人',results.length)} onPageChange={go}/>} headers={['姓名','購票方式','去程','回程','操作'].map(s=>tr(s))}>
+          {pageRows.map(p=>{
             const id=keyOf(p)
-            return <div className="annual-line" key={id}>
-              <div>{p.group===undefined&&p.editable&&(!p.out||!p.back)&&<Checkbox aria-label={tr('選取 {0}',p.name+' '+p.code)} checked={selected.includes(id)}
+            return <tr key={id}>
+              <td>{p.group===undefined&&p.editable&&(!p.out||!p.back)&&<Checkbox aria-label={tr('選取 {0}',p.name+' '+p.code)} checked={selected.includes(id)}
                 disabled={busy||(!selected.includes(id)&&selected.length>=50)}
                 onChange={e=>select(e.target.checked?[...selected,id]:selected.filter(k=>k!==id))}/>}
-                {p.name}<small>{p.code} {p.group}</small></div>
-              <span>{tr(travelModes[p.mode])}</span>
-              {(['out','back'] as const).map(k=><span key={k} data-label={tr(k==='out'?'去程':'回程')}>{tr(p[k]?'已登記':p.mode==='review'?'待核對':'未登記')}</span>)}
-              <Button variant="secondary" isDisabled={busy} onPress={()=>void read(p)}>{tr(p.group===undefined&&p.editable&&!p.out&&!p.back?'登記機票':'查看')}</Button>
-            </div>
+                {p.name}<small>{p.code} {p.group}</small></td>
+              <td>{tr(travelModes[p.mode])}</td>
+              {(['out','back'] as const).map(k=><td key={k} data-label={tr(k==='out'?'去程':'回程')}>{tr(p[k]?'已登記':p.mode==='review'?'待核對':'未登記')}</td>)}
+              <td><Button variant="secondary" isDisabled={busy} onPress={()=>void read(p)}>{tr(p.group===undefined&&p.editable&&!p.out&&!p.back?'登記機票':'查看')}</Button></td>
+            </tr>
           })}
         </AnnualGrid>
       </>}

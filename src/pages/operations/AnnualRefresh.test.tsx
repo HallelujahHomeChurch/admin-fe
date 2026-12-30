@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
@@ -16,7 +17,7 @@ const code='AAAAAAAA-01'
 const ref={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
 const revision=crypto.randomUUID()
 const deadline=()=>new Date(Date.now()+120000).toISOString()
-function setup(position:AnnualPosition={},defer=false,ticketLifetime=120000){
+function setup(position:AnnualPosition={},defer=false,ticketLifetime=120000,extraTools=false){
   const event={...scope,endsAt:new Date(Date.now()+86400000).toISOString(),passportUntil:deadline(),
     emergencyDetailEnabled:defer,roomsEnabled:true,officeTables:true,liveCount:1,globalAdmin:true,
     paused:false,ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true} as AnnualEvent
@@ -38,8 +39,8 @@ function setup(position:AnnualPosition={},defer=false,ticketLifetime=120000){
   const clock=new OfficeSession()
   const cooldowns:{roster?:number;ticketDesk?:number}={}
   const drafts=createTicketDraftStore()
-  const mount=()=>render(<OfficeCooldowns.Provider value={cooldowns}><OfficeClock.Provider value={clock}><DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
-    <WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
+  const mount=()=>render(<OfficeCooldowns.Provider value={cooldowns}><OfficeClock.Provider value={clock}><DraftContext.Provider value={drafts}><AnnualWorkspace.Provider value={{position,fees:extraTools?vi.fn():undefined,target:null,initialTab:position.tab==='訂票'?'訂票':'名單',onTab:t=>{position.tab=t}}}>
+    <WindowOfficeTables workbook={extraTools?{download:vi.fn()}:undefined} api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
       binding={{authorityId:scope.authorityId}} event={event} eventId={event.eventId}
       eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={revoked} reviewRooms={vi.fn()} fallback={null} openRoster modern/>
   </AnnualWorkspace.Provider></DraftContext.Provider></OfficeClock.Provider></OfficeCooldowns.Provider>)
@@ -221,4 +222,43 @@ it('ends the footer indicator on failure and allows a fresh roster read',async()
   fireEvent.click(within(notice).getByRole('button',{name:'重新載入'}))
   expect(await screen.findByText('1 人')).toBeVisible()
   expect(notice).not.toBeInTheDocument()
+})
+
+it('discards an expired roster and offers only a fresh authorized read',async()=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,officeView,challenge}=setup({},false,120000,true)
+    const read=officeView.getMockImplementation()!
+    officeView.mockImplementationOnce(async(...args)=>({...await read(...args),until:new Date(Date.now()+1500).toISOString()}))
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(20))
+    expect(screen.getByText(code)).toBeVisible()
+    await act(async()=>vi.advanceTimersByTimeAsync(1500))
+    expect(screen.queryByText(code)).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    const before=challenge.mock.calls.length
+    fireEvent.click(screen.getByRole('button',{name:'重新整理'}))
+    await act(async()=>vi.advanceTimersByTimeAsync(20))
+    expect(challenge.mock.calls.length).toBeGreaterThan(before)
+    expect(screen.getByText(code)).toBeVisible()
+  }finally{vi.useRealTimers()}
+})
+
+it('filters ticket registration status in one place and lets staff remove it',async()=>{
+  const {mount,officeView}=setup()
+  mount()
+  await within(await screen.findByRole('table')).findByText('待登記')
+  tickets()
+  await within(screen.getByRole('table')).findByText('待登記')
+  const reads=officeView.mock.calls.length
+  const user=userEvent.setup()
+  expect(screen.queryByRole('button',{name:/待登記 1/})).toBeNull()
+  await user.click(screen.getByRole('button',{name:'篩選與排序'}))
+  await user.click(screen.getByRole('button',{name:/登記狀態/}))
+  expect(await screen.findByRole('option',{name:'待登記 (1)'})).toBeVisible()
+  await user.click(screen.getByRole('option',{name:'已完成登記 (0)'}))
+  expect(screen.queryByText(code)).toBeNull()
+  await user.click(screen.getByRole('button',{name:/登記狀態：已完成登記/}))
+  expect(screen.getByText(code)).toBeVisible()
+  expect(officeView).toHaveBeenCalledTimes(reads)
 })
