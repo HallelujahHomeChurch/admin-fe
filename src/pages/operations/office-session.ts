@@ -1,7 +1,8 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
 import type { AnnualPosition } from './annual-context'
 
-export const idleLimit = 15 * 60_000
+export const idleLimit = 30 * 60_000
+export const officeViewLimit = 10 * 60_000
 const warnAfter = idleLimit - 60_000
 const inputEvents = ['pointerdown','click','keydown','touchstart','wheel','input'] as const
 

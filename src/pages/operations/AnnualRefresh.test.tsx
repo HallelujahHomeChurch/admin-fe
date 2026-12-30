@@ -79,7 +79,7 @@ it('keeps the table and original selection through renewals and detects changed 
     fireEvent(window,new Event('focus'))
     expect(officeView).toHaveBeenCalledTimes(2)
     for(let i=1;i<=2;i++){
-      await act(async()=>vi.advanceTimersByTimeAsync(105000))
+      await act(async()=>vi.advanceTimersByTimeAsync(85000))
       expect(officeView.mock.calls.filter(([body])=>body.itinerary)).toHaveLength(2*i+2)
       expect(screen.getByRole('table')).toBe(grid)
       expect(screen.getByRole('checkbox',{name:'合成旅客'})).toBeChecked()
@@ -97,15 +97,15 @@ it('keeps the table and original selection through renewals and detects changed 
     expect(screen.getByText(/資料已異動/)).toBeVisible()
   }finally{vi.useRealTimers()}
 })
-it.each([401,403,409,503])('handles roster query status %i inside the authorized desk',async status=>{
+it.each([401,403,409])('handles roster query status %i inside the authorized desk',async status=>{
   const {mount,officeView,revoked}=setup()
   officeView.mockRejectedValueOnce({name:'OperationsApiError',status})
   if(status===409) officeView.mockRejectedValueOnce({name:'OperationsApiError',status})
   mount()
   if(status===401||status===403)await waitFor(()=>expect(revoked).toHaveBeenCalledOnce())
   else{
-    expect(await screen.findByText(status===409?/名單已異動/:/名單暫時無法讀取/)).toBeVisible()
-    expect(officeView).toHaveBeenCalledTimes(status===409?2:1)
+    expect(await screen.findByText(/名單已異動/)).toBeVisible()
+    expect(officeView).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByText('查詢工作名單'))
     expect(await screen.findByText(code)).toBeVisible()
   }
@@ -147,7 +147,7 @@ it('protects a local ticket edit when another staff member renews the same trip 
     mount()
     await act(async()=>vi.advanceTimersByTimeAsync(10))
     tickets()
-    await act(async()=>vi.advanceTimersByTimeAsync(104500))
+    await act(async()=>vi.advanceTimersByTimeAsync(84500))
     await act(async()=>fireEvent.click(screen.getByRole('button',{name:'登記機票'})))
     const field=screen.getAllByLabelText(/航班號碼/)[0]
     fireEvent.change(field,{target:{value:'CX999'}})
@@ -168,10 +168,10 @@ it('keeps a valid roster on a temporary renewal failure, then retries once with 
     await act(async()=>vi.advanceTimersByTimeAsync(10))
     const table=screen.getByRole('table')
     officeView.mockRejectedValueOnce({name:'OperationsApiError',status:503})
-    await act(async()=>vi.advanceTimersByTimeAsync(105000))
-    expect(screen.getByText(/更新暫時失敗/)).toBeVisible()
+    await act(async()=>vi.advanceTimersByTimeAsync(85000))
+    expect(screen.queryByText(/更新暫時失敗/)).toBeNull()
     expect(screen.getByRole('table')).toBe(table)
-    await act(async()=>vi.advanceTimersByTimeAsync(5000))
+    await act(async()=>vi.advanceTimersByTimeAsync(5500))
     expect(challenge).toHaveBeenCalledTimes(5)
     expect(screen.getByRole('table')).toBe(table)
     expect(screen.queryByText(/更新暫時失敗/)).toBeNull()
@@ -261,4 +261,179 @@ it('filters ticket registration status in one place and lets staff remove it',as
   await user.click(screen.getByRole('button',{name:/登記狀態：已完成登記/}))
   expect(screen.getByText(code)).toBeVisible()
   expect(officeView).toHaveBeenCalledTimes(reads)
+})
+
+it.each([502,503,504,429])('recovers the overview ticket column without a reload button after %i',async status=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,officeView,challenge,overseas}=setup()
+    const original=officeView.getMockImplementation()!
+    officeView.mockImplementationOnce(original).mockRejectedValueOnce({name:'OperationsApiError',status,retryAfter:8})
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(100))
+    const table=screen.getByRole('table',{name:'總覽'})
+    expect(screen.queryByText(/無法載入機票資料/)).toBeNull()
+    expect(screen.queryByRole('button',{name:'重新載入'})).toBeNull()
+    expect(table.querySelector('[data-label=機票] [aria-busy=true]')).not.toBeNull()
+    expect(within(table).getByText(code)).toBeVisible()
+    await act(async()=>vi.advanceTimersByTimeAsync(status===429?7400:4400))
+    expect(officeView).toHaveBeenCalledTimes(2)
+    await act(async()=>vi.advanceTimersByTimeAsync(2000))
+    expect(officeView).toHaveBeenCalledTimes(3)
+    expect(overseas).toHaveBeenCalledOnce()
+    expect(challenge).toHaveBeenCalledTimes(3)
+    const [first,second]=officeView.mock.calls.slice(1).map(([req])=>req)
+    expect(first.proofId).not.toBe(second.proofId)
+    expect(second.itinerary.action).toBe('tickets')
+    expect(screen.getByRole('table',{name:'總覽'})).toBe(table)
+    expect(screen.queryByText(/無法載入機票資料/)).toBeNull()
+  }finally{vi.useRealTimers()}
+})
+
+it('shows a single local retry after exhausting ticket reads and retries only tickets on click',async()=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,officeView}=setup()
+    officeView.mockImplementationOnce(officeView.getMockImplementation()!)
+    for(let n=0;n<3;n++)officeView.mockRejectedValueOnce({status:503})
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(100))
+    await act(async()=>vi.advanceTimersByTimeAsync(19000))
+    expect(officeView).toHaveBeenCalledTimes(4)
+    const alert=screen.getByText(/無法載入機票資料/)
+    expect(alert).toHaveAttribute('role','alert')
+    fireEvent.click(within(alert).getByRole('button',{name:'重新載入'}))
+    await act(async()=>vi.advanceTimersByTimeAsync(1))
+    expect(officeView.mock.calls.map(([body])=>body.view)).toEqual(['roster','tickets','tickets','tickets','tickets'])
+    expect(screen.queryByText(/無法載入機票資料/)).toBeNull()
+  }finally{vi.useRealTimers()}
+})
+
+it('recovers a temporary passport failure before matching the ticket roster',async()=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,overseas,officeView}=setup()
+    overseas.mockRejectedValueOnce({status:503})
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(200))
+    expect(screen.getByText(code)).toBeVisible()
+    expect(officeView).toHaveBeenCalledOnce()
+    expect(screen.queryByText(/無法讀取護照資料/)).toBeNull()
+    await act(async()=>vi.advanceTimersByTimeAsync(6000))
+    expect(overseas).toHaveBeenCalledTimes(2)
+    expect(officeView).toHaveBeenCalledTimes(2)
+  }finally{vi.useRealTimers()}
+})
+
+it.each(['roster','tickets'])('renews %s before a slow read can close the ticket editor while staff type',async kind=>{
+  const {mount,officeView}=setup({},false,kind==='tickets'?60000:120000)
+  const read=officeView.getMockImplementation()!
+  let reads=0
+  officeView.mockImplementation(async(body,signal)=>{
+    const result=await read(body,signal)
+    if((kind==='tickets'?body.itinerary?.action==='tickets':body.view==='roster')&&++reads===2){
+      await new Promise(resolve=>setTimeout(resolve,16000))
+      result.until=deadline()
+    }
+    if(body.itinerary?.action==='start')result.rows[0].draft={}
+    return result
+  })
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    tickets()
+    await act(async()=>vi.advanceTimersByTimeAsync(kind==='tickets'?10000:70000))
+    await act(async()=>fireEvent.click(screen.getByRole('button',{name:'登記機票'})))
+    const field=screen.getAllByLabelText(/航班號碼/)[0]
+    field.focus()
+    await act(async()=>vi.advanceTimersByTimeAsync(kind==='tickets'?15000:25000))
+    fireEvent.change(field,{target:{value:'CX99'}})
+    await act(async()=>vi.advanceTimersByTimeAsync(9000))
+    if(kind==='tickets')await act(async()=>vi.advanceTimersByTimeAsync(16000))
+    await act(async()=>vi.advanceTimersByTimeAsync(kind==='tickets'?11000:17000))
+    expect(screen.queryByText('檢視已到期')).toBeNull()
+    expect(field).toHaveValue('CX99')
+    expect(field).toBeInTheDocument()
+    expect(reads).toBe(2)
+    expect(officeView.mock.calls.filter(([b])=>b.itinerary?.action==='finish')).toHaveLength(0)
+  }finally{vi.useRealTimers()}
+})
+it('recovers the first roster after two service failures without manual refresh',async()=>{
+  const {mount,officeView}=setup()
+  officeView.mockRejectedValueOnce({status:503}).mockRejectedValueOnce({status:503})
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    expect(screen.queryByText(/名單暫時無法讀取/)).toBeNull()
+    await act(async()=>vi.advanceTimersByTimeAsync(18000))
+    expect(screen.getByText(code)).toBeVisible()
+    const proofs=officeView.mock.calls.filter(([b])=>b.view==='roster').map(([b])=>b.proofId)
+    expect(new Set(proofs).size).toBe(3)
+  }finally{vi.useRealTimers()}
+})
+
+it('does not spend the automatic renewal budget on each ticket draft keystroke pause',async()=>{
+  const {mount,officeView}=setup()
+  const read=officeView.getMockImplementation()!
+  officeView.mockImplementation(async(body,signal)=>{
+    const result=await read(body,signal)
+    if(body.itinerary?.action==='start')result.rows[0].draft={}
+    return result
+  })
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    tickets()
+    await act(async()=>vi.advanceTimersByTimeAsync(70000))
+    await act(async()=>fireEvent.click(screen.getByRole('button',{name:'登記機票'})))
+    const field=screen.getAllByLabelText(/航班號碼/)[0]
+    for(const value of ['C','CX','CX9','CX99','CX998','CX9981']){
+      fireEvent.change(field,{target:{value}})
+      await act(async()=>vi.advanceTimersByTimeAsync(1300))
+    }
+    expect(officeView.mock.calls.filter(([b])=>b.itinerary?.action==='draft')).toHaveLength(6)
+    await act(async()=>vi.advanceTimersByTimeAsync(12000))
+    expect(officeView.mock.calls.filter(([b])=>b.view==='roster')).toHaveLength(2)
+    await act(async()=>vi.advanceTimersByTimeAsync(33000))
+    expect(field).toBeInTheDocument()
+    expect(field).toHaveValue('CX9981')
+    expect(screen.queryByText('檢視已到期')).toBeNull()
+    expect(officeView.mock.calls.filter(([b])=>b.itinerary?.action==='draft')).toHaveLength(6)
+  }finally{vi.useRealTimers()}
+})
+
+it('retains a valid roster through network failures only until its deadline',async()=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,officeView}=setup()
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(1000))
+    for(let n=0;n<3;n++)officeView.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await act(async()=>vi.advanceTimersByTimeAsync(110000))
+    expect(screen.getByText(code)).toBeVisible()
+    await act(async()=>vi.advanceTimersByTimeAsync(10000))
+    expect(screen.queryByText(code)).toBeNull()
+  }finally{vi.useRealTimers()}
+})
+
+it('keeps the ten-minute roster past five minutes and renews 35 seconds before expiry',async()=>{
+  vi.useFakeTimers()
+  try{
+    const {mount,officeView}=setup({},false,600000)
+    const read=officeView.getMockImplementation()!
+    officeView.mockImplementation(async(...args)=>({...await read(...args),until:new Date(Date.now()+600000).toISOString()}))
+    const reads=()=>officeView.mock.calls.filter(([b])=>b.view==='roster').length
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(10))
+    await act(async()=>vi.advanceTimersByTimeAsync(564000))
+    expect(screen.getByText(code)).toBeVisible()
+    expect(reads()).toBe(1)
+    await act(async()=>vi.advanceTimersByTimeAsync(2000))
+    expect(reads()).toBe(2)
+    await act(async()=>vi.advanceTimersByTimeAsync(35000))
+    expect(screen.getByText(code)).toBeVisible()
+  }finally{vi.useRealTimers()}
 })

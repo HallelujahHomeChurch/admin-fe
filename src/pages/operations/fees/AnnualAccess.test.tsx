@@ -777,3 +777,19 @@ it('loads a bound read-only preview for a reversal and refuses a stale result',a
   expect(dlg.getByRole('button',{name:'確認沖銷'})).toBeDisabled()
   expect(decide).not.toHaveBeenCalled()
 })
+
+it('retries just the missing roster balances',async()=>{
+  const {query,officeView,legacy}=setup()
+  const read=query.getMockImplementation()!
+  let failed=false
+  query.mockImplementation(async body=>{
+    if(body.annualSettlement&&body.eventId&&!failed){failed=true;throw Error('unavailable')}
+    return read(body)
+  })
+  const alert=await screen.findByText(/無法載入費用狀態/)
+  const calls=officeView.mock.calls.length
+  fireEvent.click(within(alert).getByRole('button',{name:'重新載入'}))
+  expect(await screen.findByText('待退款')).toBeVisible()
+  expect(officeView).toHaveBeenCalledTimes(calls)
+  expect(legacy).not.toHaveBeenCalled()
+})

@@ -394,3 +394,21 @@ it('offers only individual fee targets for a member-only statement',async()=>{
   expect(within(select).queryByRole('option',{name:/全部尚未核費/})).toBeNull()
   expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)
 })
+
+it('retries a temporary ledger read in place without publishing any command',async()=>{
+  const {mount,unmount,query,save}=await setup()
+  unmount()
+  query.mockRejectedValueOnce(new OperationsApiError(503))
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(20))
+    fireEvent.click(screen.getByRole('button',{name:'費用'}))
+    await act(async()=>vi.advanceTimersByTimeAsync(50))
+    expect(screen.queryByText(/無法核對最新費用/)).toBeNull()
+    await act(async()=>vi.advanceTimersByTimeAsync(6000))
+    expect(screen.getByText('逐人明細')).toBeVisible()
+    expect(query).toHaveBeenCalledTimes(3)
+    expect(save).not.toHaveBeenCalled()
+  }finally{vi.useRealTimers()}
+})

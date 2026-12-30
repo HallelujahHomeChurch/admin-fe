@@ -30,15 +30,34 @@ const event={eventId:uid(),eventVersion:uid(),authorityId:uid(),title:'2027 年�
 const rows=Array.from({length:n},(_,i)=>[(i+1).toString(16).padStart(8,'0').toUpperCase()+'-01','測試'+(i+1),'已核准',(i+1)%8?'請辦公室協助訂票':'自行安排','',...Array(5).fill('-'),'1990-05-12','-','-','-'])
 const refs=Object.fromEntries(rows.map(([c])=>[c,{entryId:c.slice(0,8).toLowerCase()+'-'+uid().slice(9),subjectId:uid()}]))
 const table={...event,view:'roster',headers:['報名編號','姓名','報名狀態','購票方式','目前補件狀態','家庭同行','首次參加','手機','Email','性別','生日','送件時間（台灣）','報名時回答（護照效期）','報名時回答（英文姓名）'],rows,participantRefs:refs,batchId:uid(),until:new Date(Date.now()+600000).toISOString()}
-const group={id:uid(),version:uid(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}
-const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:uid(),flightRevision:uid(),batchId:uid(),until:table.until,rows:rows.map(([code,name])=>({code,name,englishName:'TEST NAME',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[]}))}
+const group={id:uid(),version:uid(),name:'一組',flight:{outFlight:'CI123',outDate:'2027-02-03',outRoute:'TPE → KUL',outTime:'08:15',outZone:'Asia/Taipei',backFlight:'CI124',backDate:'2027-02-09',backRoute:'KUL → TPE',backTime:'14:30',backZone:'Asia/Kuala_Lumpur'},default:true}
+const flightSegments=[{id:uid(),direction:'back',flight:'CI124',default:true,route:'KUL-TPE',airline:'中華航空',date:'2027-02-09',time:'14:00',zone:'Asia/Kuala_Lumpur'}]
+const desk={...event,flightSegments,usedSegments:[flightSegments[0].id],flightChangesEnabled:true,flightGroups:[group],ticketRevision:uid(),flightRevision:uid(),batchId:uid(),until:table.until,rows:rows.map(([code,name])=>({code,name,englishName:'TEST NAME',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[]}))}
 function journey([code],i){
  const bought=i%3===1, draft=i%3===2
  return {...refs[code],code,mode:'office',revision:uid(),progress:bought?'purchased':draft?'booking':'pending',
  canRegister:!bought,canEdit:bought,hasDraft:draft,editable:false,sharedPurchase:bought,out:bought,back:bought,
  legs:bought?['out','back'].map((direction,j)=>({direction,flight:j?'CI124':'CI123',office:true,purchaseDate:'2026-12-24',date:j?'2027-02-09':'2027-02-03',amount:10000,platform:'測試',bookingCode:'DEMO01',payer:'office'})):[]}
 }
-const api={officeView:async body=>body.ticketDesk?desk:{...event,until:table.until,rows:rows.map(journey)},desk:async({entryId})=>({total:1,rows:[{entryId,entryVersion:uid(),state:'confirmed',mode:'live',participants:[{position:1,state:'reapply_pending',subjectId:refs[rows[0][0]].subjectId,revision:uid()}]}]}),overseas:async({Action})=>{
+const list=new Promise(resolve=>{window.releaseList=()=>resolve(desk)})
+const flights=new Promise(resolve=>{window.releaseFlights=()=>resolve({kind:'flightSettings',eventId:event.eventId,eventVersion:event.eventVersion,
+  until:desk.until,flightChangesEnabled:true,flightSegments,flightGroups:[group]})})
+window.ticketReads=[]
+const api={officeView:async body=>{
+ if(body.ticketDesk){
+   const {action}=body.ticketDesk
+   window.ticketReads.push(action)
+   if(action==='flightSettings')return flights
+   if(action==='list'){
+     if(location.search==='?recovery'&&window.ticketReads.filter(a=>a==='list').length===1){
+       await list
+       throw Object.assign(new Error('synthetic outage'),{status:503})
+     }
+     return list
+   }
+   throw Error('Unexpected ticket command')
+ }
+ return {...event,until:table.until,rows:rows.map(journey)}},desk:async({entryId})=>({total:1,rows:[{entryId,entryVersion:uid(),state:'confirmed',mode:'live',participants:[{position:1,state:'reapply_pending',subjectId:refs[rows[0][0]].subjectId,revision:uid()}]}]}),overseas:async({Action})=>{
  if(Action!=='passportList')return []
  const result=rows.map(r=>r[1])
  return result.map((Name,i)=>({Code:rows[i][0],Entry:refs[rows[i][0]].entryId,Subject:refs[rows[i][0]].subjectId,Name,Group:'00000000-0000-0000-0000-000000000000',Revision:uid(),PassportMode:'event',PassportUntil:event.endsAt,CanRead:true,Status:'missing'}))

@@ -2,7 +2,7 @@ import {useEffectEvent, useLayoutEffect, useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {useOfficeCooldown} from './useOfficeCooldown'
-import {useVisibleOffice} from './office-session'
+import {officeViewLimit,useVisibleOffice} from './office-session'
 
 export type Contact = {name:string;phone:string}
 export type ReadContact = (target:{entryId:string;subjectId:string;revision:string},signal:AbortSignal)=>Promise<{contact:Contact|null;until:string}>
@@ -31,7 +31,7 @@ export function EmergencyContact({read,entryId,subjectId,revision}:{
         const result=await read({entryId,subjectId,revision},signal)
         if(signal.aborted||!visible())return
         const ttl=Date.parse(result.until)-Date.now()
-        if(!(ttl>0&&ttl<=120000))throw Error()
+        if(!(ttl>0&&ttl<=officeViewLimit))throw Error()
         show(result.contact)
         timer=setTimeout(()=>{show(undefined);fail(true)},ttl)
       }catch(error){

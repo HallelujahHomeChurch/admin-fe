@@ -27,6 +27,10 @@ export function AnnualUpdating(){
   return <span role="status" aria-label={tr('名單更新中')} className="annual-updating"><LoaderCircle size={16} aria-hidden/></span>
 }
 
+export function AnnualCellLoading(){
+  return <span aria-busy="true" className="annual-cell-loading"/>
+}
+
 export function AnnualLoading(){
   const tr=useStaffCopy()
   return <Skeleton className="route-loading-skeleton annual-loading" label={tr('讀取中…')}/>

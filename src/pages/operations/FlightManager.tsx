@@ -15,7 +15,7 @@ type Props = {
   save: (change: FlightChange, codes?: string[]) => void
 }
 
-function Summary({option}: {option: SegmentOption}) {
+export function Summary({option}: {option: SegmentOption}) {
   return <div className="segment-summary">
     <div><Airline number={option.flight} name={option.airline}/> <strong>{option.flight}</strong>
       <small>{option.route.replace(/^([A-Z]{3})-([A-Z]{3})$/, '$1 → $2')}</small>
