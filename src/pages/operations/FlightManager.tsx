@@ -30,7 +30,7 @@ type View = {action:'edit'; draft?:Segment; direction:Segment['direction']; opti
 
 export function FlightManager({segments,used,rows,save,restore}:Props) {
   const tr=useStaffCopy()
-  const [view,open]=useState<View>(()=>{
+  const [view,open]=useState<View|undefined>(()=>{
     if(restore?.kind!=='saveSegment'||!restore.segment)return
     const {id,segment}=restore
     const option=segments.find(s=>s.id===id&&s.direction===segment.direction)
