@@ -1,7 +1,7 @@
+import {createRegistrationWindowsClient} from '@hallelujahhomechurch/operations-client'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { LateRegistration } from './LateRegistration'
-import type { WindowProps } from './RegistrationWindows'
 
 const scope={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),authorityId:crypto.randomUUID(),assignmentId:crypto.randomUUID()}
 const event={...scope,title:'合成年會',boundAnnualOffice:true as const,eventAdmin:true as const,canManageLateRegistration:true,phase:'closed' as const,paused:false,opensAt:'2020-01-01',closesAt:'2021-01-01',endsAt:'2099-05-01',trialCount:0,liveCount:0}
@@ -9,7 +9,13 @@ const member={accountId:crypto.randomUUID(),name:'測試會員',state:'eligible'
 const active={...member,state:'active',revision:crypto.randomUUID(),until:'2099-01-05T16:00:00.000Z'}
 const button=(name:string)=>screen.getByRole('button',{name})
 function setup(request:ReturnType<typeof vi.fn>,allowed=true,jump?: (code:string)=>void){
- const api={lateRegistration:request,query:async()=>({rows:[event]})} as unknown as WindowProps['api']
+ const {admin:api}=createRegistrationWindowsClient({baseUrl:'https://example.test',getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>{throw Error()},fetcher:async input=>{
+ const req=input as Request
+ if(req.url.endsWith('/query'))return Response.json({rows:[event]})
+ expect(new URL(req.url).pathname).toBe('/api/admin/operations/registrations/windows/agent')
+ expect(req.cache).toBe('no-store')
+ return Response.json(await request(await req.json()))
+ }})
  return render(<LateRegistration jump={jump} api={api} event={{...event,canManageLateRegistration:allowed}} discard={vi.fn()}/>)
 }
 it('hides the action without independent authority',()=>{
@@ -22,6 +28,7 @@ it('searches an exact address and opens once through the final Taiwan day',async
  const request=vi.fn().mockResolvedValueOnce({lateRows:[]}).mockResolvedValueOnce({lateRows:[member]}).mockResolvedValue({lateRows:[active]})
  setup(request)
  fireEvent.click(button('指定會員補報名'))
+ await screen.findByText('此狀態目前沒有紀錄。',{}, {timeout:10000})
  fireEvent.click(await screen.findByRole('button',{name:'開放補報名'}))
  fireEvent.change(screen.getByLabelText('會員電子郵件'),{target:{value:'sample@example.test'}})
  fireEvent.click(button('查找會員'))
@@ -49,6 +56,7 @@ it('uses the existing roster navigation only for a completed application',async(
  const request=vi.fn().mockResolvedValueOnce({lateRows:[]}).mockResolvedValue({lateRows:[{...active,entryId,state:'used',registrationState:'pending'}]})
  setup(request,true,jump)
  fireEvent.click(button('指定會員補報名'))
+ await screen.findByText('此狀態目前沒有紀錄。',{}, {timeout:10000})
  fireEvent.click(await screen.findByRole('button',{name:'已使用'}))
  fireEvent.click(await screen.findByRole('button',{name:'在名單查看主報名人'}))
  expect(jump).toHaveBeenCalledWith(entryId.slice(0,8).toUpperCase()+'-01')

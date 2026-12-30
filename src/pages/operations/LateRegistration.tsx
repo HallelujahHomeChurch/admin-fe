@@ -19,7 +19,8 @@ type Action = {action:'lateList';filter:Filter;page:number} | {action:'lateSearc
   | {action:'lateExtend';accountId:string;revision:string;until:string}
   | {action:'lateRevoke';accountId:string;revision:string}
 type Scope = {eventId:string;eventVersion:string;authorityId:string;assignmentId?:string}
-// The installed client is the only transport. Keep the entry hidden until its release.
+// 1.1.101 forwards agent bodies unchanged to the same staff endpoint.
+// Remove the compatibility call once the minimum SDK includes lateRegistration.
 type Api = WindowProps['api'] & {
   lateRegistration?(body:Scope & Action,signal:AbortSignal):Promise<{lateRows:Candidate[];more?:boolean}>
 }
@@ -51,14 +52,15 @@ export function LateRegistration({api,event,discard,jump}:Props) {
     pending.current?.abort();pending.current=null;working(false);setOpen(false);setRows([]);edit('list')
   }
   useDeskAccess(api,open?event:undefined,hidden=>{close();discard(hidden)},true)
+  const send=api.lateRegistration ?? (api.agent as unknown as (body:Scope & Action,signal:AbortSignal)=>Promise<unknown>)
   if (event.canManageLateRegistration!==true || !event.boundAnnualOffice || !authorityId ||
-      !(event.globalAdmin || event.eventAdmin && assignmentId) || !api.lateRegistration) return null
+      !(event.globalAdmin || event.eventAdmin && assignmentId) || typeof send!=='function') return null
   const scope={eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{})}
   const filters={active:tr('開放中'),used:tr('已使用'),inactive:tr('已到期或已撤回')}
   const labels={active:filters.active,used:filters.used,expired:tr('已到期'),revoked:tr('已撤回'),registered:tr('已有報名紀錄'),eligible:tr('尚未報名')}
   function list(next:Filter='active',number=1):Action{return {action:'lateList',filter:next,page:number}}
   async function run(command:Action){
-    if(pending.current||document.hidden||!api.lateRegistration)return
+    if(pending.current||document.hidden)return
     const controller=new AbortController()
     pending.current=controller
     const signal=controller.signal
@@ -66,11 +68,13 @@ export function LateRegistration({api,event,discard,jump}:Props) {
     const write=command.action!=='lateList'&&command.action!=='lateSearch'
     try{
       const call=async(action:Action)=>{
-        const result=await api.lateRegistration!({...scope,...action},signal)
+        const result=await send({...scope,...action},signal)
         signal.throwIfAborted()
-        if(!result.lateRows.every(x=>registrationId(x.accountId)&&typeof x.name==='string'&&Object.hasOwn(labels,x.state)&&
+        if(!result||typeof result!=='object'||!('lateRows' in result)||!Array.isArray(result.lateRows)||
+          ('more' in result&&typeof result.more!=='boolean')||
+          !result.lateRows.every((x:Candidate)=>x&&registrationId(x.accountId)&&typeof x.name==='string'&&Object.hasOwn(labels,x.state)&&
           (x.state==='eligible'||x.state==='registered'||registrationId(x.revision)&&Number.isFinite(Date.parse(x.until??'')))))throw Error()
-        return result
+        return {lateRows:result.lateRows as Candidate[],more:'more' in result&&result.more===true}
       }
       let data=await call(command)
       const item=data.lateRows[0]
