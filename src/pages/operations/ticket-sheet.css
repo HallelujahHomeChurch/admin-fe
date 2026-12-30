@@ -7,24 +7,17 @@
 .ticket-tools[data-embedded=true]>:first-child{margin:0}
 .ticket-work .ticket-bar .annual-shortcuts{flex-wrap:wrap;max-width:100%}
 .ticket-work .ticket-bar .annual-shortcuts button{flex:none}
-.ticket-work .annual-grid.booking-list .annual-line{grid-template-columns:1.12fr .8fr .8fr 1fr .74fr 1.1fr 6.2rem}
-.ticket-work .annual-grid.booking-list.multiple .annual-line{grid-template-columns:1.12fr .75fr .75fr .78fr 1fr .74fr 1.1fr 6.2rem}
 .booking-list .annual-name{display:flex;align-items:center;gap:.5rem}
 .booking-list .annual-name button{text-align:start;min-height:44px}
 .ticket-work .booking-list .annual-name input{flex:none;width:1rem;height:1rem;margin:0}
-.booking-list .booking-money,.booking-list .annual-head>span:nth-last-child(3){text-align:end;padding-inline-end:.6rem}
-.booking-list .annual-line:has(:checked){background:var(--admin-teal-soft)}
-.booking-list .annual-line>div[data-label]>button{text-align:start}
+.booking-list .booking-money,.booking-list thead th:nth-last-child(3){text-align:end;padding-inline-end:.6rem}
+.booking-list .data-table tr:has(:checked){background:var(--admin-teal-soft)}
+.booking-list .data-table tr>td[data-label]>button{text-align:start}
 .annual-sheet dl{grid-template-columns:minmax(5rem,1fr) 2fr}
 .annual-sheet .ticket-purchase .annual-query{grid-template-columns:repeat(2,minmax(0,1fr))}
 .annual-sheet .ticket-purchase .annual-query>*{min-width:0}
 .annual-sheet .ticket-purchase input{max-width:100%}
 @container(max-width:48rem){
- .ticket-work .annual-grid.booking-list .annual-line:not(.annual-head){grid-template-columns:minmax(0,1fr) auto;gap:.2rem .6rem}
- .ticket-work .annual-grid.booking-list .annual-name{grid-area:1/1}
- .ticket-work .annual-grid.booking-list .annual-action{grid-area:1/2;max-width:6.5rem;width:auto;padding-inline:.55rem}
- .ticket-work .annual-grid.booking-list [data-label]{position:relative;grid-column:1/-1;padding-inline-start:5.5rem;text-align:start}
- .ticket-work .annual-grid.booking-list [data-label]::before{content:attr(data-label);position:absolute;inset-inline-start:0;color:var(--color-muted);font-size:.84rem}
  .ticket-work .ticket-bar small{display:none}
 }
 @media(max-width:430px){
@@ -46,14 +39,9 @@
  .ticket-work .ticket-flights>span{font-size:.85rem}
  .ticket-work .ticket-flights{font-size:.86rem}
 }
-.ticket-work .annual-grid.booking-list .annual-head>span:last-child{text-align:center}
 .ticket-work .booking-list .annual-name button{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .ticket-work .booking-list .annual-name button small{white-space:nowrap}
 .ticket-work .booking-list .annual-name button:has(small+small) small:last-child{flex-basis:100%}
-@container(max-width:48rem){
- .ticket-work .booking-list [data-empty=true]{display:none}
- .ticket-work .booking-list .annual-line>[data-label]::before{line-height:1.65}
-}
 .annual-sheet dd button{display:block;min-height:44px}
 .ticket-work .ticket-flights>details:not(.ticket-setup)[open]{flex-basis:100%;min-width:0}
 .ticket-desk:has(.booking-list) .ticket-flights:has(details[open]){clear:both}

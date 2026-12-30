@@ -8,7 +8,7 @@ import type { FeeMemory } from './entry'
 import { FeeEntry } from './entry'
 import { AnnualFeeLink, FeeWorkspace } from './AnnualFeeGate'
 import { fixture } from './fixture.test-data'
-import { totalKeys, totalsLabels, type Command, type View } from './ledger'
+import { type Command, type View } from './ledger'
 
 type Write={operationId:string;command:Command;version:string}
 const find=(name:string|RegExp)=>screen.findByRole('button',{name})
@@ -31,8 +31,6 @@ async function setup(override:Partial<View>={},roles=['collect','refund','notify
     view.entries.push(body.command)
     view.version=crypto.randomUUID()
     const action=body.command.action
-    if(action==='publish') view.status='published'
-    if(action==='notify') view.rows.find(r=>r.code===body.command.code)!.notified=true
     if(action==='close') view.status='closed'
     if(action==='reopen') view.status='draft'
     if(action==='collect'||action==='refund') view.rows.find(r=>r.code===body.command.code)!.balance=0
@@ -104,50 +102,27 @@ it('keeps post-event access independent of any roster and hides grant-sensitive 
   expect(scopes.mock.calls[0]).toEqual([{annualSettlement:true},expect.anything()])
   expect(query.mock.calls[0]).toEqual([scope.eventId,{eventVersion:scope.eventVersion,annualSettlement:true},expect.anything()])
   expect(screen.queryByRole('button',{name:/下載對帳|登記購票|新增代墊人|設定團費|團費已退/})).toBeNull()
-  await click('試算費用')
+  expect(screen.queryByText('核對發布內容')).toBeNull()
   expect(await screen.findByText('退 1,000')).toBeVisible()
   expect(screen.queryByText('發布站內通知')).toBeNull()
 })
 
-it('requires exact totals, a fresh preview, explicit publication and separate verified settlement actions',async()=>{
-  const {save,view,people}=await setup()
-  expect(screen.queryByText('下載對帳')).toBeNull()
-  expect(screen.queryByText('退 1,000')).toBeNull()
-  await click('試算費用')
-  await click('發布站內通知')
-  const panel=within(await screen.findByRole('dialog'))
-  expect(panel.getByLabelText('代訂成行人數')).toHaveValue('')
-  for(const k of totalKeys) set(totalsLabels[k],String(view.totals[k]))
-  set('應收團費','300')
-  fireEvent.click(panel.getByRole('checkbox'))
-  fireEvent.click(panel.getByRole('button',{name:'發布站內通知'}))
-  expect(await screen.findByText('數量或金額不符，請核對原始憑證。')).toBeVisible()
-  expect(save).not.toHaveBeenCalled()
-  set('應收團費','0')
-  fireEvent.click(panel.getByRole('button',{name:'發布站內通知'}))
-  await screen.findByText('已發布')
-  expect(save.mock.calls[0][1].command).toEqual({action:'publish',totals:view.totals,confirmed:true})
+it('records receipts directly and closes only after every balance is zero without notify permission',async()=>{
+  const {save,people}=await setup({},['collect','refund'])
+  expect(screen.queryByText(/發布|通知|提醒/)).toBeNull()
+  expect(screen.getByText('退 1,000')).toBeVisible()
   expect(screen.queryByRole('button',{name:'確認結案'})).toBeNull()
-  for (let i=0;i<3;i++) {
-    const person=new RegExp(people[i])
-    if(i<2){
-      await click(person)
-      await click(i?'補款已收':'退款已付')
-      set('交易碼','T-000'+(2+i))
-      set('本筆金額（元）','1001')
-      set('收退方式','cash')
-      await click('確認登記')
-      await screen.findByText('金額不可超過本次可收退的餘額。')
-      set('本筆金額（元）','1000')
-      await click('確認登記')
-      await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
-    }
-    if (i===2) await click(person)
-    expect(await find(person)).toHaveAttribute('aria-expanded','true')
-    await click('確認人工通知')
-    const notification=within(await screen.findByRole('dialog'))
-    fireEvent.click(notification.getByRole('checkbox'))
-    fireEvent.click(notification.getByRole('button',{name:'確認人工通知'}))
+  for (const [i,code] of people.slice(0,2).entries()) {
+    const person=new RegExp(code)
+    await click(person)
+    await click(i?'登記收款':'登記退款')
+    expect(screen.getByLabelText('本筆金額（元）')).toHaveValue('1000')
+    set('本筆金額（元）','1001')
+    fireEvent.click(screen.getByRole('radio',{name:'現金'}))
+    await click(i?'確認收款':'確認退款')
+    await screen.findByText('金額不可超過本次可收退的餘額。')
+    set('本筆金額（元）','1000')
+    await click(i?'確認收款':'確認退款')
     await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
   }
   await click('確認結案')
@@ -155,7 +130,7 @@ it('requires exact totals, a fresh preview, explicit publication and separate ve
   fireEvent.click(closing.getByRole('checkbox'))
   fireEvent.click(closing.getByRole('button',{name:'確認結案'}))
   await screen.findByText('已結案')
-  expect(save.mock.calls.map(([,b])=>b.command.action)).toEqual(['publish','refund','notify','collect','notify','notify','close'])
+  expect(save.mock.calls.map(([,b])=>b.command.action)).toEqual(['refund','collect','close'])
   expect(screen.queryByRole('button',{name:'確認結案'})).toBeNull()
 },15000)
 
@@ -225,8 +200,8 @@ it('does not retain an old statement across failed or incompatible refreshes',as
 
 it('keeps exceptions out of preview balances and clears stale or conflicting writes',async()=>{
   const {save}=await setup({blockers:['待審未決']})
-  await click('試算費用')
-  await screen.findByText('尚有例外，請先處理。')
+  expect(screen.getByText(/待審未決/)).toBeVisible()
+  expect(screen.queryByText('核對發布內容')).toBeNull()
   expect(screen.queryByText('發布站內通知')).toBeNull()
   expect(screen.queryByText('退 1,000')).toBeNull()
   save.mockRejectedValueOnce(new OperationsApiError(409,'conflict'))
@@ -237,6 +212,31 @@ it('keeps exceptions out of preview balances and clears stale or conflicting wri
   await screen.findByText(/名單或帳目已變更/)
   expect(screen.queryByText('逐人明細')).toBeNull()
   expect(save.mock.calls[0][1].command).toEqual({action:'fee',code:'ABCD1234-01',amount:0,other:0})
+})
+
+it.each([409,422])('rechecks a cash conflict (%i) without replaying a payment or asking for a code',async status=>{
+  const {save,query,view,people}=await setup()
+  save.mockRejectedValueOnce(status===409 ? new OperationsApiError(409,'conflict') :
+    new OperationsApiError(422,'invalid_settlement','交易碼已使用，請核對原始憑證，勿重複登記。'))
+  await click(new RegExp(people[1]))
+  await click('登記收款')
+  fireEvent.click(screen.getByRole('radio',{name:'現金'}))
+  view.version=crypto.randomUUID()
+  view.operationIds.push(crypto.randomUUID())
+  view.entries.push({action:'collect',ref:'T-0002',code:people[1],amount:600,method:'cash',date:'2025-01-01'})
+  view.rows[1].balance=400
+  await click('確認收款')
+  await screen.findByText(/帳目已更新，請先核對/)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(query).toHaveBeenCalledTimes(2)
+  expect(save).toHaveBeenCalledTimes(1)
+  await click(new RegExp(people[1]))
+  await click('登記收款')
+  expect(screen.getByLabelText('本筆金額（元）')).toHaveValue('400')
+  fireEvent.click(screen.getByRole('radio',{name:'現金'}))
+  await click('確認收款')
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2))
+  expect(save.mock.calls[1][1].command).toMatchObject({amount:400,ref:'T-0003'})
 })
 
 it('only exposes reopening when a published source changed', async()=>{
@@ -271,18 +271,18 @@ it('rechecks the server immediately before an export and hides obsolete balances
   expect(screen.queryByText('逐人明細')).toBeNull()
 })
 
-it('does not publish a new source or ledger version implicitly during a preview',async()=>{
-  const {query,view}=await setup()
+it('does not close when the version changes during the final automatic check',async()=>{
+  const {query,view,save}=await setup({rows:fixture().view.rows.map(row=>({...row,balance:0}))})
   query.mockResolvedValueOnce({...view,version:crypto.randomUUID()})
-  await click('試算費用')
+  await click('確認結案')
   expect(await screen.findByText(/名單或帳目已更新/)).toBeVisible()
-  expect(screen.queryByRole('button',{name:'發布站內通知'})).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(save).not.toHaveBeenCalled()
 })
 
 it('sorts by signed balance after preview only, without changing any posting',async()=>{
   const {save}=await setup()
-  expect(screen.queryByRole('button',{name:/應退補/})).toBeNull()
-  await click('試算費用')
+  expect(screen.getByRole('button',{name:/應退補/})).toBeVisible()
   await click(/應退補/)
   expect(screen.getAllByRole('rowheader')[0]).toHaveTextContent('ABCD1234-01')
   await click(/應退補/)
@@ -296,12 +296,13 @@ it('treats a mismatched payment receipt as unconfirmed even when the version and
     ...view,version:crypto.randomUUID(),operationIds:[...view.operationIds,body.operationId],
     entries:[...view.entries,{...body.command,method:'transfer'}],
   }))
-  await click('團費已收')
+  await click('登記預收款')
   set('團費歸屬人','ABCD1234-01')
-  set('交易碼','T-8888')
-  set('收退方式','cash')
+  expect(screen.queryByText('進階設定')).toBeNull()
+  expect(screen.queryByLabelText('交易碼')).toBeNull()
+  fireEvent.click(screen.getByRole('radio',{name:'現金'}))
   set('本筆金額（元）','250')
-  await click('確認登記')
+  await click('確認預收')
   expect(await screen.findByText(/未能確認登記結果/)).toBeVisible()
   expect(memory.interrupted?.action).toBe('deposit')
 })
@@ -327,14 +328,14 @@ it('routes new purchases exclusively to the ticket desk while retaining original
   const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect','operations:registrations:refund'])
   render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
     tickets={tickets} memory={{}} capture={{current:null}} view={view} grants={grants}
-    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
+    busy={false} blocked={false} check={vi.fn()} post={vi.fn()}/>)
   await click('前往機票')
   expect(tickets).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByText(/^歷次登記/))
-  await screen.findByText('沖銷錯帳 · T-0001')
+  await waitFor(()=>expect(document.querySelectorAll('.fee-history .fee-actions button')).toHaveLength(1))
   await click(/ABCD1234-01/)
   fireEvent.click(screen.getByText(/^此人歷次登記/))
-  await waitFor(()=>expect(screen.getAllByText('沖銷錯帳 · T-0001')).toHaveLength(2))
+  await waitFor(()=>expect(document.querySelectorAll('.fee-history .fee-actions button')).toHaveLength(2))
   expect(screen.queryByText('補登另一筆實扣款')).toBeNull()
   expect(screen.queryByRole('button',{name:/登記票款|登記購票/})).toBeNull()
   fireEvent.click(screen.getByText('代墊與票款'))
@@ -353,7 +354,7 @@ it.each(['buy','return','change'] as const)('does not revive a legacy %s draft w
     input:{action,fields:{amount:'500'}}}}
   render(<FeePanel deskEvent={{...scope,ticketDeskEnabled:true} as unknown as import('../EditDeadline').AnnualEvent}
     memory={memory} capture={{current:null}} view={view} grants={grants}
-    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>)
+    busy={false} blocked={false} check={vi.fn()} post={vi.fn()}/>)
   expect(screen.queryByRole('button',{name:/登記購票|前往機票/})).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
 })

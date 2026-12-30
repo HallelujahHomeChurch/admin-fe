@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {afterEach,expect,it,vi} from 'vitest'
 import {useAuth} from '../../../auth/auth-context'
@@ -10,12 +11,20 @@ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 const button=(name:string|RegExp)=>screen.findByRole('button',{name})
 async function click(name:string|RegExp){fireEvent.click(await button(name))}
 function fill(label:string,value:string){fireEvent.change(screen.getByLabelText(label),{target:{value}})}
+async function filterFees(option:string){
+  await screen.findByLabelText('查詢人員')
+  await click('篩選與排序')
+  await userEvent.click(await button(/篩選費用狀態/))
+  await userEvent.click(await screen.findByRole('option',{name:option}))
+  await click('收合篩選')
+}
 async function openSummary(){
-  const toggle=await button(/帳務摘要/)
-  if(toggle.getAttribute('aria-expanded')==='false')fireEvent.click(toggle)
+  await click('帳務摘要')
+  return screen.findByRole('dialog',{name:'帳務摘要'})
 }
 async function enterExternalPayer(code:string) {
-  await click('登記費用')
+  await screen.findByRole('table',{name:'逐人明細'})
+  await click('更多')
   fireEvent.click(await screen.findByRole('menuitem',{name:'新增代墊人'}))
   fill('查本場人員與既有代墊人','另位合成付款人')
   fireEvent.click(screen.getByText('找不到付款人？核對外部代墊人'))
@@ -74,7 +83,7 @@ it.each([false,true])('shows the scoped draft status without leaving the roster,
   expect(row.children).toHaveLength(7)
   expect(row.closest('table')!.querySelectorAll('th')).toHaveLength(7)
   expect(screen.queryByText('下一步')).toBeNull()
-  expect(await within(row).findByText('待試算')).toBeVisible()
+  expect(await within(row).findByText('待退款')).toBeVisible()
   expect(screen.queryByText('查帳')).toBeNull()
   expect(screen.queryByLabelText('查詢人員')).toBeNull()
   expect(decide).not.toHaveBeenCalled()
@@ -91,15 +100,15 @@ it.each([false,true])('opens bound fee commands through the desk without general
   await screen.findByRole('button',{name:/合成同工0.*ABCD1234-01/})
   expect(await nav()).toEqual(tabs)
   expect(screen.getByLabelText('查詢人員').closest('.annual-fee-toolbar')).not.toBeNull()
-  expect(screen.getByRole('button',{name:'試算費用'})).toBeVisible()
+  expect(screen.queryByRole('button',{name:'核對發布內容'})).toBeNull()
   expect(screen.queryByRole('columnheader',{name:'通知狀態'})).toBeNull()
   const summary=screen.getByRole('button',{name:/帳務摘要/})
-  const stats=document.getElementById(summary.getAttribute('aria-controls')!)!
-  expect(stats).not.toBeVisible()
-  fireEvent.click(summary)
+  expect(summary).toHaveAttribute('aria-haspopup','dialog')
+  const stats=await openSummary()
+  expect(within(stats).getByRole('button',{name:/查看未結清/})).toBeVisible()
   expect(within(stats).getByText('應補合計')).toBeVisible()
-  fireEvent.click(summary)
-  expect(stats).not.toBeVisible()
+  await click('關閉')
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(decide).not.toHaveBeenCalled()
   const {authorityId,assignmentId}=office
   const body={annualSettlement:true,office:true,eventId:scope.eventId,eventVersion:scope.eventVersion,authorityId,...assigned?{assignmentId}:{}}
@@ -391,6 +400,7 @@ it.each([false,true])('selects a same-name pair once, registers one charge and f
   expect(screen.getByLabelText('交易碼')).not.toHaveValue('T-0001')
   await click('關閉')
   await click('費用')
+  await openSummary()
   await screen.findByText(/歷次登記/)
   expect(screen.getAllByText(/T-0001/).length).toBeGreaterThan(0)
   expect(decide).toHaveBeenCalledOnce()
@@ -413,6 +423,12 @@ it('requires checking the original operation across desks when the response is l
   await screen.findByText(/查到這筆操作/)
   await openSummary()
   expect(await button('登記購票')).toBeDisabled()
+  await click('關閉')
+  expect(await button('登記費用')).toBeDisabled()
+  await click('更多')
+  const more=within(await screen.findByRole('menu'))
+  expect(more.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['欄位'])
+  await userEvent.keyboard('{Escape}')
   await click('已核對紀錄')
   expect(decide).toHaveBeenCalledOnce()
 })
@@ -496,53 +512,14 @@ function publishedDesk(assigned=false) {
   return desk
 }
 
-it('keeps the reminder available after a manual contact and uses the exact receipt without posting money',async()=>{
-  const {view,decide,office,people}=publishedDesk(true)
-  await screen.findByRole('navigation',{name:'報名作業'},{timeout:3000})
+it('keeps historical balances actionable without exposing delivery or publication actions',async()=>{
+  const {decide}=publishedDesk(true)
   await click('費用')
+  expect(await button('登記退款')).toBeVisible()
+  expect(await button('登記收款')).toBeVisible()
   await openSummary()
-  await click(/查看待人工通知 · 2/)
-  expect(screen.queryByRole('button',{name:/合成同工0.*ABCD1234-01/,expanded:false})).toBeNull()
-  await click(/合成同工1.*ABCD1234-02/)
-  await click('確認人工通知')
-  const confirm=within(await screen.findByRole('dialog'))
-  fireEvent.click(confirm.getByRole('checkbox'))
-  fireEvent.click(confirm.getByRole('button',{name:'確認人工通知'}))
-  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
-  const version=view.version
-  const queuedAt=new Date().toISOString()
-  decide.mockImplementationOnce(async({operationId})=>{
-    view.mail!.reminders=[{operationId:crypto.randomUUID(),count:0,queuedAt},{operationId,count:1,queuedAt}]
-    view.mail!.rows[0]={code:people[0],state:'queued',canRemind:false,lastAt:queuedAt}
-    return structuredClone(view)
-  })
-  await click('提醒未確認者（1）')
-  await screen.findByText('已排入 1 人的提醒，請重新查詢受理狀態。')
-  const {eventId,eventVersion,authorityId,assignmentId}=office
-  expect(decide.mock.calls[1][0]).toEqual({annualSettlement:true,office:true,eventId,eventVersion,authorityId,assignmentId,
-    version,publication:view.publication,command:{action:'remind',confirmed:true},operationId:expect.any(String)})
-  expect(await button('提醒未確認者（0）')).toBeDisabled()
-  expect(view.rows[0].notified).toBe(false)
-  expect(view.version).toBe(version)
-})
-
-it('checks a missing reminder receipt by operation ID after refreshing without sending another reminder',async()=>{
-  const {view,decide}=publishedDesk()
-  await click('費用')
-  await openSummary()
-  decide.mockImplementationOnce(async({operationId})=>{
-    const incomplete=structuredClone(view)
-    view.mail!.reminders.push({operationId,count:0,queuedAt:new Date().toISOString()})
-    return incomplete
-  })
-  await click('提醒未確認者（1）')
-  await screen.findByText('未能確認提醒結果，請重新查詢。')
-  await click('重新查詢')
-  await screen.findByText(/查到上次提醒，已排入 0 人。/)
-  await openSummary()
-  expect(await button('提醒未確認者（1）')).toBeDisabled()
-  await click('已核對紀錄')
-  expect(decide).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText(/提醒|發布|通知/)).toBeNull()
+  expect(decide).not.toHaveBeenCalled()
 })
 
 it('does not offer reminders for an older office response',async()=>{
@@ -579,17 +556,224 @@ it('posts a group fee receipt once through the bound ledger with unified ticketi
   await click('費用')
   await click('登記費用')
   const menu=within(await screen.findByRole('menu'))
-  expect(menu.queryByRole('menuitem',{name:/購票|改票|平台實退/})).toBeNull()
-  fireEvent.click(menu.getByRole('menuitem',{name:'團費已收'}))
+  expect(menu.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['設定團費','登記預收款'])
+  fireEvent.click(menu.getByRole('menuitem',{name:'登記預收款'}))
   await screen.findByLabelText('團費歸屬人')
   fill('團費歸屬人',people[0])
-  fill('交易碼','T-0002')
-  fill('收退方式','cash')
+  fireEvent.click(screen.getByRole('radio',{name:'現金'}))
   fill('本筆金額（元）','250')
-  await click('確認登記')
-  await screen.findByText(/團費已收 · 已記錄/)
+  await click('確認預收')
+  await screen.findByText(/預收款已登記 · 已記錄/)
   expect(decide).toHaveBeenCalledOnce()
   expect(decide.mock.calls[0][0]).toMatchObject({version,operationId:expect.any(String),
     command:{action:'deposit',code:people[0],ref:'T-0002',amount:250,method:'cash'}})
   expect(legacy).not.toHaveBeenCalled()
+})
+
+it('previews all and only eligible people across filters and sends one versioned fee command with explicit zero',async()=>{
+  const {people,view,decide}=setup({assigned:true,unified:true})
+  view.rows[1].fee=null
+  view.rows[2].mode='pending'
+  view.rows[2].fee=null
+  view.blockers=[people[1]+' 請核定團費與其他費用。',people[2]+' 資格或異動待審，請先核實。',people[1]+' 非代訂航段仍有票款，請核對原訂單與退票。','整場原始資料尚待核對。']
+  const version=view.version
+  await click('費用')
+  await filterFees('票款待核對 (1)')
+  expect(within(screen.getByRole('table')).queryByRole('button',{name:'設定團費'})).toBeNull()
+  expect(screen.getAllByRole('rowheader')).toHaveLength(1)
+  expect(screen.getByText(/整場原始資料/)).toBeVisible()
+  fill('查詢人員',people[0])
+  await openSummary()
+  expect(screen.getAllByRole('button',{name:'設定團費'})).toHaveLength(1)
+  expect(screen.queryByRole('button',{name:'核對發布內容'})).toBeNull()
+  await click('設定團費')
+  const dlg=within(await screen.findByRole('dialog'))
+  expect(dlg.queryByLabelText('適用對象')).toBeNull()
+  expect(dlg.getByText('本次設定 1 人').parentElement).toHaveTextContent(people[1])
+  expect(dlg.getByText('略過 2 人').parentElement).toHaveTextContent(people[0])
+  expect(dlg.getByText('略過 2 人').parentElement).toHaveTextContent(people[2])
+  expect(dlg.getByLabelText('團費')).toHaveValue('')
+  expect(dlg.queryByLabelText('其他費')).toBeNull()
+  fill('團費','0')
+  fireEvent.click(dlg.getByRole('button',{name:'確認登記'}))
+  await waitFor(()=>expect(decide).toHaveBeenCalledOnce())
+  expect(decide.mock.calls[0][0]).toMatchObject({version,command:{action:'fee',code:'all',amount:0,other:0}})
+})
+
+it('restores a live name search and focuses the same row after rechecking roster and fees',async()=>{
+  const {people,view,query,decide}=setup({assigned:true})
+  view.rows[1].mode='pending'
+  view.blockers=[people[1]+' 資格或異動待審，請先核實。']
+  fireEvent.click(await screen.findByRole('button',{name:'費用'},{timeout:3000}))
+  await screen.findByLabelText('查詢人員')
+  fill('查詢人員','同工1')
+  await filterFees('待處理 (1)')
+  await click('回總覽核對')
+  await waitFor(()=>expect(screen.getByRole('button',{name:'總覽'})).toHaveAttribute('aria-current','page'))
+  const calls=query.mock.calls.length
+  await click('費用')
+  expect(await screen.findByLabelText('查詢人員')).toHaveValue('同工1')
+  expect(await button(/待處理/)).toBeVisible()
+  const target=await button(/合成同工1.*ABCD1234-02/)
+  await waitFor(()=>expect(target).toHaveFocus(),{timeout:2500})
+  expect(query.mock.calls.slice(calls).some(([q])=>q.annualSettlement&&q.eventId)).toBe(true)
+  expect(decide).not.toHaveBeenCalled()
+})
+
+it.each([false,true])('positions the next unresolved person in displayed order after a receipt, descending %s',async descending=>{
+  const {view,decide,people}=setup({assigned:true})
+  for(const row of view.rows)row.balance=1000
+  await click('費用')
+  await screen.findByLabelText('查詢人員')
+  if(descending){
+    const header=within(screen.getByRole('columnheader',{name:/人員/})).getByRole('button')
+    fireEvent.click(header)
+    fireEvent.click(header)
+  }
+  const first=screen.getAllByRole('rowheader')[0].closest('tr')!
+  expect(first).toHaveTextContent(descending?people[2]:people[0])
+  fireEvent.click(within(first).getByRole('button',{name:'登記收款'}))
+  const dlg=within(await screen.findByRole('dialog'))
+  expect(dlg.getByLabelText('本筆金額（元）')).toHaveValue('1000')
+  fireEvent.click(dlg.getByRole('radio',{name:'現金'}))
+  view.rows[descending?2:0].balance=0
+  fireEvent.click(dlg.getByRole('button',{name:'確認收款'}))
+  const target=await button(/合成同工1.*ABCD1234-02/)
+  await waitFor(()=>expect(target).toHaveFocus(),{timeout:2500})
+  expect(decide).toHaveBeenCalledOnce()
+  expect(decide.mock.calls[0][0].command).toMatchObject({action:'collect',code:people[descending?2:0],amount:1000})
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it.each([['out','代訂回程'],['back','代訂去程']] as const)('allows direct settlement with %s excluded and shows the server share',async(excluded,label)=>{
+  const {view}=setup({assigned:true,unified:true})
+  Object.assign(view.rows[0],{share:1333,balance:-667})
+  Object.assign(view.rows[1],{excludedLegs:excluded,share:667,balance:667})
+  view.entries[0].lines![1].leg=excluded==='out'?'back':'out'
+  await click('費用')
+  const table=within(await screen.findByRole('table',{name:'逐人明細'}))
+  fireEvent.click(table.getByRole('button',{name:/合成同工1/}))
+  const detail=within(await screen.findByRole('dialog'))
+  expect(detail.getByText(new RegExp(label))).toBeVisible()
+  expect(detail.getByText('機票均攤').nextElementSibling).toHaveTextContent('667')
+  await click('關閉')
+  await openSummary()
+  expect(screen.queryByText(/發布|通知|提醒/)).toBeNull()
+  expect(screen.getByRole('button',{name:/查看未結清/})).toBeVisible()
+})
+
+it('opens fee columns from More without adding a separate toolbar button',async()=>{
+  setup({assigned:true,unified:true})
+  await click('費用')
+  await screen.findByText('逐人明細')
+  expect(screen.queryByRole('button',{name:'欄位'})).toBeNull()
+  await click('更多')
+  const menu=within(await screen.findByRole('menu'))
+  expect(menu.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['欄位','新增代墊人','沖銷錯帳'])
+  fireEvent.click(menu.getByRole('menuitem',{name:'欄位'}))
+  expect(await screen.findByRole('dialog',{name:'顯示欄位'})).toBeVisible()
+})
+
+it('opens the correct balance form from the last action column and leaves settled rows alone',async()=>{
+  const {decide}=setup({assigned:true,unified:true})
+  await click('費用')
+  const table=within(await screen.findByRole('table',{name:'逐人明細'}))
+  expect(table.getAllByRole('columnheader').at(-1)).toHaveTextContent('操作')
+  const [,refund,collect,settled]=table.getAllByRole('row')
+  expect(settled.lastElementChild).toHaveTextContent('—')
+  expect(within(settled).queryByRole('button',{name:/登記收款|登記退款/})).toBeNull()
+  for(const [row,name] of [[refund,'登記退款'],[collect,'登記收款']] as const){
+    fireEvent.click(within(row.lastElementChild as HTMLElement).getByRole('button',{name}))
+    const dialog=within(await screen.findByRole('dialog',{name}))
+    expect(dialog.getByRole('button',{name:name==='登記收款'?'確認收款':'確認退款'})).toBeVisible()
+    fireEvent.click(dialog.getByRole('button',{name:'關閉'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  }
+  expect(decide).not.toHaveBeenCalled()
+})
+
+it('keeps the event totals and server airfare shares when filtering people',async()=>{
+  const {people,decide}=setup({assigned:true,unified:true})
+  await click('費用')
+  const table=within(await screen.findByRole('table',{name:'逐人明細'}))
+  const share=table.getAllByRole('columnheader').findIndex(h=>h.textContent?.includes('機票均攤'))
+  expect(share).toBeGreaterThan(0)
+  const shares=()=>table.getAllByRole('row').slice(1).map(r=>r.children[share].textContent)
+  expect(shares()).toEqual(['1,000','1,000','—'])
+  fill('查詢人員',people[0])
+  expect(shares()).toEqual(['1,000'])
+  expect(table.getByText('退 1,000')).toBeVisible()
+  fireEvent.click(table.getByRole('button',{name:/合成同工0/}))
+  const detail=within(await screen.findByRole('dialog'))
+  expect(detail.getByText('差額').nextElementSibling).toHaveTextContent('退 1,000')
+  expect(detail.queryByText('歷版退款已付')).toBeNull()
+  await click('關閉')
+  expect(screen.queryByText('應補合計')).toBeNull()
+  await openSummary()
+  for(const key of ['應補合計','應退合計']){
+    const stat=screen.getByText(key).nextElementSibling
+    expect(stat).toBeVisible()
+    expect(stat).toHaveTextContent('1,000')
+  }
+  await click('關閉')
+  expect(screen.getByLabelText('查詢人員')).toHaveValue(people[0])
+  expect(shares()).toEqual(['1,000'])
+  expect(decide).not.toHaveBeenCalled()
+})
+
+it('shows a missing base fee once without repeating a review action in each row',async()=>{
+  const {view}=setup({assigned:true,unified:true})
+  for(const row of view.rows)row.fee=null
+  view.blockers=view.rows.map(row=>row.code+' 請核定團費與其他費用。')
+  await click('費用')
+  await screen.findByLabelText('查詢人員')
+  const grid=within(screen.getByRole('table',{name:'逐人明細'}))
+  expect(grid.queryByText('待核對')).toBeNull()
+  expect(grid.queryByRole('columnheader',{name:'操作'})).toBeNull()
+  expect(grid.getAllByText('未設定')).toHaveLength(3)
+  await openSummary()
+  expect(screen.getByRole('button',{name:'設定團費'})).toBeVisible()
+})
+
+it('keeps a concise read-only summary while outstanding balances remain',async()=>{
+  const {decide}=setup({assigned:true,unified:true})
+  await click('費用')
+  const summary=within(await openSummary())
+  expect(summary.getByText('收退中')).toBeVisible()
+  expect(summary.queryByRole('button',{name:'前往機票'})).toBeNull()
+  expect(summary.getByText('分攤方式').closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(summary.getByText('分攤方式'))
+  expect(summary.getByText(/來回算 2 段，單程算 1 段，自理航段不計/)).toBeVisible()
+  expect(summary.getByText(/歷次登記/).closest('details')).not.toHaveAttribute('open')
+  expect(screen.queryByText(/發布|通知|提醒/)).toBeNull()
+  expect(screen.getByRole('button',{name:/查看未結清/})).toBeVisible()
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(decide).not.toHaveBeenCalled()
+})
+
+it('returns to the ledger for review when the version changes before closure',async()=>{
+  const {view,decide}=setup({assigned:true,unified:true})
+  for(const row of view.rows)row.balance=0
+  await click('費用')
+  await openSummary()
+  view.version=crypto.randomUUID()
+  await click('確認結案')
+  expect(await screen.findByText('名單或帳目已更新，請重新核對。')).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(decide).not.toHaveBeenCalled()
+})
+
+it('loads a bound read-only preview for a reversal and refuses a stale result',async()=>{
+  const {view,query,decide,office}=setup({assigned:true,unified:true})
+  await click('費用')
+  await screen.findByText('逐人明細')
+  await click('更多')
+  fireEvent.click(await screen.findByRole('menuitem',{name:'沖銷錯帳'}))
+  const dlg=within(await screen.findByRole('dialog',{name:'沖銷錯帳'}))
+  query.mockResolvedValueOnce({...structuredClone(view),version:crypto.randomUUID()})
+  fill('原交易','T-0001')
+  expect(await dlg.findByText(/無法核對沖銷結果/)).toBeVisible()
+  expect(query.mock.calls.some(([q])=>q.previewVoid==='T-0001'&&q.authorityId===office.authorityId&&q.office===true&&!q.command&&!q.operationId)).toBe(true)
+  expect(dlg.getByRole('button',{name:'確認沖銷'})).toBeDisabled()
+  expect(decide).not.toHaveBeenCalled()
 })

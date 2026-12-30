@@ -34,14 +34,16 @@ export function actionLabel(p?:Registration){
   return p.mode==='office'?'開始訂票':'登記機票'
 }
 
-export function ticketRestriction(p?:Registration){
+export function ticketRestriction(p?:Registration,brief=false){
   switch(p?.restriction){
-    case 'change':return '訂票異動待確認，請先核對異動紀錄。'
-    case 'payment':return '付款待核對，請確認原訂單與扣款，勿重複購票。'
-    case 'booking':return '交辦待核對，請先查看交辦紀錄。'
-    case 'missingJourney':return '已完成登記，但缺少航班，請核對原票。'
-    case 'mode':return '訂票方式待確認，請核對報名資料。'
-    default:return !p?'資料不完整，請重新載入。':p.mode==='review'?'訂票方式待確認，請核對報名資料。':'暫無法登記，請重新載入並核對最新紀錄。'
+    case 'change':return brief?'異動待確認':'訂票異動待確認，請先核對異動紀錄。'
+    case 'payment':return brief?'付款待核對':'付款待核對，請確認原訂單與扣款，勿重複購票。'
+    case 'booking':return brief?'交辦待核對':'交辦待核對，請先查看交辦紀錄。'
+    case 'missingJourney':return brief?'缺少航班':'已完成登記，但缺少航班，請核對原票。'
+    case 'mode':return brief?'訂票方式待確認':'訂票方式待確認，請核對報名資料。'
+    default:
+      if(brief)return !p?'資料不完整':p.mode==='review'?'訂票方式待確認':'暫無法登記'
+      return !p?'資料不完整，請重新載入。':p.mode==='review'?'訂票方式待確認，請核對報名資料。':'暫無法登記，請重新載入並核對最新紀錄。'
   }
 }
 

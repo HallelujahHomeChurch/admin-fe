@@ -154,10 +154,10 @@ export function TicketPayerField({
   }
 
   const options: { id: PayerMode; label: string; hint: string }[] = [
-    { id: 'office', label: tr('辦公室付款'), hint: tr('公款代付，入帳') },
-    { id: 'self_paid', label: tr('本人刷卡'), hint: tr('{0} 自付，入帳', personName) },
-    { id: 'other', label: tr('他人代墊'), hint: tr('其他報名者或外部代墊人，入帳') },
-    { id: 'none', label: tr('僅登記行程（不入帳）'), hint: tr('不產生費用帳務紀錄') },
+    { id: 'office', label: tr('辦公室付款'), hint: tr('票款自動計入均攤') },
+    { id: 'self_paid', label: tr('本人刷卡'), hint: tr('自動抵扣 {0} 的代墊款', personName) },
+    { id: 'other', label: tr('他人代墊'), hint: tr('自動抵扣實際付款人的代墊款') },
+    { id: 'none', label: tr('僅登記行程（不計費）'), hint: tr('待補付款人與票款') },
   ]
 
   return (

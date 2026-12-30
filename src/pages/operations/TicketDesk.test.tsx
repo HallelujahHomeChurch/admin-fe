@@ -7,7 +7,7 @@ import { TicketDesk } from './TicketDesk'
 import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TicketRoster } from './ticket-roster'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
 
@@ -20,9 +20,12 @@ const event={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),assign
 const code='ABCDEF12-01'
 const other='ABCDEF12-02'
 const group={id:crypto.randomUUID(),version:crypto.randomUUID(),name:'一組',flight:{outFlight:'H1',outDate:'2027-02-03'},default:true}
-const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),batchId:crypto.randomUUID(),until:new Date(Date.now()+60000).toISOString(),
+const desk={...event,flightChangesEnabled:true,flightGroups:[group],ticketRevision:crypto.randomUUID(),flightRevision:crypto.randomUUID(),batchId:crypto.randomUUID(),until:'',
   rows:[{code,name:'合成甲',englishName:'TEST NAME',mine:false,state:'ready',purchaseBasis:'basis',flightGroup:group,groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
     {code:other,name:'合成乙',englishName:'TEST NAME',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
+// Each test gets its own fixed expiry, even when the suite takes over a minute.
+beforeEach(()=>{desk.until=new Date(Date.now()+60000).toISOString()})
+
 function detailFor(person:{name:string;code:string;state:string;englishName?:string}){
   const status=({ready:'可訂票',assigned:'已交辦',issued:'已出票'} as Record<string,string>)[person.state]
   return {...desk,rows:[person],details:[[person.code,person.name,'TEST','NAME','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',status]]}
@@ -84,7 +87,9 @@ it('persists only known ticket column labels and restores the default table',asy
     await setup(false,true)
     const heads=()=>Array.from(document.querySelectorAll('.annual-ticket-grid th'),e=>e.textContent)
     expect(heads()).not.toContain('付款人')
-    fireEvent.click(screen.getByText(/欄位 · 1 隱藏/))
+    expect(screen.queryByRole('button',{name:/欄位/})).toBeNull()
+    await userEvent.click(screen.getByRole('button',{name:'更多'}))
+    await userEvent.click(await screen.findByRole('menuitem',{name:'欄位 · 1 隱藏'}))
     fireEvent.click(screen.getByLabelText('購票平台／訂單'))
     expect(heads()).not.toContain('購票平台／訂單')
     expect(localStorage.getItem(key)).toBe(JSON.stringify(['付款資訊','平台／訂單']))
@@ -827,7 +832,7 @@ it.each([true,false])('previews a first flight after collapsing with custom name
   api.officeView.mockResolvedValue({...desk,flightGroups:[],rows:[{...desk.rows[0],flightGroup:undefined}]})
   fireEvent.click(screen.getByText('重新查詢'))
   await screen.findAllByText('尚未設定航班')
-  expect(document.querySelectorAll('.booking-list .annual-head span')).toHaveLength(7)
+  expect(document.querySelectorAll('.booking-list thead th')).toHaveLength(7)
   fireEvent.click(screen.getByText('新增航班',{selector:'summary'}))
   expect(screen.queryByLabelText('組別名稱')).toBeNull()
   if(custom){

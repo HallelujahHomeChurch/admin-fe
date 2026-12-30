@@ -81,6 +81,7 @@ describe('TicketRegistrationDialog', () => {
     render(<TicketRegistrationDialog person={person} groups={groups} title="測試" english=""
       save={save} close={vi.fn()} reload={vi.fn()} />)
     fireEvent.click(within(screen.getByRole('group', { name: name + '訂票方式' })).getByText('自行安排'))
+    expect(screen.getByText('只分攤辦公室代訂的航段。')).toBeVisible()
     expect(screen.getAllByRole('button', { name: /套用既有航班/ })).toHaveLength(1)
     for (const [key, value] of Object.entries({
       outFlight: 'AA123', outRoute: 'HKG-KUL', outDate: '2027-06-02', outTime: '10:30',
@@ -273,7 +274,7 @@ describe('TicketRegistrationDialog', () => {
     expect(screen.getByRole('radio', { name: /他人代墊/ })).toBeChecked()
     expect(screen.getByRole('button', { name: /代墊人/ })).toHaveTextContent('王大明 · BBBB2222-01')
 
-    await user.click(screen.getByRole('radio', { name: /僅登記行程（不入帳）/ }))
+    await user.click(screen.getByRole('radio', { name: /僅登記行程（不計費）/ }))
     await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
     await user.click(screen.getByRole('button', { name: '完成登記' }))
 

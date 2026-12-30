@@ -8,6 +8,7 @@ type TicketEntry = {
 export type TicketTotal = { amount:number; paid:Map<string,number>; entries:TicketEntry[] }
 
 export function bookable(row:Row) {
+  if(row.excludedLegs==='both')return false
   return row.mode==='office' && row.booking!=='none' || row.mode==='cancelled' ||
     row.mode==='independent' && row.booking==='issued'
 }

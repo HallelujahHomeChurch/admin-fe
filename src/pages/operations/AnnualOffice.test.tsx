@@ -254,10 +254,17 @@ it('requests the people projection and the ticket list on the annual window rout
   render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,documents:true}}
     binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
     eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={vi.fn()} reviewRooms={vi.fn()} fallback={null} openRoster modern/>)
-  await within(await screen.findByRole('table',{name:'總覽'})).findByText('待登記')
+  const overview=await screen.findByRole('table',{name:'總覽'})
+  await within(overview).findByText('待登記')
+  overview.parentElement!.scrollLeft=140
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
   expect(await screen.findByRole('button',{name:'登記機票'})).toBeEnabled()
+  const tickets=screen.getByRole('table',{name:'機票'})
+  expect(tickets.parentElement!.scrollLeft).toBe(0)
   expect(screen.queryByText('已交辦，需追蹤')).toBeNull()
+  tickets.parentElement!.scrollLeft=85
+  fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('總覽'))
+  expect(screen.getByRole('table',{name:'總覽'}).parentElement!.scrollLeft).toBe(0)
 })
 
 it('shows all group flight progress but only edits completed group flights for assigned staff',async()=>{
@@ -891,6 +898,17 @@ function many(count:number){
   data.stays=Object.fromEntries(data.rows.map(([id])=>[id,{entryId:entryId(id),choice:'office'}]))
   return data
 }
+
+it('jumps directly from the first to the last roster page and back',async()=>{
+  const data=many(41)
+  await desk(data)
+  const pages=await screen.findByRole('combobox',{name:'跳至頁碼'})
+  fireEvent.change(pages,{target:{value:'3'}})
+  expect(await screen.findByText(data.rows[40][0])).toBeVisible()
+  expect(screen.getByRole('button',{name:'下一頁'})).toBeDisabled()
+  fireEvent.change(screen.getByRole('combobox',{name:'跳至頁碼'}),{target:{value:'1'}})
+  expect(await screen.findByText(data.rows[0][0])).toBeVisible()
+})
 
 it('returns to the selected person on page two and gives pending changes priority over ticket lookup',async()=>{
   const data=many(21)
@@ -1697,7 +1715,7 @@ it('reloads missing ticket data without sending a transaction',async()=>{
   render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
-  await screen.findByText(/資料不完整，請重新載入/)
+  expect(await screen.findByText('資料不完整')).toHaveAttribute('title','資料不完整，請重新載入。')
   await click('重新載入')
   await waitFor(()=>expect(calls).toEqual(['tickets','tickets']))
 })
@@ -1757,7 +1775,10 @@ it('shows completed registration even while the itinerary is held for reconcilia
   const grid=within(await screen.findByRole('table'))
   expect(await grid.findByText('已完成登記')).toBeVisible()
   fireEvent.click(grid.getByText(code))
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'機票'}))
+  const drawer=within(await screen.findByRole('dialog'))
+  expect(drawer.getByText('目前無法確認')).toBeVisible()
+  expect(drawer.queryByText('逐晚配房紀錄')).toBeNull()
+  fireEvent.click(drawer.getByRole('button',{name:'機票'}))
   expect(screen.getByText('已完成登記，但缺少航班，請核對原票。')).toBeVisible()
   expect(screen.queryByRole('button',{name:'開始訂票'})).toBeNull()
 })
@@ -2021,8 +2042,8 @@ it.each(['self','affected','whole','duplicate','moved','missing scope','stale','
   expect(desk).toHaveBeenCalledTimes(2)
 })
 
-it('keeps the compact toolbar scoped to the current tab and opens authorized tools',async()=>{
-  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(max-width: 640px)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+it.each([true,false])('keeps columns under More and opens authorized tools for the current tab (compact %s)',async compact=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:compact&&query==='(max-width: 640px)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
   try{
     const table=roster()
     table.participantRefs={[code]:{entryId:entryId(code),subjectId:crypto.randomUUID()}}
@@ -2037,9 +2058,17 @@ it('keeps the compact toolbar scoped to the current tab and opens authorized too
     render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=><TicketDesk api={api} event={active} back={vi.fn()} allowExport/>}
       overseas={{api:{overseas},event:event.eventId,version:event.eventVersion}} workbook={{download:vi.fn()}}
       verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
-    const more=()=>user.click(screen.getByRole('button',{name:'更多'}))
+    const more=()=>{
+      expect(screen.queryByRole('button',{name:'欄位'})).toBeNull()
+      return user.click(screen.getByRole('button',{name:'更多'}))
+    }
     const select=async(name:string)=>user.click(await screen.findByRole('menuitem',{name}))
     expect(document.querySelectorAll('.annual-ops button')).toHaveLength(3)
+    await more()
+    await select('欄位')
+    await user.click(within(await screen.findByRole('dialog',{name:'顯示欄位'})).getByText('家族／家園'))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('columnheader',{name:/家族／家園/})).toBeNull()
     await user.click(screen.getByRole('button',{name:'匯出名單'}))
     const rosterExport=within(await screen.findByRole('dialog',{name:'匯出名單'}))
     expect(rosterExport.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
@@ -2055,7 +2084,9 @@ it('keeps the compact toolbar scoped to the current tab and opens authorized too
     await user.keyboard('{Escape}')
     await more()
     expect(screen.queryByRole('menuitem',{name:'海外連結'})).toBeNull()
-    await select('管理航班')
+    expect(screen.getByRole('menuitem',{name:'匯出與對帳'})).toBeVisible()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button',{name:'管理航班'}))
     expect(await screen.findByRole('dialog',{name:'管理航班'})).toBeVisible()
     await user.keyboard('{Escape}')
     await more()

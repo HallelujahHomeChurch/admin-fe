@@ -4,7 +4,7 @@ import { useStaffCopy } from '../../../preferences/staff-copy'
 import type { FeeInput } from './entry'
 import { bookingLabels, legs, type Action, type Command, type Line, type View } from './ledger'
 import { money } from './statement'
-import { checkAgainst, overlaps, splitLines, type Receipts } from './transactions'
+import { allowsLeg, checkAgainst, overlaps, splitLines, type Receipts } from './transactions'
 import { PayerLookup } from './PayerLookup'
 
 const keys=Object.keys(legs) as Line['leg'][]
@@ -31,7 +31,8 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
   const automatic=!manual && buy && oneEach && sameLeg
   const selected=automatic ? splitLines(lines,amount) : lines
   const sum=selected.reduce((a,l)=>a+l.amount,0)
-  const choices=buy ? eligible.map(p=>({...p,leg:segment})) : eligible
+  const allows=(code:string,leg:Line['leg'])=>eligible.some(p=>p.code===code&&allowsLeg(p.leg,leg))
+  const choices=buy ? eligible.filter(p=>allowsLeg(p.leg,segment)).map(p=>({...p,leg:segment})) : eligible
   const available=choices.filter(line=>person(line.code).toLowerCase().includes(query.trim().toLowerCase()))
   const matches=checkAgainst(receipts,action,order,source?.ref??'',selected)
   function change(next:Line[]) {
@@ -101,7 +102,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
     <fieldset className="fee-lines">
       <legend>{tr('乘客與航段')} · {codes.length} {tr('人')} · {selected.length} / 100 {tr('列')}</legend>
       {buy&&<>
-        <small>{tr('全程含單程特例。分開購買時，依原單分別登記去程、回程。')}</small>
+        <small>{tr('只登記代訂航段。分開購買時，依原單分別登記去程、回程。')}</small>
         {view.rows.some(r=>r.mode==='cancelled'||r.mode==='independent'&&r.booking==='issued')&&
           <small>{tr('已取消或出票後改自訂者仍要登記原代訂票及平台實退，未退金額列入個人費用。')}</small>}
         {oneEach&&!!selected.length&&<label>{tr('套用全部乘客')}
@@ -111,7 +112,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
             change(lines.map(l=>({...l,leg})))
           }}>
             {!sameLeg&&<option value="" disabled>{tr('不同航段')}</option>}
-            {keys.map(k=><option key={k} value={k}>{tr(legs[k])}</option>)}
+            {keys.map(k=><option key={k} value={k} disabled={!codes.every(code=>allows(code,k))}>{tr(legs[k])}</option>)}
           </select>
         </label>}
       </>}
@@ -132,7 +133,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
               {refund&&<small>{tr('可退上限')} {money(limit??0)}</small>}
               {buy&&codes.length>1&&oneEach&&<select aria-label={person(l.code)+' · '+tr('調整航段')} value={l.leg}
                 onChange={e=>change(lines.map((p,j)=>j===i?{...p,leg:e.target.value as Line['leg']}:p))}>
-                {keys.map(k=><option key={k} value={k}>{tr(legs[k])}</option>)}
+                {keys.map(k=><option key={k} value={k} disabled={!allows(l.code,k)}>{tr(legs[k])}</option>)}
               </select>}
             </div>
             <input type="hidden" name="passenger" value={l.code}/>

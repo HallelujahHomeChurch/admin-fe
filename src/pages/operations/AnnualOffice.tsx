@@ -1,3 +1,6 @@
+import {annualPage,annualPageSize} from './annual-table-size'
+import {AnnualTableToolbar} from './AnnualTable'
+import {AnnualPagination} from './AnnualPagination'
 import {ItineraryDesk,type ItineraryAccess} from './ItineraryDesk'
 import {passportKey,useAnnualRoster,type PassportAccess} from './usePassports'
 import {OverseasLinks} from './OverseasLinks'
@@ -21,7 +24,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
 import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
 import { useLayoutEffect,useRef, useState, type ReactNode } from 'react'
-import { Button, PaginationBar, Select } from '@hallelujahhomechurch/ui'
+import { Button, Select } from '@hallelujahhomechurch/ui'
 import { classify } from './annual-queue'
 import {progressLabels} from './ticket-progress'
 import { annualFlightLabel } from './annual-flight-copy'
@@ -200,7 +203,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const pending=members.filter(p=>p.stay?.pending)
   const caseCount=pending.length&&pending.every(p=>table.stayCases?.[p.code])?
     new Set(pending.map(p=>table.stayCases![p.code])).size:0
-  const pages=Math.max(1,Math.ceil(results.length/20)), visible=Math.min(page,pages)
+  const {pages,current:visible,rows:pageRows}=annualPage(results,page)
   // The list may have been reordered or the previous task completed.
   // Only focus a uniquely matching row. A fee link must never fall back to another person.
   const [restoring,setRestoring]=useState(!!start)
@@ -214,7 +217,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     if(position){position.jump=undefined;position.place=undefined}
     if(start?.external && initialTab!=='名單')onTab?.('名單')
     if(index>=0){
-      const next=Math.floor(index/20)+1
+      const next=Math.floor(index/annualPageSize)+1
       if(next!==visible){go(next);return}
       target.current?.focus()
     }
@@ -227,7 +230,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     position.place={tab,scope,sort,direction,group,page:visible,code:p?.code,neighbor:neighbor&&!('visitor' in neighbor)?neighbor.code:undefined,
       expires:Math.min(Date.parse(table.until),Date.now()+300000)}
   }
-  const first=results[(visible-1)*20]
+  const first=pageRows[0]
   const anchorCode=first&&!('visitor' in first)?first.code:undefined
   useLayoutEffect(()=>{
     function save(){
@@ -447,9 +450,13 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     {rooms&&<div className="annual-tools">
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
 </div>}
-    {overview&&overseas&&<OverseasLinks {...overseas}/>}
     {overview&&!person&&!guest&&documentsList.message}
-    <div className="list-toolbar annual-query"><AnnualSearch filtered={overview?!!org.active||scope!=='全部'||sort!=='原順序':undefined} label={searchLabel} placeholder={tr('搜尋姓名或編號')}
+    <AnnualTableToolbar actions={overview&&<>
+      {overseas&&<OverseasLinks {...overseas}/>}
+      {canExport&&<Button variant="secondary" aria-haspopup="dialog" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
+      <AnnualMore items={actions}/>
+    </>}>
+      <AnnualSearch filtered={overview?!!org.active||scope!=='全部'||sort!=='原順序':undefined} label={searchLabel} placeholder={tr('搜尋姓名或編號')}
       value={query} onValueChange={v=>{setUnavailable(false);type(v);verify(()=>{search(v);go(1)},250)}}>
       {table.affiliations&&org.fields}
       {overview&&<Select hideLabel label={tr('篩選報名與待辦')} selectedKey={scope} onSelectionChange={key=>choose(tab,key)}
@@ -462,17 +469,13 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
         items={['原順序','姓名','編號','有效同房組別',...(table.affiliations?['家族／家園']:[])].map(id=>({id,label:tr(id)}))}/>
       </AnnualSearch>
       {overview&&<>
-        <div className="annual-ops">
-          {canExport&&<Button variant="secondary" aria-haspopup="dialog" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-export-label">{tr('匯出名單')}</span></Button>}
-          <AnnualMore items={actions}/>
-        </div>
         <AppliedFilters items={[
           [[org.family,org.home].filter(Boolean).join('／'),()=>verify(()=>{org.clear();go(1)})],
           [scope==='全部'?'':tr(scope),()=>choose(tab,'全部')],
           [sort==='原順序'?'':tr(sort)+(direction==='asc'?' ↑':' ↓'),()=>verify(()=>{order('原順序');setDirection('asc');go(1)})]
         ]} clear={()=>verify(()=>{org.clear();type('');search('');filter('全部');order('原順序');setDirection('asc');go(1);setUnavailable(false)})}/>
       </>}
-    </div>
+    </AnnualTableToolbar>
     {!overview&&<div className="annual-shortcuts">{choices.slice(0,limit).map(k=><button key={k} aria-pressed={scope===k} onClick={()=>choose(tab,k)}>{tr(k)} <b>{list.filter(predicates[k]).length}</b></button>)}
 
     {rooms&&<details className="annual-guide"><summary>{tr('配房說明')}</summary>
@@ -490,13 +493,13 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     })} footer={<>
     {!results.length&&!(overview&&(documentsList.loading||documentsList.message))&&<p role="status">{term!==query?tr("搜尋中…"):tr("目前沒有符合的人員。")}{tab!=='名單'&&<button onClick={()=>verify(()=>{org.clear();type('');search('');onlyGroup('');filter('全部');setTab('名單');onTab?.('名單');setUnavailable(false);go(1)})}>{tr("查全場名單")}</button>}</p>}
     {results.length>5&&purchase?.continueBelow}
-    <PaginationBar page={visible} totalPages={pages} countLabel={overview&&(documentsList.loading||balancesLoading)?<AnnualUpdating/>:overview&&!documentsList.complete?'—':results.length+' ' + tr("人")} labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={n=>verify(()=>go(n))}/>
+    <AnnualPagination page={visible} totalPages={pages} countLabel={overview&&(documentsList.loading||balancesLoading)?<AnnualUpdating/>:overview&&!documentsList.complete?'—':results.length+' ' + tr("人")} onPageChange={n=>verify(()=>go(n))}/>
     </>} overview={overview} className={[overview?`annual-overview${fees?'':' without-fees'}`:'',table.affiliations?'with-org':''].join(' ')} headers={overview?
       ['姓名／編號','家族／家園','報名','護照','機票','住宿',...(fees?['費用']:[])].map(k=>tr(k)):[
       tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'同房意願':'購票方式'),
       tr(rooms?'逐晚配房紀錄':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
     ]}>
-    {results.slice((visible-1)*20,visible*20).map(p=>{
+    {pageRows.map(p=>{
       if('visitor' in p){
         const v=p.visitor
         return <tr key={p.code}>
@@ -531,10 +534,10 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
           {fees&&<td>{tr(balances?.get(code)??'—')}</td>}
         </tr>
       }
-      return <div className="annual-line" key={code}>
-        {purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}
-        {table.affiliations&&<span data-label={tr('家族／家園')}>{affiliation(table.affiliations[code])||'—'}</span>}
-        {rooms?<span data-label={tr('同房意願')}>
+      return <tr key={code}>
+        <td>{purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}</td>
+        {table.affiliations&&<td data-label={tr('家族／家園')}>{affiliation(table.affiliations[code])||'—'}</td>}
+        {rooms?<td data-label={tr('同房意願')}>
           {!stay?'—':<>
           {stay.groupId?<button className="annual-group" onClick={()=>showGroup(stay.groupId!)}>{groups.get(stay.groupId)}</button>:
             tr(stay.choice==='office'?'由辦公室安排':'待成組')}
@@ -542,25 +545,25 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
           {stay.choice!=='office'&&<small>{tr(stayChoices[stay.choice])}</small>}
           {requested&&<small className="annual-pending">{tr('申請改為')} {tr(stayChoices[requested.choice])}{roomIntentLabel(requested,tr)} {requested.groupId&&<span>{groups.get(requested.groupId)}</span>}</small>}
           </>}
-        </span>:<span data-label={tr('購票方式')}>
+        </td>:<td data-label={tr('購票方式')}>
           {tr(annualFlightLabel(row[3]||'—'))}
-        </span>}
-        {rooms?<span data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
+        </td>}
+        {rooms?<td data-label={tr('逐晚配房紀錄')} data-attention={!!requested||row[2]==='取消待審'}>
           {stay?tr(roomProgress(row[2],stay)):'—'}{stay?.room&&<small className="annual-room">{stay.room}</small>}
-        </span>:<span data-label={tr('目前進度')}>
+        </td>:<td data-label={tr('目前進度')}>
           <StatusBadge tone={p.issued?'success':p.ticket==='待購票'||p.tasks.includes(p.ticket)?'warning':'neutral'}>{tr(annualFlightLabel(p.ticket))}</StatusBadge>
           {tasks.map(task=><StatusBadge key={task} tone="warning">{tr(task)}</StatusBadge>)}
           {(p.record?.outcome==='paid'||p.record?.outcome==='issued')&&<small>{tr(caseLabels[p.record.outcome])}</small>}
           {table.flightRequests?.[code]&&<small>{tr("申請改為{0}", tr(annualFlightLabel(table.flightRequests[code])))}</small>}
-        </span>}
-        <span className={rooms&&!table.needs?.[code]?'empty-need':undefined} data-label={tr(rooms?'特殊需求':purchase?'票款':'住宿安排')}>
+        </td>}
+        <td className={rooms&&!table.needs?.[code]?'empty-need':undefined} data-label={tr(rooms?'特殊需求':purchase?'票款':'住宿安排')}>
           {rooms?(table.needs?.[code]?tr("有需求"):'—'):purchase?null:stay?stay.room||tr(roomProgress(row[2],stay)):'—' }
           {purchase?.summary(code)}
           {!rooms&&stay?.pending&&<small>{tr("同房調整待審")}</small>}
-        </span>
-        {primary?<button className={primary[0]==='查看詳情'?'annual-action annual-view':'annual-action'} onClick={()=>handle(p)}>{tr(primary[0])}</button>:
-          <button className="annual-action annual-view" onClick={()=>verify(()=>details(p))}>{tr('查看詳情')}</button>}
-      </div>
+        </td>
+        <td>{primary?<button className={primary[0]==='查看詳情'?'annual-action annual-view':'annual-action'} onClick={()=>handle(p)}>{tr(primary[0])}</button>:
+          <button className="annual-action annual-view" onClick={()=>verify(()=>details(p))}>{tr('查看詳情')}</button>}</td>
+      </tr>
     })}
     </AnnualMatrix>
     </>}

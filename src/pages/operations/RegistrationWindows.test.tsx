@@ -303,9 +303,11 @@ it('paginates one authorized result locally, clears it on pagehide and drops lat
   api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
   await click(/下一頁/)
   expect(await screen.findByText('合成人員21')).toBeVisible()
-  await click(/欄位0/)
+  const sortButton = within(screen.getByRole('table')).getByRole('button',{name:/欄位0/})
+  fireEvent.click(sortButton)
   expect(await screen.findByText('合成人員1')).toBeVisible()
-  await click(/欄位0/)
+  expect(screen.getByRole('button',{name:'欄位0 ↑'})).toBeVisible()
+  fireEvent.click(sortButton)
   await waitFor(()=>expect(screen.getAllByRole('row')[1]).toHaveTextContent('合成人員21'))
   expect(api.officeView).toHaveBeenCalledTimes(1)
   await click('隱藏名單')
@@ -426,7 +428,12 @@ it('focuses ticket assignment on entry and restores the trigger on cancellation'
   expect(screen.getByRole('columnheader',{name:'護照英文名'})).toBeVisible()
   const legacy=screen.getByText('合成甲').closest('tr')!
   const split=screen.getByText('合成乙').closest('tr')!
-  expect(Array.from(split.cells).slice(3,5).map(cell=>cell.textContent)).toEqual(['VAN','TEST'])
+  const headers = screen.getAllByRole('columnheader')
+  expect(headers.at(-1)).toHaveTextContent('處理')
+  for (const [label,value] of [['護照英文姓','VAN'],['護照英文名','TEST']]) {
+    const index = headers.indexOf(screen.getByRole('columnheader',{name:label}))
+    expect(split.cells[index]).toHaveTextContent(value)
+  }
   expect(screen.queryByText('ORIGINAL NAME')).toBeNull()
   expect(screen.queryByText('VAN TEST')).toBeNull()
   await click('查看護照姓名')
@@ -487,6 +494,7 @@ it('opens the assigned live roster and obtains a fresh download proof independen
 it('does not open an office view on the assigned desk without logistics permission', async () => {
   const api = await setup(['documents','export'], true)
   await screen.findByText('正式共 1 筆')
+  expect(screen.getByRole('table',{name:'報名審核'})).toHaveTextContent(annualReceipt)
   expect(api.challenge).not.toHaveBeenCalled()
   expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
 })
@@ -565,6 +573,7 @@ it('keeps flight answers per person on the roster and original without enabling 
   const buttons = await screen.findAllByRole('button', { name: '查看整筆報名' })
   const labels = ['教會協助', '海外', '特殊狀況']
   labels.forEach((label, i) => expect(screen.getByText(label).closest('tr')).toHaveTextContent(codes[i]))
+  await click('篩選與排序')
   expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
   const participants = flights.map((_, i) => ({
     position: i + 1, state: 'active', subjectId: ids[i], revision: crypto.randomUUID(),
@@ -647,6 +656,7 @@ it('shows the affected family before deciding one pending stay change', async ()
     rows:[[parent,'家長','已核准',...Array(11).fill('-')],[child,'小孩','已核准',...Array(11).fill('-')]]})
   await click('報名總表')
   api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
+  await click('篩選與排序')
   await click('待審 2')
   api.desk.mockResolvedValueOnce({rows:[{...row,mode:'live',state:'confirmed',participants:[
     {position:1,state:'active',subjectId,revision,pendingStay:{...pending,affectedPositions:[1,2]}},
@@ -785,6 +795,8 @@ it('uses the same permission check for narrow sorting, resets the page and drops
   const api = await assignedRoster()
   await click(/下一頁/)
   await screen.findByText('受保護人員21')
+  expect(screen.queryByRole('combobox',{name:'本表排序'})).toBeNull()
+  await click('篩選與排序')
   const control = screen.getByRole('combobox', {name:'本表排序'})
   expect(within(control).queryByText('欄位12 · 升冪')).toBeNull()
   api.query.mockClear()
@@ -1144,6 +1156,7 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
     participantRefs:{[code]:{entryId:row.entryId,subjectId}},
     flightRequests: { [code]: target },
   })
+  await click('篩選與排序')
   fireEvent.click(await screen.findByRole('button', { name: '待審 1' }))
   expect(screen.getByText(/已出票，需追蹤/)).toHaveTextContent('申請改為 海外')
   expect(screen.queryByText(/請洽辦公室/)).toBeNull()
@@ -2081,4 +2094,27 @@ it.each([false,true])('opens the unified export for an empty enabled annual rost
   expect(api.officeView).not.toHaveBeenCalled()
   expect(api.challenge).toHaveBeenCalledTimes(1)
   expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({...scope,action:'download'}),expect.any(AbortSignal))
+})
+
+it('pages the schedule table after filtering and sorting and returns to the first page', async () => {
+  const rows = Array.from({length:41}, (_,i) => ({
+    ...event, eventId:crypto.randomUUID(), title:'年會 '+String(i+1).padStart(2,'0'),
+  }))
+  const props = { api:{query:async()=>({rows})}, grants:{}, events:[], back:vi.fn() } as unknown as WindowProps
+  render(<RegistrationWindows {...props}/>)
+  const table = await screen.findByRole('table',{name:'報名排程與名單'})
+  expect(table.closest('.annual-matrix-frame')).not.toBeNull()
+  expect(within(table).getAllByRole('row')).toHaveLength(21)
+  const jump = screen.getByLabelText('跳至頁碼')
+  fireEvent.change(jump,{target:{value:'3'}})
+  expect(within(table).getAllByRole('row')).toHaveLength(2)
+  expect(within(table).getByText('年會 41')).toBeVisible()
+  fireEvent.click(within(table).getByRole('button',{name:/活動名稱/}))
+  expect(jump).toHaveValue('1')
+  fireEvent.change(jump,{target:{value:'2'}})
+  fireEvent.change(screen.getByLabelText('搜尋場次'),{target:{value:'年會 01'}})
+  expect(within(table).getByText('年會 01')).toBeVisible()
+  expect(screen.queryByLabelText('跳至頁碼')).toBeNull()
+  await click('清除條件')
+  expect(screen.getByLabelText('跳至頁碼')).toHaveValue('1')
 })

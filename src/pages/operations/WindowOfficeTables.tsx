@@ -1,3 +1,7 @@
+import {AnnualSearch,AppliedFilters} from './AnnualSearch'
+import {annualPage,annualPageSize as size} from './annual-table-size'
+import {AnnualTable,AnnualTableToolbar} from './AnnualTable'
+import {AnnualPagination} from './AnnualPagination'
 import { annualPassportAccess, overseasManagement } from './usePassports'
 import { AnnualLoading, AnnualReturn } from './AnnualControls'
 import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
@@ -22,7 +26,7 @@ import '../../features/registration/registration.css'
 import {createRegistrationRefresh,registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
-import { SearchInput, Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
+import { Button, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
 import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { TicketDesk } from './TicketDesk'
@@ -53,7 +57,6 @@ export type OfficeApi = {
   officeView?: (body: Request & { view: View; followUp?:CaseUpdate }, signal?: AbortSignal) => Promise<Table>
   officeDownload?: (body: Request, signal?: AbortSignal) => Promise<Blob>
 }
-const size = 20
 
 // The workbook also contains two historical form answers (12 and 13).
 // Neither is a reliable signal of missing documents or staff verification.
@@ -86,8 +89,8 @@ function rosterValue(table: Table, row: string[], key: string, tr: (source: stri
   return key==='4' ? tr(row[4].replace(/^已交辦/,'訂票中')) : row[Number(key)]
 }
 
-export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, workbook, onDecided, onRevoked, fallback }: Scope & {
-  modern?:boolean; workbookOnly?:boolean; event?:AnnualEvent; reviewRooms?:()=>void; workbook?:AnnualWorkbookPort
+export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, workbook, onDecided, onRevoked, fallback }: Scope & {
+  annual?:boolean; modern?:boolean; workbookOnly?:boolean; event?:AnnualEvent; reviewRooms?:()=>void; workbook?:AnnualWorkbookPort
   binding:OfficeAuthority & {authorityId:string}
   onRevoked: () => void
   openRoster?: boolean
@@ -126,6 +129,7 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
   const [expanded, expand] = useState<{ code: string; panel: 'needs' | 'details' }>()
   const [page, go] = useState(1)
   const {waiting,stop}=useOfficeCooldown()
+  const [expired,setExpired]=useState(false)
   const [notice, tell] = useState('')
   const [busy, working] = useState(false)
   const current = useRef<AbortController | null>(null)
@@ -206,6 +210,7 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
   }
   function clearTable() {
     resetTarget()
+    setExpired(false)
     access.cancel()
     typeQuery(''); expand(undefined);setFallbackExportOpen(false)
     current.current?.abort()
@@ -270,10 +275,12 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
     if (!table) return
     const until = Math.min(Date.parse(table.until), selected?.result ? Date.parse(selected.result.Until) : Infinity)
     const timer = setTimeout(() => {
-      discard(); tell("檢視已到期，請重新查詢。")
+      discard()
+      if(modern)setExpired(true)
+      else tell('檢視已到期，請重新查詢。')
     }, Math.min(300000, until - Date.now()))
     return () => clearTimeout(timer)
-  }, [table, selected])
+  }, [table, selected, modern])
   const disabled = busy || !issuer
   async function run(action: View, preserve=false, command?:TicketCommand|CaseUpdate, target?:DeskTarget, canceled?:string[],renewing=false,owner?:AbortSignal) {
     const link=target&&'subjectId' in target?target:undefined
@@ -562,7 +569,7 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
     return cell(row, Number(key))
   }
   const matches = sort && table ? sortTableRows(filtered, row => sortValue(row, sort.key), sort.direction, table.view === 'tickets' ? tr.locale : 'zh-TW') : filtered
-  const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
+  const {current:currentPage,pages,rows:pageRows}=annualPage(matches,page)
   const changed=new Set(table?.deliveryChanged)
   const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).flatMap(i =>
     table.view === 'tickets' && i === 2
@@ -573,6 +580,8 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
   const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.filter(option=>['全部','待補件','待補照片','待核對'].includes(option)):[]
   const hasExtras = roster || table?.view === 'tickets' || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">{tr("處理")}</th>
+  const actionsLast=annual||roster
+  const Pager=annual?AnnualPagination:PaginationBar
   const columnCount = columns.length + Number(hasExtras)
   const exportButton=rosterWorkbook&&<Button variant="primary" aria-haspopup="dialog" isDisabled={disabled} onPress={()=>{
     if(table)access.verify(()=>setFallbackExportOpen(true))
@@ -581,6 +590,10 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
   const exportDialog=fallbackExportOpen&&rosterWorkbook&&<AnnualWorkbookDialog workbook={rosterWorkbook} close={()=>setFallbackExportOpen(false)}/>
   if(workbookOnly)return <><div className="toolbar-actions">{exportButton}</div>{exportDialog}</>
   if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
+  if(modern&&!table&&expired)return <AdminSectionCard title={tr('檢視已到期')}>
+    {cooldown}
+    <Button isDisabled={disabled||!!waiting('roster')} onPress={()=>run('roster')}>{tr('重新整理')}</Button>
+  </AdminSectionCard>
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     const passportAccess = annualPassportAccess(account, event)
     const management = overseasManagement(account, event, profile?.permissions)
@@ -696,19 +709,20 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
         </fieldset>}
         {(!modern||!booking&&table.view!=='tickets')&&<>
         <h3 tabIndex={-1} ref={listHeading}>{tr("{0} · {1} 筆", tr(labels[table.view]), table.rows.length)}</h3>
-        {table.view==='missing' && table.rows.some(row=>row[6]==='待同工核對') && <p>{tr("同工只需核對例外案件。缺件或退回補正時，再請會員提供資料。")}</p>}
-        {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
-          <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
-            onPress={()=>reveal(()=>{setTask(option);go(1)})}>{tr(option)} {table.rows.filter(row=>matchesFilter(table,row,option)).length}</Button>)}</div>}
-        {table.view==='roster' && task==='待核對' && grants.documents && <Button isDisabled={disabled} onPress={()=>run('missing')}>{tr("前往逐人核對")}</Button>}
+        {!modern&&table.view==='missing' && table.rows.some(row=>row[6]==='待同工核對') && <p>{tr("同工只需核對例外案件。缺件或退回補正時，再請會員提供資料。")}</p>}
         {table.view==='roster' && table.rows.length>=9000 && <p role="alert">{tr("名冊接近一萬人，請先確認全場匯出與逐人核對方式。報名名額不受影響。")}</p>}
         {!!changed.size && <p role="alert">{tr("已交付資料異動，請停用舊檔。已購票者請人工核對。")}</p>}
-        <SearchInput hideLabel clearLabel={tr('清除搜尋')} label={tr("搜尋本表")} placeholder={tr("搜尋本表")} value={query} isDisabled={busy} onChange={value=>{
+        <AnnualTableToolbar annual={annual} className="office-table-filters">
+        <AnnualSearch filtered={annual?task!=='全部'||!!sort:undefined} label={tr("搜尋本表")} placeholder={tr("搜尋本表")} value={query} isDisabled={busy} onValueChange={value=>{
           typeQuery(value)
           filter(undefined)
           expand(undefined)
           access.verify(() => { filter(value); go(1) }, 250)
-        }} />
+        }}>
+        {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
+          <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
+            onPress={()=>reveal(()=>{setTask(option);go(1)})}>{tr(option)} {table.rows.filter(row=>matchesFilter(table,row,option)).length}</Button>)}</div>}
+        {table.view==='roster' && task==='待核對' && grants.documents && <Button isDisabled={disabled} onPress={()=>run('missing')}>{tr("前往逐人核對")}</Button>}
         <label className="operations-field office-sort">{tr("本表排序")}
           <select disabled={disabled} value={sort ? sort.key + ':' + sort.direction : ''} onChange={event => {
             const [key, direction] = event.currentTarget.value.split(':')
@@ -722,14 +736,19 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
             </Fragment>)}
           </select>
         </label>
-        <DataTableFrame className="cms-list-frame" footer={<PaginationBar page={currentPage} totalPages={Math.max(1, Math.ceil(matches.length / size))}
+        </AnnualSearch>
+        {annual&&<AppliedFilters items={[
+          [task==='全部'?'':tr(task),()=>reveal(()=>{setTask('全部');go(1)})],
+          [sort?(columns.find(c=>c.key===sort.key)?.label??'')+(sort.direction==='asc'?' ↑':' ↓'):'',()=>reveal(()=>{setSort(null);go(1)})]
+        ]} clear={()=>reveal(()=>{setTask('全部');setSort(null);go(1)})}/>}
+        </AnnualTableToolbar>
+        <AnnualTable annual={annual} data-view={table.view} aria-label={tr(labels[table.view])} footer={<Pager page={currentPage} totalPages={pages}
           countLabel={matches.length + ' ' + tr("筆")} labels={{ previous: tr("上一頁"), next: tr("下一頁") }} onPageChange={next=>reveal(()=>go(next))} />}>
-          <table className="data-table" data-view={table.view} aria-label={tr(labels[table.view])}>
-            <thead><tr>{!roster && actionHeader}{columns.map(({key, label}) => <SortableColumnHeader key={key}
+            <thead><tr>{!actionsLast && actionHeader}{columns.map(({key, label}) => <SortableColumnHeader key={key}
               direction={sort?.key === key ? sort.direction : undefined}
               onSort={() => reveal(() => { setSort(current => nextSort(current, key)); go(1) })}>{label}</SortableColumnHeader>)}
-              {roster && actionHeader}</tr></thead>
-            <tbody>{matches.slice((currentPage - 1) * size, currentPage * size).map(row =>{
+              {actionsLast && actionHeader}</tr></thead>
+            <tbody>{pageRows.map(row =>{
               const [code,name]=row
               const participant=table.participantRefs?.[code]
               const target=table.targets?.[code]
@@ -754,13 +773,13 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
                 </td>
               return <Fragment key={code}>
                 <tr>
-                  {!roster && actions}
+                  {!actionsLast && actions}
                   {columns.map(({key, label}) => <td key={key} data-label={label}>
                     {key === 'surname' || key === 'givenNames'
                       ? ticketNameCell(row, key) || '—'
                       : roster ? rosterValue(table, row, key, tr) : (table.view === 'tickets' && key === '11' || table.view === 'missing' && key === '6') ? tr(row[Number(key)].replace(/^已交辦/,'訂票中')) : cell(row, Number(key))}
                   </td>)}
-                  {roster && actions}
+                  {actionsLast && actions}
                 </tr>
                 {panel && <tr><td className="office-details" colSpan={columnCount}>
                   {panel === 'needs' ? <p>{table.needs?.[code]}</p> : originalName ?
@@ -773,8 +792,7 @@ export function WindowOfficeTables({ modern, workbookOnly, event, reviewRooms, a
               </Fragment>
             })}
               {!matches.length && <tr><td colSpan={columnCount}>{query !== search ? tr("查詢中…") : tr("沒有符合的資料")}</td></tr>}</tbody>
-          </table>
-        </DataTableFrame></>}
+        </AnnualTable></>}
       </>}
       </>}
     </div>

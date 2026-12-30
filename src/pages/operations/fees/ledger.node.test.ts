@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
 import { createOperationsClient, createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
-import { ledger, readScopes, mayWrite, type Command } from './ledger'
+import { voidPreview, ledger, readScopes, mayWrite, type Command } from './ledger'
 import { originals, feeCSV } from './statement'
 import { fixture } from './fixture.test-data'
 import { registrationGrants } from '../registration-finance'
@@ -28,6 +28,12 @@ it('passes the new branch through the published SDK with the action-specific rou
   expect(await ledger(client,scope,signal)).toEqual(view)
   expect(calls[0].body).toEqual({annualSettlement:true})
   expect(calls[1].body).toEqual({annualSettlement:true,eventVersion:scope.eventVersion})
+  for(const action of ['publish','notify','remind','read'] as const) {
+    const write={operationId:crypto.randomUUID(),version:view.version,command:{action}}
+    await expect(ledger(client,scope,signal,write)).rejects.toThrow('Unsupported annual fee action')
+    await expect(ledger(client,{...scope,authorityId:crypto.randomUUID()},signal,write,api)).rejects.toThrow('Unsupported annual fee action')
+  }
+  expect(calls).toHaveLength(2)
   const deposit:Command={action:'deposit',code:people[0],date:'2026-01-01',method:'cash',ref:'T-0002',amount:500}
   const commands:Command[]=[{action:'fee',code:people[0],amount:0,other:0},deposit,
     {...deposit,action:'withdraw',ref:'T-0003',original:'T-0002'}]
@@ -47,7 +53,7 @@ it('requires explicit finance and task grants and never treats a wildcard as a g
   expect(mayWrite('buy',grants('manage','collect'))).toBe(false)
   expect(mayWrite('notify',grants('manage','finance','notify'))).toBe(false)
   expect(mayWrite('publish',grants('manage','finance','collect'))).toBe(false)
-  expect(mayWrite('publish',grants('manage','finance','collect','notify'))).toBe(true)
+  for(const action of ['publish','notify','remind','read'] as const) expect(mayWrite(action,grants('manage','finance','collect','notify'))).toBe(false)
   expect(mayWrite('refund',grants('manage','finance','collect'))).toBe(false)
   expect(mayWrite('return',grants('manage','finance','refund'))).toBe(true)
   expect(mayWrite('read',grants('manage','finance','collect','notify'))).toBe(false)
@@ -89,6 +95,7 @@ it.each([false,true])('uses the published window client for the bound office and
       const body=await req.json()
       calls.push({path:new URL(req.url).pathname,body})
       if (!body.eventId) return Response.json({items:[deny?scope:{...scope,...binding}]})
+      if(body.previewVoid)return Response.json({...view,voidPreview:{ref:body.previewVoid,balances:Object.fromEntries(view.rows.map(row=>[row.code,0]))}})
       if(body.command) {
         if(deny) return Response.json({error:'forbidden'},{status:401})
         view.version=crypto.randomUUID()
@@ -102,6 +109,8 @@ it.each([false,true])('uses the published window client for the bound office and
   const signal=new AbortController().signal
   const [bound]=await readScopes(api,signal,true)
   await ledger(client,bound,signal,undefined,api)
+  const balances=await voidPreview(client,bound,view.version,api)('T-0001',signal)
+  expect(balances?.[view.rows[0].code]).toBe(0)
   const write={operationId:crypto.randomUUID(),version:view.version,command:{action:'payer' as const,code:'P-0001'}}
   await ledger(client,bound,signal,write,api)
   deny=true
@@ -109,6 +118,6 @@ it.each([false,true])('uses the published window client for the bound office and
   await expect(readScopes(api,signal,true)).rejects.toThrow()
   const marker={annualSettlement:true,office:true}
   const request={...marker,...binding,eventId:scope.eventId,eventVersion:scope.eventVersion}
-  expect(calls.map(c=>c.path)).toEqual(['query','query','decide','decide','query'].map(p=>'/api/admin/operations/registrations/windows/'+p))
-  expect(calls.map(c=>c.body)).toEqual([marker,request,{...request,...write},{...request,...write},marker])
+  expect(calls.map(c=>c.path)).toEqual(['query','query','query','decide','decide','query'].map(p=>'/api/admin/operations/registrations/windows/'+p))
+  expect(calls.map(c=>c.body)).toEqual([marker,request,{...request,previewVoid:'T-0001'},{...request,...write},{...request,...write},marker])
 })

@@ -28,7 +28,7 @@ export function useRosterBalancesState(table:OfficeTable,overview:boolean){
       const view=await ledger(client,scope,signal,undefined,api)
       if(signal.aborted||document.hidden||view.status==='stale'||!active(view.expiresAt)||!active(table.until))return
       const values=new Map<string,string>()
-      for(const row of view.rows)values.set(row.code,view.blockers.length?'待核對':view.status==='draft'?'待試算':
+      for(const row of view.rows)values.set(row.code,view.blockers.length?'待核對':
         row.balance>0?'待補款':row.balance<0?'待退款':'已結清')
       setStatuses(values)
       const deadline=Math.min(Date.parse(table.until),Date.parse(view.expiresAt))

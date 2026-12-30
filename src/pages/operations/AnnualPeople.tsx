@@ -1,7 +1,10 @@
+import {annualPage} from './annual-table-size'
+import {AnnualTable,AnnualTableToolbar,AnnualActionHeader,AnnualActionCell} from './AnnualTable'
+import {AnnualPagination} from './AnnualPagination'
 import {uniqueAnnualNames} from './annual-names'
 import {useContext,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
-import {AlertDialog,Button,Checkbox,DataTableFrame,Modal,PaginationBar,Select,SortableColumnHeader} from '@hallelujahhomechurch/ui'
-import {Columns3,Download} from 'lucide-react'
+import {AlertDialog,Button,Checkbox,Modal,Select,SortableColumnHeader} from '@hallelujahhomechurch/ui'
+import {Download} from 'lucide-react'
 import {ItineraryForm} from './ItineraryForm'
 import {useTicketPurchases} from './fees/useTicketPurchases'
 import {passportDisplay, passportLabels} from './passport-status'
@@ -16,13 +19,12 @@ import {verifyingParticipant,verifyingLabel} from './office-rows'
 import {classify} from './annual-queue'
 import {AnnualTabs} from './AnnualTabs'
 import {AnnualWorkspace} from './annual-context'
-import {Sheet} from './AnnualGrid'
+import {AnnualColumns,Sheet} from './AnnualGrid'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
 import {OverseasLinks} from './OverseasLinks'
 import {useAnnualRoster,type Person} from './usePassports'
 import {useRosterBalancesState} from './fees/useRosterBalances'
 import {affiliation,minor} from './Affiliation'
-import {fitAnnualTable} from './annual-table-size'
 import {PersonPanel,RegistrationTools,TicketRoster} from './ticket-roster'
 import {keyOf,exportTrips,arrangement,commonDirections} from './itinerary'
 import {actionLabel,canRegisterInOffice,ticketRestriction,methods,progressLabels,useRegistrations,type Registration} from './annual-registration'
@@ -117,7 +119,9 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     return ()=>media.removeEventListener?.('change',update)
   },[])
   const [ticketDeskLoading,setTicketDeskLoading]=useState(false)
-  const [hidden,hideColumns]=useState(readColumns)
+  const [ticketHidden,hideTickets]=useState(readColumns)
+  const [overviewHidden,hideOverview]=useState<string[]>([])
+  const hidden=tickets?ticketHidden:overviewHidden
   const [columnsOpen,configure]=useState(false)
   const [query,search]=useState('')
   const [filters,filter]=useState<Record<string,string>>({})
@@ -182,7 +186,8 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   for(const [id,p] of docs.groups)people.push(participant(id,p.Code,p.Name,p.GroupLabel,p))
   const rawName=(p:Participant)=>p.row?.[1]??p.doc?.Name??''
   const unique=uniqueAnnualNames(people.map(rawName))
-  const headings=['人員',...tickets?columns.filter(k=>!hidden.includes(k)):['報名','家族／家園',...(documents?['護照英文姓','護照英文名']:[]),...(enabled?['訂票方式','航班','機票']:[]),...(documents?['護照']:[]),...(table.stays?['住宿']:[]),...(fees?['費用']:[])]]
+  const availableColumns=tickets?columns:['報名','家族／家園',...(documents?['護照英文姓','護照英文名']:[]),...(enabled?['訂票方式','航班','機票']:[]),...(documents?['護照']:[]),...(table.stays?['住宿']:[]),...(fees?['費用']:[])]
+  const headings=['人員',...availableColumns.filter(k=>!hidden.includes(k))]
   const pending=new Map(people.filter(waiting).map(p=>{
     const ref=table.participantRefs?.[p.code]
     return [ref?.review==='entry'?ref.entryId:p.id,p.cells.報名] as const
@@ -198,8 +203,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const ticketMatches=matches.filter(p=>!filters.護照||p.cells.護照===filters.護照)
   const results=ticketMatches.filter(p=>!filters.機票||p.cells.機票===filters.機票)
   if(sort.field)results.sort((a,b)=>(sort.asc?1:-1)*a.cells[sort.field].localeCompare(b.cells[sort.field],'zh-TW',{numeric:true}))
-  const pages=Math.max(1,Math.ceil(results.length/20)),current=Math.min(page,pages)
-  const rows=results.slice((current-1)*20,current*20)
+  const {pages,current,rows}=annualPage(results,page)
   const person=people.find(p=>p.id===focus)
   const pendingStay=person?.row&&table.stays?.[person.code]?.pending
   const editing=dialog&&people.find(p=>p.id===keyOf(dialog))
@@ -296,10 +300,14 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const incomplete=!docs.complete||pendingTrips||!!service.error
   useLayoutEffect(()=>{if(!incomplete)recover()},[incomplete,service.data])
   function switchTab(next:typeof tab){
+    const body=grid.current?.parentElement
+    if(next!==tab&&body)body.scrollLeft=0
     setTab(next);onTab?.(next==='訂票'?'訂票':'名單');go(1);search('');filter({});select([]);order({field:'',asc:true})
   }
   function saveColumns(values:string[]){
-    hideColumns(values)
+    if(values.includes(sort.field)){order({field:'',asc:true});go(1)}
+    if(!tickets)return hideOverview(values)
+    hideTickets(values)
     try{localStorage.setItem(preference,JSON.stringify(values))}catch{/* Keep only this session's preference. */}
   }
   function restore(){
@@ -334,9 +342,10 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       setResume(local);open(started)
     }catch{tell('無法開啟登記，請重新載入。');restore()}finally{working(false)}
   }
-  function restriction(trip?:Registration){
+  function restriction(trip:Registration|undefined,brief=false){
     if(trip?.group!==undefined&&trip.progress!=='purchased'&&!trip.restriction&&trip.mode!=='review')return null
-    return <><StatusBadge tone="warning">{tr(ticketRestriction(trip))}</StatusBadge>
+    const message=tr(ticketRestriction(trip))
+    return <><StatusBadge tone="warning">{brief?<span title={message}>{tr(ticketRestriction(trip,true))}</span>:message}</StatusBadge>
       {!trip&&<Button variant="ghost" isDisabled={busy} onPress={()=>void service.reload()}>{tr('重新載入')}</Button>}</>
   }
   function badge(value:string){
@@ -431,20 +440,31 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     [filters.待處理?tr('待處理'):'',()=>apply('待處理','')],
     [filters['家族／家園']?`${tr('家族／家園')}：${filters['家族／家園']}`:'',()=>apply('家族／家園','')],
     [filters['訂票方式']?`${tr('訂票方式')}：${tr(filters['訂票方式'])}`:'',()=>apply('訂票方式','')],
-    [!tickets&&filters['機票']?`${tr('機票')}：${tr(filters['機票'])}`:'',()=>apply('機票','')],
+    [filters['機票']?`${tr(tickets?'登記狀態':'機票')}：${tr(filters['機票'])}`:'',()=>apply('機票','')],
     [filters['護照']?`${tr('護照')}：${tr(filters['護照'])}`:'',()=>apply('護照','')],
     [filters['非有效報名']?tr('已取消或已退回'):'',()=>apply('非有效報名','')],
   ]
   const filterKeys=[...tickets?[]:['報名'],'家族／家園',...enabled?['訂票方式','機票']:[],...documents?['護照']:[]]
   return <div className="annual-desk annual-people">
     {navigation}
-    <div className="list-toolbar annual-query">
+    <AnnualTableToolbar actions={<>
+        {tab==='名單'&&overseas&&<OverseasLinks {...overseas}/>}
+        {tickets&&<div className="annual-ticket-tools-slot" ref={setTicketOpsSlot}/>}
+        {canExport&&<Button aria-label={tr('匯出名單')} variant="secondary" aria-haspopup="dialog" onPress={()=>verify(()=>setExportOpen(true))}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
+        <AnnualMore items={[
+          {id:'columns',label:tr('欄位'),run:()=>configure(true)},
+          ...(tickets?ticketActions:[]),
+          ...(openSettings?[{id:'settings',label:tr('設定'),run:openSettings}]:[]),{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
+      </>}>
       <AnnualSearch sharedSearch label={tr('搜尋名單')} placeholder={tr('姓名、編號或訂位代號')} value={query} onValueChange={v=>{search(v);go(1)}} filtered={Object.values(filters).some(Boolean)}>
         {filterKeys.map(k=>{
-          const options=Array.from(new Set(people.map(p=>p.cells[k]).filter(Boolean)))
-          return <Select key={k} hideLabel label={tr(k)} selectedKey={filters[k]||'__all__'}
+          const progress=tickets&&k==='機票'
+          const label=tr(progress?'登記狀態':k)
+          const options=progress?Object.values(progressLabels):Array.from(new Set(people.map(p=>p.cells[k]).filter(Boolean)))
+          return <Select key={k} hideLabel label={label} selectedKey={filters[k]||'__all__'}
             onSelectionChange={v=>apply(k,v==='__all__'?'':v)}
-            items={[{id:'__all__',label:tr(k)},...options.map(v=>{
+            items={[{id:'__all__',label},...options.map(v=>{
+              if(progress&&!incomplete)return {id:v,label:tr(v)+' ('+ticketMatches.filter(p=>p.cells.機票===v).length+')'}
               const count=k==='報名'&&Array.from(pending.values()).filter(status=>status===v).length
               return {id:v,label:count?tr(v)+' ('+count+')':tr(v)}
             })]}/>
@@ -455,20 +475,9 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       {!tickets&&<Button variant={filters.待處理?'primary':'secondary'} isDisabled={busy} onPress={()=>{
         filter(filters.待處理?{}:{待處理:'1'});search('');go(1)
       }}>{compact?tr('待處理 ({0})',pending.size):tr('待處理')+' ('+pending.size+')'}</Button>}
-      <div className="annual-ops">
-        {tab==='名單'&&overseas&&<OverseasLinks {...overseas}/>}
-        {!compact&&tickets&&<div className="annual-ticket-tools-slot" ref={setTicketOpsSlot}/>}
-        {!compact&&tickets&&<Button variant="secondary" onPress={()=>configure(true)}><Columns3 size={16} aria-hidden/>{tr('欄位')}</Button>}
-        {canExport&&<Button aria-label={tr('匯出名單')} variant="secondary" aria-haspopup="dialog" onPress={()=>verify(()=>setExportOpen(true))}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
-        <AnnualMore items={[
-          ...(compact&&tickets?[...ticketActions,{id:'columns',label:tr('欄位'),run:()=>configure(true)}]:[]),
-          ...(openSettings?[{id:'settings',label:tr('設定'),run:openSettings}]:[]),{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
-      </div>
       <AppliedFilters items={appliedItems} clear={()=>{filter({});go(1)}}/>
-    </div>
-      {tickets&&!incomplete&&<div className="annual-progress">{['全部',...Object.values(progressLabels)].map(k=>
-        <button key={k} type="button" aria-pressed={(filters.機票||'全部')===k} onClick={()=>apply('機票',k==='全部'?'':k)}>{tr(k)} <b>{ticketMatches.filter(p=>k==='全部'||p.cells.機票===k).length}</b></button>)}</div>}
-    <RegistrationTools.Provider value={{compact,setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
+    </AnnualTableToolbar>
+    <RegistrationTools.Provider value={{setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
           {(tickets||person?.row&&section==='個人')&&ticketDesk?.(hide)}
@@ -495,11 +504,10 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     </div>}
     {docs.message}
     {(service.error||notice)&&<p role="alert">{tr(service.error||notice)} <Button variant="ghost" onPress={()=>{tell('');void service.reload()}}>{tr('重新載入')}</Button></p>}
-    {loadingTable?<AnnualLoading/>:<DataTableFrame className={'cms-list-frame annual-matrix-frame person-grid'+(pages>1?' annual-multipage':'')+(tickets?' annual-ticket-grid':'')} footer={<PaginationBar page={current} totalPages={pages} countLabel={docs.loading||pendingTrips||ticketDeskLoading||balancesLoading?<AnnualUpdating/>:!docs.complete?'—':`${results.length} ${tr('人')}`} labels={{previous:tr('上一頁'),next:tr('下一頁')}} onPageChange={go}/>}>
-      <table ref={node=>{grid.current=node;return fitAnnualTable(node)}} className="data-table" tabIndex={-1} aria-label={tr(tickets?'機票':'總覽')}>
+    {loadingTable?<AnnualLoading/>:<AnnualTable empty={!incomplete&&!rows.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>} grid={grid} tabIndex={-1} aria-label={tr(tickets?'機票':'總覽')} frameClass={'person-grid'+(tickets?' annual-ticket-grid':'')} footer={<AnnualPagination page={current} totalPages={pages} countLabel={docs.loading||pendingTrips||ticketDeskLoading||balancesLoading?<AnnualUpdating/>:!docs.complete?'—':`${results.length} ${tr('人')}`} onPageChange={go}/>}>
         <thead><tr>{tickets&&<th scope="col" data-sort-excluded="action"><Checkbox disabled={busy||incomplete} aria-label={tr('全選本頁')} checked={!!rows.length&&rows.every(p=>checked.includes(p.id))} onChange={e=>select(e.target.checked?[...new Set([...checked,...rows.map(p=>p.id)])]:checked.filter(id=>!rows.some(p=>p.id===id)))}/></th>}
           {headings.map(k=><SortableColumnHeader key={k} direction={sort.field===k?sort.asc?'asc':'desc':undefined} onSort={()=>{order({field:k,asc:sort.field!==k||!sort.asc});go(1)}}>{tr(k)}</SortableColumnHeader>)}
-          {tickets&&<th scope="col" data-sort-excluded="action">{tr('操作')}</th>}
+          {tickets&&<AnnualActionHeader/>}
         </tr></thead>
         {rows.map(p=>{
           const label=actionLabel(p.trip)
@@ -520,12 +528,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
               (k==='航班'||tickets&&(k==='訂位代號（PNR）'||k==='電子機票號碼'))?renderLegCell(p,k):
               p.cells[k]||'—'}
             </td>)}
-            {tickets&&<td className="matrix-action">{label&&p.trip?<Button variant="ghost" isDisabled={busy} onPress={e=>{anchor.current=e.target as HTMLElement;void begin(p.trip!)}}>{tr(label)}</Button>:service.data&&restriction(p.trip)}</td>}
+            {tickets&&(label&&p.trip
+              ? <AnnualActionCell isDisabled={busy} onPress={e=>{anchor.current=e.target as HTMLElement;void begin(p.trip!)}}>{tr(label)}</AnnualActionCell>
+              : <AnnualActionCell>{service.data&&restriction(p.trip,true)}</AnnualActionCell>)}
           </tr></tbody>
         })}
-      </table>
-      {!incomplete&&!rows.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
-    </DataTableFrame>}
+    </AnnualTable>}
     {exportOpen&&canExport&&<AnnualWorkbookDialog workbook={workbook} close={()=>setExportOpen(false)}/>}
     {batch&&service.data&&<Modal isOpen onOpenChange={open=>{if(!open&&!busy)group(undefined)}}>
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
@@ -541,10 +549,8 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         </Modal.Dialog>
       </Modal.Container></Modal.Backdrop>
     </Modal>}
-    {columnsOpen&&<Sheet title={tr('顯示欄位')} close={()=>configure(false)}><div className="matrix-fields">
-      {columns.map(k=><label key={k}><Checkbox checked={!hidden.includes(k)} onChange={e=>saveColumns(e.target.checked?hidden.filter(v=>v!==k):[...hidden,k])}/>{tr(k)}</label>)}
-      <Button variant="ghost" onPress={()=>saveColumns(defaults)}>{tr('恢復預設')}</Button>
-    </div></Sheet>}
+    {columnsOpen&&<AnnualColumns columns={availableColumns} label={k=>tr(k)} hidden={hidden} save={saveColumns}
+      defaults={tickets?defaults:undefined} close={()=>configure(false)}/>}
     {person&&<Sheet title={person.name} busy={busy||application?.busy} close={()=>{if(application){application.close();return}if(dismiss())restore()}}>
       {discard&&<AlertDialog isOpen title={tr('確認操作')} description={tr('捨棄尚未儲存的備註？')} confirmLabel={tr('確定')} cancelLabel={tr('取消')}
         onOpenChange={open=>{if(!open)askDiscard(undefined)}} onConfirm={()=>{
@@ -567,7 +573,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
             </div>}
             <h3>{tr('基本資料')}</h3>
             {person.verifying&&!person.cells.報名&&<StatusBadge>{tr(verifyingLabel)}</StatusBadge>}
-            <dl>{[1,9,10,5,6,11].map(i=>person.row&&table.headers[i]&&<div key={i}><dt>{tr(i===5?'活動同行組':table.headers[i])}</dt><dd>{person.row[i]||'—'}</dd></div>)}
+            <dl className="person-basics">{[1,9,10,5,6,11].map(i=>person.row&&table.headers[i]&&<div key={i}><dt>{tr(i===5?'活動同行組':table.headers[i])}</dt><dd>{person.row[i]||'—'}</dd></div>)}
               <div><dt>{tr('家族／家園')}</dt><dd>{person.group||'—'}</dd></div>
               {table.needs?.[person.code]&&<div><dt>{tr('特殊需求')}</dt><dd>{table.needs[person.code]}</dd></div>}
             </dl>

@@ -1,0 +1,116 @@
+.annual-table-toolbar.list-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  padding:12px 0;
+  min-width:0;
+}
+.annual-table-toolbar .toolbar-actions {
+  display:flex;
+  flex-wrap:wrap;
+  max-width:100%;
+  gap:8px;
+}
+.annual-table-toolbar.office-table-filters .annual-find {flex:1 1 100%;height:auto}
+.annual-table-toolbar.office-table-filters .hhc-search-input {flex:1;min-width:0}
+.annual-table-toolbar .annual-ops {
+  display:flex;
+  align-items:center;
+  order:2;
+  min-width:0;
+  justify-content:flex-end;
+  margin-inline-start:auto;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.annual-table-toolbar .annual-ops button {
+  min-height:40px;
+  padding:6px 8px;
+  gap:6px;
+  font-size:14px;
+  border-radius:8px;
+}
+.annual-table-toolbar .annual-ops button:has(.annual-tool-label) {
+  min-width:6rem;
+  color:var(--admin-primary-text);
+}
+.annual-table-toolbar .annual-ops button:has(>svg:only-child) {width:40px;min-width:40px}
+@media(max-width:960px) {
+  .annual-table-toolbar .annual-refine, .annual-table-toolbar .annual-ops button {min-height:44px}
+  .annual-table-toolbar .annual-ops button:has(>svg:only-child) {width:44px;min-width:44px}
+}
+.annual-matrix-frame > .hhc-data-table-frame__body {
+  --available-height:max(7rem,calc(100dvh - var(--annual-offset,23rem) - env(safe-area-inset-bottom)));
+  max-height:var(--available-height);
+  scroll-padding-top:45px;
+  overflow:auto;
+}
+.annual-matrix-frame:has(.hhc-pagination-bar__navigation) > .hhc-data-table-frame__body {
+  height:var(--available-height);
+}
+.annual-matrix-frame thead {position:sticky;top:0;z-index:3}
+.annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) {
+  border-collapse:separate;
+  border-spacing:0;
+  min-width:100%;
+  width:max-content;
+  font-variant-numeric:tabular-nums;
+}
+.annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) :is(th,td) {
+  vertical-align:middle;
+  max-width:24rem;
+  overflow-wrap:anywhere;
+}
+.annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) tr > :first-child:where(:not([colspan],.office-action)) {
+  position:sticky;
+  left:0;
+  background:var(--admin-surface);
+  border-right:1px solid var(--admin-border);
+  z-index:1;
+}
+.annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) thead tr > th:first-child,
+.annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) tbody tr:hover > :first-child {
+  background:var(--admin-surface-well);
+}
+.annual-matrix-frame .data-table thead th {height:45px}
+.annual-matrix-frame .data-table tbody small {display:block}
+@media(max-width:640px) {
+  .annual-table-toolbar .annual-ops {gap:4px}
+  .annual-table-toolbar .annual-ops:has(.annual-tool-label) {flex-wrap:nowrap}
+  .annual-table-toolbar .annual-ops button:has(.annual-tool-label) {min-width:44px;width:44px;padding:0}
+  .annual-table-toolbar .annual-ops .annual-tool-label {display:none}
+  .annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) tr > :first-child:where(:not([colspan],.office-action)) {
+    min-width:6rem;
+    max-width:7.5rem;
+    white-space:normal;
+  }
+  .annual-matrix-frame:not(.person-grid) .data-table:not(.annual-matrix) :is(th,td) {padding:5px 10px}
+}
+
+.person-grid .data-table .annual-row-action {
+  text-align:end;
+  white-space:nowrap;
+  width:7.5rem;
+  min-width:7.5rem;
+}
+.person-grid .annual-row-action button {padding-inline:0;white-space:nowrap}
+@container (width > 48rem) {
+  .person-grid .annual-row-action {
+    position:sticky;
+    right:0;
+    border-left:1px solid var(--admin-border);
+    background:var(--admin-surface);
+    z-index:1;
+  }
+  .person-grid thead .annual-row-action {background:var(--admin-surface-well);z-index:4}
+}
+@container (width <= 48rem) {
+  .person-grid .data-table {--annual-compact:1}
+  .person-grid .data-table .annual-row-action {width:7rem;min-width:7rem}
+  .person-grid .annual-row-action button {min-height:44px}
+}
+@container (width < 20rem) {
+  .person-grid .data-table .annual-row-action {width:4.75rem;min-width:4.75rem}
+}

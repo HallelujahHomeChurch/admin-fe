@@ -14,7 +14,7 @@ type Props={
 function targets(view:View, grants:FeeGrants) {
   const byRef=new Map<string,{action:Action; source:Command}[]>()
   if (view.status!=='draft') return byRef
-  for (const action of ['change','return','withdraw','void'] as const) {
+  for (const action of ['change','return','void'] as const) {
     if (!mayWrite(action,grants)) continue
     for (const source of originals(view.entries,action)) {
       const list=byRef.get(source.ref!)??[]
@@ -37,19 +37,19 @@ export function FeeHistory({allowTicketPosting,view,person,code,grants,disabled,
   const visible=needle?entries.filter(e=>[e.id,...e.related].some(f=>f?.toLowerCase().includes(needle))):entries
   return <details className="fee-history" onToggle={event=>show(event.currentTarget.open)}>
     <summary>{tr(code?'此人歷次登記':'歷次登記')} · {entries.length}</summary>
-    {!code&&<SearchInput hideLabel clearLabel={tr('清除搜尋')} label={tr('查詢紀錄')} placeholder={tr('搜尋交易碼、訂單碼、人員代號或操作編號')} value={query} onChange={search}/>}
+    {!code&&<SearchInput hideLabel clearLabel={tr('清除搜尋')} label={tr('查詢紀錄')} placeholder={tr('搜尋人員代號、訂單碼或操作編號')} value={query} onChange={search}/>}
     <div className="fee-scroll">
-      {visible.map(({item:e,id,order,payer,voided})=>{
+      {visible.map(({item:e,target,id,order,payer,voided})=>{
         const passengers=[...new Set(e.lines?.map(line=>line.code))]
         return <details key={id}>
         <summary>
-          <strong>{tr(actions[e.action])}</strong> {[e.date,e.ref,order,e.code==='all'?tr('批次'):e.code&&person(e.code),
-            e.amount!==undefined&&money(e.amount),voided&&tr('已沖銷')].filter(Boolean).join(' · ')}
+          <strong>{tr(actions[e.action])}</strong> {[target?.date,order,target?.code==='all'?tr('批次'):target?.code&&person(target.code),
+            target?.amount!==undefined&&money(target.amount),target?.method&&tr(method[target.method]),voided&&tr('已沖銷')].filter(Boolean).join(' · ')}
         </summary>
         {e.action==='fee'&&<p>{tr('其他費')} · {money(e.other??0)}</p>}
         {payer&&<p>{tr('付款人')} · {payer==='office'?tr('辦公室'):person(payer)}</p>}
         {e.original&&<p>{tr('原交易')} · {e.original}</p>}
-        {e.method&&<p>{tr(method[e.method])}</p>}
+        {e.ref&&<p>{tr('交易碼')} · {e.ref}</p>}
         {e.reason&&<p>{tr(reasons[e.reason])}</p>}
         {e.lines?.map(l=><p key={l.code+l.leg}>{person(l.code)} · {tr(legs[l.leg])} · {money(l.amount)}</p>)}
         {e.totals&&<p>{totalKeys.map(k=>tr(totalsLabels[k])+' '+money(e.totals![k])).join(' · ')}</p>}
@@ -64,7 +64,7 @@ export function FeeHistory({allowTicketPosting,view,person,code,grants,disabled,
             if (byPassenger && !source.lines?.some(l=>l.code===code)) return null
             return <Button key={action} size="sm" variant="secondary" isDisabled={disabled}
               onPress={()=>edit({action,original:e.ref,code:byPassenger?code:undefined})}>
-              {tr(actions[action])} · {e.ref}
+              {tr(actions[action])}
             </Button>
           })}
         </div>}

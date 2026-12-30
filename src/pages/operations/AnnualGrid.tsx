@@ -1,16 +1,15 @@
-import {Drawer} from '@hallelujahhomechurch/ui'
-import {type ReactNode, type Ref} from 'react'
+import {AnnualTable} from './AnnualTable'
+import {Button,Checkbox,Drawer} from '@hallelujahhomechurch/ui'
+import {type ReactNode, type RefObject} from 'react'
 import {useStaffCopy} from '../../preferences/staff-copy'
 
-export function AnnualGrid({children,headers,className='',gridRef,label}:{
-  children:ReactNode;headers:string[];className?:string;gridRef?:Ref<HTMLDivElement>;label?:string
+export function AnnualGrid({children,headers,className='',gridRef,label,footer}:{
+  children:ReactNode;headers:string[];className?:string;gridRef?:RefObject<HTMLTableElement|null>;label?:string;footer:ReactNode
 }){
-  return <div ref={gridRef} className={'annual-grid '+className} aria-label={label}>
-    <div className="annual-line annual-head">
-      {headers.map(title=><span key={title}>{title}</span>)}
-    </div>
-    {children}
-  </div>
+  return <AnnualTable frameClass={className} grid={gridRef} aria-label={label} footer={footer}>
+    <thead><tr>{headers.map(title=><th key={title} scope="col" data-sort-excluded="detail">{title}</th>)}</tr></thead>
+    <tbody>{children}</tbody>
+  </AnnualTable>
 }
 
 // The shared drawer portals its heading (including passenger names) outside the protected roster.
@@ -27,4 +26,15 @@ export function Sheet({title,code,close,children,busy}:{title:string;code?:strin
     closeLabel={tr('關閉')} isDismissable={!busy} onOpenChange={open=>{if(!open&&!busy)close()}}>
     <div ref={protectDrawer} className="annual-sheet" data-person={code?true:undefined} aria-busy={busy}>{children}</div>
   </Drawer>
+}
+
+export function AnnualColumns<K extends string>({columns,label,hidden,save,defaults,close}:{
+  columns:K[];label:(key:K)=>string;hidden:K[];save:(keys:K[])=>void;defaults?:K[];close:()=>void
+}){
+  const tr=useStaffCopy()
+  return <Sheet title={tr('顯示欄位')} close={close}><div className="matrix-fields">
+    {columns.map(k=><label key={k}><Checkbox checked={!hidden.includes(k)} onChange={e=>save(e.target.checked?hidden.filter(v=>v!==k):[...hidden,k])}/>{label(k)}</label>)}
+    <Button variant="ghost" onPress={()=>save([])}>{tr('全部顯示')}</Button>
+    {defaults&&<Button variant="ghost" onPress={()=>save(defaults)}>{tr('恢復預設')}</Button>}
+  </div></Sheet>
 }

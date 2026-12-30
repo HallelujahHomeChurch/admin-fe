@@ -314,11 +314,11 @@ export function TicketRegistrationDialog({
     }
     if (form.payer) {
       if ((!editing || costChanged) && !purchase?.purchaseDate) {
-        setValidationError(tr('入帳時請填寫購票日期。'))
+        setValidationError(tr('請填寫購票日期。'))
         return false
       }
       if (!form.amount || form.amount < 1) {
-        setValidationError(tr('入帳時請填寫有效票款金額。'))
+        setValidationError(tr('請填寫有效票款金額。'))
         return false
       }
     }
@@ -389,7 +389,7 @@ export function TicketRegistrationDialog({
       ask({ message:'已核對原票及相關訂單，確認只補登另一段？',detail:[
         title,person.code,tr('原票'),original.flight,original.date,original.time,original.route,
         original.bookingCode,original.ticketNumber,original.order,original.amount,formatPayerLabel(original.payer,payers,tr),
-        tr(labels[missingDirection]),first.flight,order,form.payer?'NT$ '+form.amount?.toLocaleString():tr('僅登記行程（不入帳）'),
+        tr(labels[missingDirection]),first.flight,order,form.payer?'NT$ '+form.amount?.toLocaleString():tr('僅登記行程（不計費）'),
         form.payer && formatPayerLabel(form.payer,payers,tr)
       ].filter(Boolean).join(' · '), run:()=>void leave('finish',!!form.payer) })
       return
@@ -408,7 +408,7 @@ export function TicketRegistrationDialog({
     const describe = (value: Pick<TicketForm, 'payer' | 'amount'>) => {
       const payerText = value.payer
         ? formatPayerLabel(value.payer, payers, tr)
-        : tr('僅登記行程（不入帳）')
+        : tr('僅登記行程（不計費）')
       return `NT$ ${value.amount?.toLocaleString() ?? '—'} · ${payerText}`
     }
     ask({
@@ -614,7 +614,7 @@ export function TicketRegistrationDialog({
                     </label>
                   )}
 
-                  {(hasSelfArranged || other?.selfArranged) && <p className="ticket-split-summary">{tr('自行安排的航段不入帳，機票費分攤待確認。')}</p>}
+                  {(hasSelfArranged || other?.selfArranged) && <p className="ticket-split-summary">{tr('只分攤辦公室代訂的航段。')}</p>}
                   {correcting && <p>{tr('只更正航班，保留原購票資料與票款。')}</p>}
                   {!correcting && purchase && <section className="ticket-purchase-card">
                     <h3>{(hasSelfArranged || other?.selfArranged) && tr(labels[purchase.direction])} {tr('購票資訊')}</h3>

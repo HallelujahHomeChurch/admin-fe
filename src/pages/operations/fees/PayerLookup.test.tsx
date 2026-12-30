@@ -44,7 +44,7 @@ it('distinguishes a non-passenger payer in 費用 and opens the purchase without
   const {view}=ledger()
   const post=vi.fn()
   render(<FeePanel view={view} names={labels} grants={grants} memory={{}} capture={{current:null}}
-    check={vi.fn()} busy={false} blocked={false} reviewed={false} post={post}/>)
+    check={vi.fn()} busy={false} blocked={false} post={post}/>)
   fireEvent.click(screen.getByRole('button',{name:'新增代墊人'}))
   fill(query,'代墊測試')
   select('代墊測試 · '+c)
@@ -167,9 +167,4 @@ it.each(['buy','change'] as const)('reuses an existing payer in a %s without los
   expect(post).toHaveBeenCalledWith({action,payer:c,ref:'T-0032',amount:141,date:expect.any(String),
     ...(purchase?{order:'O-1034',lines:[{code:a,leg:'back',amount:21},{code:b,leg:'back',amount:120}]}:
       {original:'T-0001',lines:[{code:a,leg:'both',amount:141}]})})
-})
-it.each([false,true])('describes automatic email only when the current view advertises it (%s)',enabled=>{
-  const {view}=ledger()
-  mountForm({action:'publish'},false,Object.assign(view,{mail:{enabled,rows:[],reminders:[]}}))
-  expect(!!panel().queryByText(/自動排程寄送 Email/)).toBe(enabled)
 })
