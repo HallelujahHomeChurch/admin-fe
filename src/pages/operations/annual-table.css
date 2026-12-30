@@ -79,8 +79,7 @@
 @media(max-width:640px) {
   .annual-window .person-grid .data-table thead th {padding-block:0}
   .annual-window .person-grid .data-table thead th button {min-height:44px}
-  .annual-window .person-grid > .hhc-pagination-bar {min-height:0;padding:6px 12px}
-  .annual-window .person-grid > .hhc-pagination-bar:has(nav) {padding:2px 8px}
+  .annual-window .person-grid > .hhc-pagination-bar {min-height:40px;padding:2px 8px}
   .annual-window .person-grid .hhc-pagination-bar__button {width:44px;min-height:44px}
   .annual-window .person-grid .hhc-pagination-bar__navigation {gap:2px}
   .annual-table-toolbar .annual-ops {gap:4px}
