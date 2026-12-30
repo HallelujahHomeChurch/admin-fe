@@ -10,7 +10,7 @@ import { CopyField, PassportNameRows } from './PassportNameRows'
 import {Sheet} from './AnnualGrid'
 import {AnnualMatrix,TicketPassenger,useTicketColumns} from './AnnualMatrix'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
-import { TicketFlights, LegacyFlight } from './TicketFlights'
+import { TicketFlights, LegacyFlight, FlightLegs } from './TicketFlights'
 import { changeLabels, flightLeg, itinerary, flightLabel, type FlightChange, type GroupFlight } from './ticket-flight'
 import { PersonPanel, TicketRoster,RegistrationTools } from './ticket-roster'
 import { useOfficeCooldown } from './useOfficeCooldown'
@@ -39,6 +39,7 @@ import './annual-office.css'
 
 type Note={id:string;code:string;text:string;worksheet?:boolean;author:string;at:string;corrects?:string}
 type Result={
+  showFlights?:boolean
   recheckToken?:string
   ticketRevision?:string;eventId:string;eventVersion:string;until:string;batchId:string;rows:Passenger[]
   nextRef?:string;nextOrder?:string;notes?:Note[];flightChangesEnabled?:boolean;legacyFlightEnabled?:boolean;flightGroups?:GroupFlight[];flightRevision?:string;flightPreview?:{token:string;affected:number;unassigned:number;locked:number};flight?:Record<string,string>;completed?:boolean
@@ -47,7 +48,7 @@ type Result={
 }
 export type ViewPosition={expires?:number;flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;home:string;anchor?:string;index?:number}
 type Action='recheck'|'claim'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'confirmName'|'status'
-type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string;nameConfirmation?:BookingNameConfirmation;nameConfirmations?:Record<string,string>}
+type Command={previewToken?:string;flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string;nameConfirmation?:BookingNameConfirmation;nameConfirmations?:Record<string,string>}
 type Props={intent?:number;recheckRow?:(code:string)=>string[]|undefined;onChange?:()=>void;api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;focusCode?:string;person?:string}
 function remainingLeg(code:string,purchases:Purchase[]){
   const legs=new Set(purchases.flatMap(p=>p.lines.filter(l=>l.code===code).map(l=>l.leg)))
@@ -186,7 +187,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     const t=setTimeout(()=>{offer(undefined);tell('暫存期限已過，請核對原單並重新輸入。')},Math.max(0,resume.until-Date.now()))
     return ()=>clearTimeout(t)
   },[resume])
-  async function run(command:Command,shortcut?:Purchase|null,restore?:TicketDraft,focused=false,rejected?:TicketDraft,renewal=false,detail?:DetailRead){
+  async function run(command:Command,shortcut?:Purchase|null,restore?:TicketDraft,focused=false,rejected?:TicketDraft,renewal=false,detail?:DetailRead):Promise<void>{
     if(active.current&&renewing){tell('正在更新授權，請稍後再試。');return}
     if(!visible()||waiting('ticketDesk')||waiting('summary')||active.current||!authorityId||event.paused||!api.officeView)return
     if(restore&&drafts?.read(draftKey)!==restore){offer(undefined);tell('草稿已失效，請重新查詢。');return}
@@ -217,7 +218,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(!registrationId(proofId)||!visible())throw Error()
       if(command.confirmUpdated&&(!desk||Date.parse(desk.until)<=Date.now()||!registrationId(desk.recheckToken)||
           command.recheckToken!==desk.recheckToken||!recheckRow?.(command.codes![0])))throw Error()
-      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['claim','charge','issue'].includes(action)?desk?.batchId:undefined}}
+      const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,previewToken:action==='applyFlight'?command.previewToken??desk?.flightPreview?.token:undefined,flightAware:true,flightRevision:needsRevision?desk?.flightRevision:undefined,operationId,ticketRevision,batchId:['claim','charge','issue'].includes(action)?desk?.batchId:undefined}}
       if(write&&operationId){
         const prior=savedOperation(scope)
         if(prior){track(prior);load(undefined);tell('請先查詢原操作。');return}
@@ -284,6 +285,14 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
         return
       }
       if(action==='previewFlight'&&(!registrationId(next.flightPreview?.token)||next.ticketRevision!==desk?.ticketRevision||next.flightRevision!==desk?.flightRevision))throw Error()
+      const change=command.flightChange
+      const inManager=!!(registrationTools||rosterContext)&&!!change&&change.kind!=='verify'&&change.kind!=='assign'
+      // A second group preserves existing assignments. The first can assign waiting passengers.
+      if(action==='previewFlight'&&inManager&&change.kind==='upsert'&&!change.id&&desk?.flightGroups?.length){
+        active.current=null
+        working(false)
+        return run({...command,action:'applyFlight',previewToken:next.flightPreview!.token})
+      }
       if((command.completeBooking||action==='issue')&&!command.codes?.every(c=>next.rows.some(r=>r.code===c&&issued(r))))throw Error()
       if(action==='status'){
         if(typeof next.completed!=='boolean')throw Error()
@@ -332,7 +341,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
       if(start)rosterContext?.extras.find(r=>r.code===start)?.open('ticket')
       setEditingPerson(action==='charges'&&shortcut!==undefined?activePerson:undefined)
       setCodes(action==='previewFlight'?command.codes??[]:action==='recheck'?command.codes??[]:action==='charges'&&(!restore||restored)?command.codes??[]:[])
-      refresh(n=>n+1);load({...next,preview:action==='previewFlight'?{...command,action:'applyFlight'}:undefined,initialEdit:target,restore:restored,start})
+      refresh(n=>n+1);load({...next,showFlights:inManager,preview:action==='previewFlight'?{...command,action:'applyFlight'}:undefined,initialEdit:target,restore:restored,start})
       if(write)tell(command.completeBooking?'已登記購票':'已儲存')
     }catch(reason){
       if(controller.signal.aborted||detail?.signal.aborted)return
@@ -474,7 +483,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const {columns:visibleColumns,columnLabel,showColumns,dialog}=useTicketColumns()
   const [accounts,showAccounts]=useState(false)
   const flightPanel=useRef<HTMLDivElement>(null)
-  const [managing,manage]=useState(false)
+  const [managing,manage]=useState(!!desk.showFlights)
   const [receiptChecked,checkReceipt]=useState(false)
   const changeEnabled=manager&&desk.flightChangesEnabled===true&&!!desk.flightRevision
   const extras=new Map(roster?.extras.map(r=>[r.code,r]))
@@ -638,6 +647,23 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   },[editing,confirm,note,desk.details])
   if(purchases&&allowExport&&reconciled)return <TicketReport rows={desk.rows} purchases={purchases}
     back={()=>submit({action:'list'})} download={worksheet=>verify(()=>downloadTickets(purchases,desk.rows,desk.until,worksheet?desk.notes??[]:undefined))}/>
+  const reviewChange=confirm?.flightChange
+  if(managing&&changeEnabled&&reviewChange&&confirm){
+    const previous=groups.find(group=>group.id===reviewChange.id)
+    const closeReview=()=>ask(undefined)
+    return <Sheet title={tr('確認航班異動')} busy={busy} close={closeReview}>
+      <div className="flight-review">
+        <strong>{tr(changeLabels[reviewChange.kind])} · {reviewChange.name??previous?.name}</strong>
+        {previous&&<section>{reviewChange.flight&&<strong>{tr('原航班')}</strong>}<FlightLegs flight={previous.flight}/></section>}
+        {reviewChange.flight&&<section>{previous&&<strong>{tr('變更後')}</strong>}<FlightLegs flight={reviewChange.flight}/></section>}
+        {reviewChange.kind==='upsert'&&!!desk.flightPreview?.affected&&<p>{tr('此變更會套用至尚未鎖定的乘客。')}</p>}
+        <footer>
+          <Button variant="secondary" isDisabled={busy} onPress={closeReview}>{tr('取消')}</Button>
+          <Button isDisabled={busy} onPress={()=>run(confirm)}>{tr(changeLabels[reviewChange.kind])}</Button>
+        </footer>
+      </div>
+    </Sheet>
+  }
   if(confirm)return <div className="ticket-confirm">
     <h3 tabIndex={-1} ref={formStart}>{tr(({issue:'完成舊單',applyFlight:'確認航班異動'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
     {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)} · {r.flightGroup?flightLabel(r.flightGroup):tr(r.flightLocked?'歷史航班未知':'—')}</p>)}
@@ -765,6 +791,12 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const flightButton=<Button variant="secondary" aria-label={flightActionLabel} isDisabled={busy} onPress={openFlights}>
     <Plane size={16} aria-hidden/><span className="annual-tool-label">{flightActionLabel}</span>
   </Button>
+  const flightManager=managing&&changeEnabled&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
+    {notice&&<p role="status">{tr(notice)}</p>}
+    <div inert={busy}>
+      <TicketFlights panel busy={busy} rows={desk.rows} groups={groups} preview={flightChange=>submit({action:'previewFlight',flightChange})}/>
+    </div>
+  </Sheet>
   if(tools){
     return <>
       {panel?.target&&createPortal(editor,panel.target)}
@@ -773,9 +805,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         {tools.tickets&&allowExport&&tools.setActions&&!busy&&<ReportAction
           publish={tools.setActions} label={tr('匯出與對帳')} run={()=>submit({action:'reconcile'})}/>}
       </div>
-      {managing&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
-        <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
-      </Sheet>}
+      {flightManager}
     </>
   }
   const more=[
@@ -794,9 +824,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     {!compact&&roster?.flightSlot&&changeEnabled&&createPortal(flightButton,roster.flightSlot)}
     {roster&&dialog}
     {accounts&&roster?.accounts&&<Sheet title={tr('歷次票款與代墊人')} close={()=>showAccounts(false)} busy={busy}>{roster.accounts}</Sheet>}
-    {roster&&managing&&changeEnabled&&<Sheet title={tr('管理航班')} busy={busy} close={()=>manage(false)}>
-      <TicketFlights panel rows={desk.rows} groups={desk.flightGroups??[]} preview={flightChange=>{manage(false);submit({action:'previewFlight',flightChange})}}/>
-    </Sheet>}
+    {roster&&flightManager}
     <div className="ticket-flights" ref={flightPanel} data-linked={!!roster?.flightSlot&&changeEnabled}>
       {!roster&&allowExport&&<Button size="sm" variant="ghost" onPress={()=>submit({action:'reconcile'})}>{tr('匯出與對帳')}</Button>}
       {!groups.length&&<span>{tr('尚未設定航班')}{!changeEnabled&&!desk.legacyFlightEnabled&&tr('，請聯絡管理員')}</span>}

@@ -2,6 +2,7 @@ import { Field, Input, Radio, SearchableSelect, Select } from '@hallelujahhomech
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { platforms } from './ticket-draft'
+import { Airline } from './TicketFlights'
 import type { GroupFlight } from './ticket-flight'
 import type { Leg } from './itinerary'
 
@@ -260,6 +261,7 @@ export function TicketLegFields({
           />
         </div>
       )}
+      {leg.flight && <div className="ticket-leg-span"><Airline number={leg.flight}/></div>}
       <Field
         name={`${direction}Flight`}
         label={tr('航班號碼')}
