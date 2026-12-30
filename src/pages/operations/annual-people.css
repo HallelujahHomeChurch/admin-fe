@@ -238,3 +238,4 @@
 .ticket-ref .ref-input input:not([type=checkbox]){padding-inline-start:44px}
 .ticket-ref .ref-input:lang(en) input:not([type=checkbox]){padding-inline-start:72px}
 @media(max-width:480px){.ticket-ref>div:has(.ref-input:lang(en)){display:grid}}
+.registration-modal .hhc-dialog__body:has(.ticket-batch-form){padding-block-end:0}

@@ -279,6 +279,11 @@ export function TicketLegFields({
         value={leg.flight}
         onChange={(value) => {
           const flight=value.toUpperCase()
+          // A new number must not inherit the old scheduled departure time.
+          if(segments.length&&leg.flight&&flight.trim()!==leg.flight.trim().toUpperCase()&&appliedGroupId){
+            onChange({flight,time:''})
+            return
+          }
           const known=carriers.some(c=>c[direction].includes(flight.trim()))
           onChange(known&&!leg.route?{flight,route:direction==='out'?'TPE-KUL':'KUL-TPE',zone:direction==='out'?'Asia/Taipei':'Asia/Kuala_Lumpur'}:{flight})
         }}

@@ -602,3 +602,13 @@ it('prefills only the missing flight and never copies the old payment',async()=>
   expect(save.mock.calls[0][2].payer).toBeUndefined()
   expect(save.mock.calls[0][2].legs[0].bookingCode).toBeUndefined()
 })
+
+it('does not carry the scheduled time into a different manually entered flight',async()=>{
+  startEditor()
+  fireEvent.click(screen.getByText('CI721'))
+  fireEvent.click(screen.getByText('手動輸入其他航班'))
+  fireEvent.change(screen.getByLabelText(/航班號碼/),{target:{value:'BR217'}})
+  expect(screen.getByLabelText('起飛時間')).toHaveValue('')
+  expect(screen.getByLabelText('當地日期')).toHaveValue('2027-04-03')
+  expect(screen.getByText('CI722')).toBeVisible()
+})
