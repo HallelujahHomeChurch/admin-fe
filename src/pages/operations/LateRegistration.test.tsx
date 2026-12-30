@@ -8,7 +8,7 @@ const event={...scope,title:'合成年會',boundAnnualOffice:true as const,event
 const member={accountId:crypto.randomUUID(),name:'測試會員',state:'eligible'}
 const active={...member,state:'active',revision:crypto.randomUUID(),until:'2099-01-05T16:00:00.000Z'}
 const button=(name:string)=>screen.getByRole('button',{name})
-function setup(request:ReturnType<typeof vi.fn>,allowed=true,jump?: (code:string)=>void){
+function setup(request:(body:unknown)=>unknown,allowed=true,jump?: (code:string)=>void){
  const {admin:api}=createRegistrationWindowsClient({baseUrl:'https://example.test',getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>{throw Error()},fetcher:async input=>{
  const req=input as Request
  if(req.url.endsWith('/query'))return Response.json({rows:[event]})
