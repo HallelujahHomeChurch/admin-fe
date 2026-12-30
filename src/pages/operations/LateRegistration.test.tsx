@@ -8,9 +8,9 @@ const event={...scope,title:'合成年會',boundAnnualOffice:true as const,event
 const member={accountId:crypto.randomUUID(),name:'測試會員',state:'eligible'}
 const active={...member,state:'active',revision:crypto.randomUUID(),until:'2099-01-05T16:00:00.000Z'}
 const button=(name:string)=>screen.getByRole('button',{name})
-function setup(request:ReturnType<typeof vi.fn>,allowed=true){
+function setup(request:ReturnType<typeof vi.fn>,allowed=true,jump?: (code:string)=>void){
  const api={lateRegistration:request,query:async()=>({rows:[event]})} as unknown as WindowProps['api']
- return render(<LateRegistration api={api} event={{...event,canManageLateRegistration:allowed}} discard={vi.fn()}/>)
+ return render(<LateRegistration jump={jump} api={api} event={{...event,canManageLateRegistration:allowed}} discard={vi.fn()}/>)
 }
 it('hides the action without independent authority',()=>{
  const request=vi.fn()
@@ -30,7 +30,7 @@ it('searches an exact address and opens once through the final Taiwan day',async
  fireEvent.change(screen.getByLabelText('最後可報名日'),{target:{value:'2099-01-05'}})
  const confirm=button('確認開放')
  fireEvent.click(confirm);fireEvent.click(confirm)
- await screen.findByText('已開放，請通知會員登入原報名頁。')
+ await screen.findByText(/已開放，請通知會員登入原報名頁。/)
  expect(request.mock.calls.filter(([q])=>q.action==='lateOpen').map(([q])=>q)).toEqual([{...scope,action:'lateOpen',accountId:member.accountId,email:'sample@example.test',until:active.until}])
 })
 it('clears private results on loss of access',async()=>{
@@ -42,4 +42,15 @@ it('clears private results on loss of access',async()=>{
  fireEvent.click(button('確認撤回'))
  await screen.findByRole('alert')
  expect(screen.queryByText('測試會員')).toBeNull()
+})
+
+it('uses the existing roster navigation only for a completed application',async()=>{
+ const jump=vi.fn(),entryId=crypto.randomUUID()
+ const request=vi.fn().mockResolvedValueOnce({lateRows:[]}).mockResolvedValue({lateRows:[{...active,entryId,state:'used',registrationState:'pending'}]})
+ setup(request,true,jump)
+ fireEvent.click(button('指定會員補報名'))
+ fireEvent.click(await screen.findByRole('button',{name:'已使用'}))
+ fireEvent.click(await screen.findByRole('button',{name:'在名單查看主報名人'}))
+ expect(jump).toHaveBeenCalledWith(entryId.slice(0,8).toUpperCase()+'-01')
+ expect(screen.queryByRole('button',{name:'撤回'})).toBeNull()
 })

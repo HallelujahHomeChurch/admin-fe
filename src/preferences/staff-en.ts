@@ -1,5 +1,9 @@
 // Staff interface messages. Keys are the Traditional Chinese source copy.
 export const staffEnglish: Readonly<Record<string, string>> = {
+  "在名單查看主報名人": "View lead applicant in roster",
+  "代訂護照補件已截止，報名時須備齊。": "For church bookings, passport documents are now required at registration.",
+  "海外及特殊狀況護照補件已截止，報名時須備齊。": "For overseas and special arrangements, passport documents are now required at registration.",
+  "已停止選擇同房，由辦公室安排。": "Roommate selection has closed. The office will arrange rooms.",
   "可依一般規則攜帶家屬。其他期限不變，不保留名額。": "Eligible family members may join under the usual rules. Other deadlines stay the same. Seats are not reserved.",
   "可報名至 {0}": "Registration available through {0}",
   "尚未報名": "Not yet registered",

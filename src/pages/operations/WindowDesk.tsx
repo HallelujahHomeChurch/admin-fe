@@ -99,7 +99,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   // The bound annual desk advertises room support to both global and
   // assigned staff. Keep the basic desk for ordinary and older windows.
   const modern=bound||annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
-  const [position]=useState<AnnualPosition>(()=>sameDesk && modern && annualFees && destination.code &&
+  const [position,setPosition]=useState<AnnualPosition>(()=>sameDesk && modern && annualFees && destination.code &&
     !event.paused && Date.parse(event.endsAt)>Date.now()
     ? {jump:{code:destination.code,expires:Date.now()+300000}} : restored??{})
   useLayoutEffect(()=>{
@@ -108,6 +108,13 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       session.navigation={key:navigationKey,position}
     }
   },[session,modern,navigationKey,position,editing,tab])
+  const [rosterVisit,visit]=useState(0)
+  function showApplicant(code:string){
+    setSettings(false)
+    choose('名單')
+    setPosition({jump:{code,expires:Date.now()+300000}})
+    visit(n=>n+1)
+  }
   const consumed=useRef(false)
   useLayoutEffect(()=>{
     if (!consumed.current && destination?.code){
@@ -306,7 +313,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </>}
       {modern&&<h3>{tr("報名設定")}</h3>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
-      {modern && annual && !error && "canManageLateRegistration" in event && event.canManageLateRegistration===true && <LateRegistration key={[eventId,eventVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} discard={discard}/>}
+      {modern && annual && !error && "canManageLateRegistration" in event && event.canManageLateRegistration===true && <LateRegistration jump={office?showApplicant:undefined} key={[eventId,eventVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} discard={discard}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
         </details>}
@@ -345,7 +352,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {message && <p role="status">{tr(message)}</p>}
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
         {(office||emptyWorkbook) && event.authorityId &&
-          <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook].join('/')}
+          <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook, rosterVisit].join('/')}
             fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={!emptyWorkbook&&(modern || openRoster && page === 1 && !version)} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {!bound&&basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&

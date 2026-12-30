@@ -12,7 +12,7 @@ type Filter = 'active'|'used'|'inactive'
 type Candidate = {
   accountId:string; name:string; revision?:string; until?:string
   state:'active'|'eligible'|'expired'|'revoked'|'used'|'registered'
-  registrationState?:string
+  entryId?:string; registrationState?:string
 }
 type Action = {action:'lateList';filter:Filter;page:number} | {action:'lateSearch';email:string}
   | {action:'lateOpen';accountId:string;revision?:string;email:string;until:string}
@@ -23,9 +23,9 @@ type Scope = {eventId:string;eventVersion:string;authorityId:string;assignmentId
 type Api = WindowProps['api'] & {
   lateRegistration?(body:Scope & Action,signal:AbortSignal):Promise<{lateRows:Candidate[];more?:boolean}>
 }
-type Props = {api:Api;event:AnnualEvent & {canManageLateRegistration?:boolean};discard:(hidden:boolean)=>void}
+type Props = {jump?:(code:string)=>void;api:Api;event:AnnualEvent & {canManageLateRegistration?:boolean};discard:(hidden:boolean)=>void}
 
-export function LateRegistration({api,event,discard}:Props) {
+export function LateRegistration({api,event,discard,jump}:Props) {
   const tr=useStaffCopy()
   const {eventId,eventVersion,assignmentId,authorityId}=event
   const [open,setOpen]=useState(false)
@@ -86,7 +86,7 @@ export function LateRegistration({api,event,discard}:Props) {
       }
       edit('list');setRows(data.lateRows);setMore(data.more===true)
       setFilter(command.action==='lateList'?command.filter:'active');setPage(command.action==='lateList'?command.page:1)
-      if(write)notify(command.action==='lateRevoke'?tr('已撤回補報名。'):command.action==='lateExtend'?tr('已延長補報名期限。'):tr('已開放，請通知會員登入原報名頁。'))
+      if(write)notify(identify(item)+' · '+(command.action==='lateRevoke'?tr('已撤回補報名。'):command.action==='lateExtend'?tr('已延長補報名期限。'):tr('已開放，請通知會員登入原報名頁。')))
     }catch(reason){
       if(signal.aborted)return
       const status=registrationFailureStatus(reason)
@@ -108,6 +108,8 @@ export function LateRegistration({api,event,discard}:Props) {
     if(mode==='extend'&&revision)return run({action:'lateExtend',accountId,revision,until})
     if(mode==='search')return run({action:'lateOpen',accountId,email:email.trim(),until,...(revision?{revision}:{})})
   }
+  const original=(x:Candidate)=>jump&&x.entryId&&registrationId(x.entryId)&&
+    <Button variant="secondary" isDisabled={busy} onPress={()=>jump(x.entryId!.slice(0,8).toUpperCase()+'-01')}>{tr('在名單查看主報名人')}</Button>
   const actions=(x:Candidate)=><div className="toolbar-actions">
     <Button variant="secondary" isDisabled={busy} onPress={()=>edit('extend',x)}>{tr('延長')}</Button>
     <Button variant="secondary" isDisabled={busy} onPress={()=>edit('revoke',x)}>{tr('撤回')}</Button>
@@ -131,6 +133,7 @@ export function LateRegistration({api,event,discard}:Props) {
           <strong>{identify(x)}</strong>
           <span>{labels[x.state]} · {lastSecond(x.until!,tr.locale)}</span>
           {x.state==='used'&&<span>{x.registrationState==='pending'?tr('待審核'):x.registrationState==='confirmed'?tr('已報名'):tr('請查閱原報名紀錄')}</span>}
+          {x.state==='used'&&original(x)}
           {x.state==='active'&&actions(x)}
           {(x.state==='revoked'||x.state==='expired')&&<Button isDisabled={busy} onPress={()=>edit('search')}>{tr('重新查找會員')}</Button>}
         </div>)}
@@ -148,8 +151,12 @@ export function LateRegistration({api,event,discard}:Props) {
           <strong>{identify(member)}</strong>
           {mode==='search'&&<p>{email.trim().slice(0,1)}***@{email.trim().split('@').pop()}</p>}
           <p>{labels[member.state]} {member.until&&lastSecond(member.until,tr.locale)}</p>
+          {(member.state==='registered'||member.state==='used')&&original(member)}
           {mode==='search'&&member.state==='active'?actions(member):member.state!=='registered'&&member.state!=='used'&&<>
             {mode==='revoke'?<p>{tr('尚未送出的報名將無法送出，已成立的報名不受影響。')}</p>:<>
+              {Date.parse(event.supplementUntil??event.closesAt)<=Date.now()&&<p>{tr('代訂護照補件已截止，報名時須備齊。')}</p>}
+              {event.passportUntil&&Date.parse(event.passportUntil)<=Date.now()&&<p>{tr('海外及特殊狀況護照補件已截止，報名時須備齊。')}</p>}
+              {(event.stayLocked||Date.parse(event.stayChangeUntil??'')<=Date.now())&&<p>{tr('已停止選擇同房，由辦公室安排。')}</p>}
               <label className="operations-field">{tr('最後可報名日')}<input type="date" disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>
               <label className="operations-field">{tr('指定停止時間（台灣時間，留空可報名至當日結束）')}<input type="time" disabled={busy} value={time} onChange={e=>setTime(e.target.value)}/></label>
               {date&&<p role="status">{valid?tr('可報名至 {0}',lastSecond(new Date(boundary).toISOString(),tr.locale)):tr('請選擇比目前期限及現在更晚，且不超過場次結束的時間。')}</p>}
