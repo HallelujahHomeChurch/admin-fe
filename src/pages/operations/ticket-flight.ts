@@ -59,3 +59,7 @@ export function flightSettings(value:unknown,eventId:string,eventVersion:string)
 export function flightBasis(groups?:GroupFlight[]){
   return JSON.stringify(groups?.map(g=>[g.id,g.version,g.name,g.default,...Object.keys(flightFields).map(key=>g.flight[key])]))
 }
+
+export function sameFlight(a:Pick<Segment,'date'|'time'|'flight'|'route'|'zone'>,b?:typeof a){
+  return !!b&&a.flight===b.flight&&a.date===b.date&&a.time===b.time&&a.route===b.route&&a.zone===b.zone
+}

@@ -43,14 +43,14 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
     out: initialLeg('out', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'out')) ?? presetLeg('out',presets,people)),
     back: initialLeg('back', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'back')) ?? presetLeg('back',presets,people)),
   }))
-  const [refs, setRefs] = useState<Record<string, { bookingCode: string; ticketNumber: string }>>(
+  const [refs, setRefs] = useState<Record<string, { bookingCode?: string; ticketNumber: string }>>(
     () => {
-      const map: Record<string, { bookingCode: string; ticketNumber: string }> = {}
+      const map: Record<string, { bookingCode?: string; ticketNumber: string }> = {}
       for (const d of directions) {
         people.forEach((p, i) => {
           const old = batch ? undefined : p.legs?.find((l) => l.direction === d)
           map[`${d}-${i}`] = {
-            bookingCode: old?.bookingCode ?? '',
+            bookingCode: old?.bookingCode,
             ticketNumber: old?.ticketNumber ?? '',
           }
         })
@@ -59,17 +59,20 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
     },
   )
 
+  const [commonCode,setCommonCode]=useState('')
   const active = allowed.filter((d) => selected.includes(d))
 
   function updateLeg(d: Leg['direction'], patch: Partial<Leg>) {
     fail('')
-    setLegs((prev) => ({ ...prev, [d]: { ...prev[d], ...patch } }))
+    setLegs(prev=>samePurchase&&('purchaseDate' in patch||'platform' in patch)
+      ?{out:{...prev.out,...patch},back:{...prev.back,...patch}}
+      :{ ...prev, [d]: { ...prev[d], ...patch } })
   }
 
   function updateRef(
     d: Leg['direction'],
     index: number,
-    patch: Partial<{ bookingCode: string; ticketNumber: string }>,
+    patch: Partial<{ bookingCode?: string; ticketNumber: string }>,
   ) {
     fail('')
     const key = `${d}-${index}`
@@ -79,14 +82,14 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
   return (
     <div className="annual-flight-manager">
       <form
-        className="ticket-dialog-form flight-editor"
+        className="ticket-dialog-form ticket-batch-form"
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
           if (stale || !active.length || busy) return
           const changes = people.map(({ entryId, subjectId, revision }, i) => ({
             entryId, subjectId, revision,
-            legs: active.map(d => cleanLeg({ ...legs[d], ...refs[`${d}-${i}`] })),
+            legs: active.map(d => cleanLeg({ ...legs[d], ...refs[`${d}-${i}`],bookingCode:refs[d+'-'+i].bookingCode??commonCode })),
           }))
           for (const [i, change] of changes.entries()) {
             for (const leg of change.legs) {
@@ -101,20 +104,12 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
               return fail(people[i].code+' · '+tr(issue.direction==='out'?'去程':'回程')+' · '+tr(issue.message))
             }
           }
-          const [out, back] = changes[0].legs
-          if (samePurchase && back) {
-            if (out.purchaseDate !== back.purchaseDate)
-              return fail(tr('批次登記的去回程購票日期須相同。若分開購買，請分航段登記。'))
-            if (out.platform !== back.platform)
-              return fail(tr('批次登記的去回程購票平台須相同。若分開購買，請分航段登記。'))
-          }
           save(changes)
         }}
       >
         <p className="ticket-batch-people">{people.map((p) => `${p.name} · ${p.code}`).join('、')}</p>
         {!allowed.length && <p role="alert">{tr('沒有共同缺少的航段，請將缺去程與缺回程的人分批登記。')}</p>}
-        {samePurchase && <p>{tr('批次只登記行程，不入帳。分開購買請分兩次登記。')}</p>}
-        <div className="ticket-leg-cards">
+        <div className="ticket-leg-cards" data-pair={active.length===2}>
           {allowed.map((d) => {
             const checked = active.includes(d)
             const Icon = d === 'out' ? PlaneTakeoff : PlaneLanding
@@ -123,7 +118,7 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
                 <header className="ticket-leg-card-header">
                   <label className="ticket-leg-toggle">
                     <Checkbox
-                      checked={checked}
+                      disabled={busy} checked={checked}
                       onChange={(e) => {
                         fail('')
                         setSelected(
@@ -137,6 +132,7 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
                 </header>
                 {checked && (
                   <fieldset disabled={busy} className="ticket-leg-card-body">
+                    {batch&&!legs[d].flight&&people.some(p=>p.plannedFlight?.[d+'Flight'])&&<p className="ticket-split-summary">{tr('已有不同安排，請選擇共同航班。')}</p>}
                     <TicketLegFields
                       direction={d}
                       leg={legs[d]}
@@ -145,7 +141,7 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
                       showBookingRefs={false}
                       onChange={(patch) => updateLeg(d, patch)}
                     />
-                    <div className="ticket-purchase-grid">
+                    {!samePurchase&&<div className="ticket-purchase-grid">
                       <label className="ticket-native-field">
                         <span>{tr('購票日期')}</span>
                         <Input
@@ -161,36 +157,35 @@ export function ItineraryForm({ stale, people, groups, samePurchase, save, cance
                         value={legs[d].platform}
                         change={(platform) => updateLeg(d, { platform })}
                       />
-                    </div>
-                    <div className="ticket-batch-refs">
-                      {people.map((p, i) => (
-                        <fieldset className="ticket-batch-ref-row" key={p.subjectId}>
-                          <legend>
-                            {p.name} · {p.code}
-                          </legend>
-                          <Field
-                            name={`${d}booking${i}`}
-                            label={tr('航空公司訂位代號（PNR）')}
-                            maxLength={64}
-                            value={refs[`${d}-${i}`]?.bookingCode ?? ''}
-                            onChange={(bookingCode) => updateRef(d, i, { bookingCode })}
-                          />
-                          <Field
-                            name={`${d}ticket${i}`}
-                            label={tr('電子機票編號')}
-                            maxLength={64}
-                            value={refs[`${d}-${i}`]?.ticketNumber ?? ''}
-                            onChange={(ticketNumber) => updateRef(d, i, { ticketNumber })}
-                          />
-                        </fieldset>
-                      ))}
-                    </div>
+                    </div>}
                   </fieldset>
                 )}
               </section>
             )
           })}
         </div>
+        {samePurchase&&active.length>0&&<div className="ticket-purchase-grid">
+          <label className="ticket-native-field">
+            <span>{tr('購票日期')}</span>
+            <Input type="date" max={today()} disabled={busy} value={legs[active[0]].purchaseDate??''}
+              onChange={e=>updateLeg(active[0],{purchaseDate:e.target.value})}/>
+          </label>
+          <TicketPlatform disabled={busy} value={legs[active[0]].platform} change={platform=>updateLeg(active[0],{platform})}/>
+          {batch&&<Field label={tr('共用訂位代號（PNR）')} value={commonCode} maxLength={64} isDisabled={busy} onChange={setCommonCode}/>}
+        </div>}
+        {active.length>0&&<div className="ticket-batch-refs">
+          {people.map((p,i)=><fieldset disabled={busy} className="ticket-batch-ref-row" key={p.entryId+p.subjectId}>
+            <legend>{p.name} · {p.code}</legend>
+            {active.map(d=><div key={d} className="batch-direction">
+              <Field name={d+'booking'+i} label={tr(d==='out'?'去程':'回程')+' · '+tr('訂位代號（PNR）')}
+                maxLength={64} value={refs[d+'-'+i].bookingCode??commonCode}
+                onChange={bookingCode=>updateRef(d,i,{bookingCode})}/>
+              <Field name={d+'ticket'+i} label={tr(d==='out'?'去程':'回程')+' · '+tr('電子機票編號')}
+                maxLength={64} value={refs[d+'-'+i].ticketNumber}
+                onChange={ticketNumber=>updateRef(d,i,{ticketNumber})}/>
+            </div>)}
+          </fieldset>)}
+        </div>}
         {error && (
           <p className="ticket-validation-error" role="alert">
             {error}

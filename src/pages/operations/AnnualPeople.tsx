@@ -133,6 +133,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const [batchError,report]=useState(false)
   const [focus,inspect]=useState('')
   const [section,choose]=useState<Section>('個人')
+  const [startDirection,setStartDirection]=useState<'out'|'back'>()
   const [dialog,open]=useState<Registration>()
   const [ticketOpsSlot,setTicketOpsSlot]=useState<HTMLDivElement|null>(null)
   const journal=useTicketPurchases(tickets||dialog?.mode==='office',table,verify)
@@ -353,7 +354,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         delete position.people
         if(!started.hasDraft || !actionLabel(started) || editScope(started)!==editScope(p))throw Error()
       }
-      setResume(local);open(started)
+      setStartDirection(undefined);setResume(local);open(started)
     }catch{tell('無法開啟登記，請重新載入。');restore()}finally{working(false)}
   }
   function restriction(trip:Registration|undefined,brief=false){
@@ -431,7 +432,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       const val=k==='航班'?l.flight:k==='訂位代號（PNR）'?l.bookingCode:l.ticketNumber
       return <span key={l.direction} className="ticket-cell-leg">
         <span className="leg-tag">{tr(l.direction==='out'?'去':'回')}</span>
-        <span>{val||'—'}</span>
+        <span>{k==='航班'&&val&&<span className="ticket-table-icon" aria-hidden><Airline number={val}/></span>}{val||'—'}</span>
       </span>
     })}</div>
   }
@@ -631,7 +632,15 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         {section==='機票'&&action&&<div className="person-footer"><Button isDisabled={busy} onPress={()=>void begin(person.trip!)}>{tr(action)}</Button></div>}
       </div>}
     </Sheet>}
-    {editing&&dialog&&service.data&&<TicketRegistrationDialog capture={capture} resume={resume} person={dialog} latestRevision={editing.trip?.revision??null} title={editing.name} english={editing.english}
+    {editing&&dialog&&service.data&&<TicketRegistrationDialog key={dialog.revision} startDirection={startDirection} nextLeg={async(saved,direction)=>{
+        try{
+          const next=await service.save('start',saved)
+          if(!next.draft||!next.canEdit||next.sharedPurchase||next.legs.length!==2)throw Error()
+          setResume(undefined);setStartDirection(direction);open(next)
+        }catch{
+          setResume(undefined);open(undefined);tell('已儲存，請重新載入後編輯另一航段。');restore()
+        }
+      }} capture={capture} resume={resume} person={dialog} latestRevision={editing.trip?.revision??null} title={editing.name} english={editing.english}
       payers={payers} payerPanel={journal?.showPayer?journal.payerPanel:undefined} groups={service.data.flightGroups??[]} save={async(...args)=>{
         const saved=await service.save(...args)
         if(args[0]==='finish'||args[0]==='completeMissingLeg'){
@@ -639,6 +648,6 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
           void docs.reload()
         }
         return saved
-      }} reload={service.reload} close={()=>{setResume(undefined);open(undefined);restore()}}/>}
+      }} reload={service.reload} close={()=>{setStartDirection(undefined);setResume(undefined);open(undefined);restore()}}/>}
   </div>
 }
