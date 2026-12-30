@@ -2,6 +2,7 @@ import { Field, Input, Radio, SearchableSelect, Select } from '@hallelujahhomech
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { platforms } from './ticket-draft'
+import { Airline } from './TicketFlights'
 import type { GroupFlight } from './ticket-flight'
 import type { Leg } from './itinerary'
 
@@ -221,11 +222,10 @@ export function TicketLegFields({
   onChange: (patch: Partial<Leg>) => void
 }) {
   const tr = useStaffCopy()
-  const [appliedGroupId, setAppliedGroupId] = useState<string>()
-  function manual(patch: Partial<Leg>) {
-    setAppliedGroupId(undefined)
-    onChange(patch)
-  }
+  const options=groups.filter(g=>!g.segment||g.segment.direction===direction)
+  const appliedGroupId=options.find(({flight:f})=>
+    f[direction+'Flight']===leg.flight&&f[direction+'Date']===leg.date&&f[direction+'Time']===leg.time&&
+    (f[direction+'Zone']??'Asia/Taipei')===leg.zone&&f[direction+'Route']===leg.route)?.id
   const directionLabel = direction === 'out' ? '去程' : '回程'
   const zoneOptions = [
     ...new Set([leg.zone, 'Asia/Taipei', 'Asia/Kuala_Lumpur', ...ticketTimeZones]),
@@ -235,20 +235,19 @@ export function TicketLegFields({
 
   return (
     <div className="ticket-leg-fields">
-      {groups.length > 0 && (
+      {options.length > 0 && (
         <div className="ticket-leg-span">
           <TicketPicker
             label={tr(directionLabel) + ' · ' + tr('套用既有航班（選填）')}
             placeholder={tr('可直接填寫下方欄位')}
             disabled={disabled}
             value={appliedGroupId}
-            items={groups.map(({ id, name, flight }) => ({
+            items={options.map(({ id, name, flight }) => ({
               id, label: [flight[direction + 'Flight'], flight[direction + 'Date'], name].filter(Boolean).join(' · '),
             }))}
             choose={(id) => {
-              const found = groups.find((g) => g.id === id)
+              const found = options.find((g) => g.id === id)
               if (!found) return
-              setAppliedGroupId(id)
               onChange({
                 date: found.flight[direction + 'Date'] ?? '',
                 time: found.flight[direction + 'Time'] ?? '',
@@ -260,6 +259,7 @@ export function TicketLegFields({
           />
         </div>
       )}
+      {leg.flight && <div className="ticket-leg-span"><Airline number={leg.flight} name={options.find(g=>g.id===appliedGroupId)?.segment?.airline}/></div>}
       <Field
         name={`${direction}Flight`}
         label={tr('航班號碼')}
@@ -267,7 +267,7 @@ export function TicketLegFields({
         maxLength={80}
         isRequired
         value={leg.flight}
-        onChange={(flight) => manual({ flight })}
+        onChange={(flight) => onChange({ flight })}
       />
       <Field
         name={`${direction}Route`}
@@ -276,7 +276,7 @@ export function TicketLegFields({
         maxLength={80}
         isRequired
         value={leg.route}
-        onChange={(route) => manual({ route })}
+        onChange={(route) => onChange({ route })}
       />
       <label className="ticket-native-field">
         <span>{tr('當地日期')}</span>
@@ -286,7 +286,7 @@ export function TicketLegFields({
           required
           disabled={disabled}
           value={leg.date}
-          onChange={(e) => manual({ date: e.target.value })}
+          onChange={(e) => onChange({ date: e.target.value })}
         />
       </label>
       <label className="ticket-native-field">
@@ -297,7 +297,7 @@ export function TicketLegFields({
           required
           disabled={disabled}
           value={leg.time}
-          onChange={(e) => manual({ time: e.target.value })}
+          onChange={(e) => onChange({ time: e.target.value })}
         />
       </label>
       <div className="ticket-leg-span">
@@ -306,7 +306,7 @@ export function TicketLegFields({
           disabled={disabled}
           value={leg.zone}
           items={zoneOptions}
-          choose={(zone) => manual({ zone })}
+          choose={(zone) => onChange({ zone })}
         />
       </div>
       {showBookingRefs && (

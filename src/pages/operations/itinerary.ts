@@ -5,7 +5,7 @@ import { downloadSheet, spreadsheet } from './ticket-tools'
 import type { OfficeTable } from './office-rows'
 import type { TicketProgress } from './ticket-progress'
 export type GuestIdentity={Entry:string;Subject:string;Code:string;Name:string;GroupLabel:string}
-import type { GroupFlight } from './ticket-flight'
+import {segmentGroups,type SegmentOption,type Flight,type GroupFlight} from './ticket-flight'
 
 export type Leg={selfArranged?:boolean;office?:true;direction:'out'|'back';date:string;time:string;zone:string;route:string;flight:string;bookingCode?:string;ticketNumber?:string;platform?:string;purchaseDate?:string}
 
@@ -70,7 +70,7 @@ export function journeyIssue(changes:Leg[], recorded:Leg[] = []) {
     return {direction:changes.find(l=>l.direction==='back')?.direction ?? changes[0].direction,message:'換算時區後，回程須晚於去程。'}
 }
 
-export type Traveler={entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean;progress?:TicketProgress}
+export type Traveler={plannedFlight?:Flight;entryId:string;subjectId:string;revision:string;code:string;name:string;group?:string;out:boolean;back:boolean;legs?:Leg[];mode:'office'|'overseas'|'special'|'review';editable:boolean;progress?:TicketProgress}
 export type Change=Pick<Traveler,'entryId'|'subjectId'|'revision'>&{legs:Leg[]}
 export type Target=Pick<Traveler,'entryId'|'subjectId'>
 export const travelModes={office:'辦公室代訂',overseas:'海外',special:'特殊狀況',review:'待核對'}
@@ -80,12 +80,12 @@ export function arrangement(p: Traveler) {
   return p.legs.some(l => l.direction === 'out' && l.selfArranged) ? '去程自行安排' : '回程自行安排'
 }
 export const keyOf=(r:Target)=>r.entryId+r.subjectId
-export type TripData={rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
+export type TripData={flightSegments?:SegmentOption[];rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
 export function mergeTrips(previous:TripData,next:TripData,selected:Target[]):TripData{
   const updates=new Map(next.rows.map(row=>[keyOf(row),row]))
   if(!(Date.parse(previous.until)>Date.now())||updates.size!==selected.length||selected.some(id=>!updates.has(keyOf(id))))throw Error()
   const until=Date.parse(previous.until)<Date.parse(next.until)?previous.until:next.until
-  return {...previous,until,partial:previous.partial||next.partial,rows:previous.rows.map(row=>updates.get(keyOf(row))??row)}
+  return {...previous,flightGroups:next.flightGroups??previous.flightGroups,flightSegments:next.flightSegments??previous.flightSegments,until,partial:previous.partial||next.partial,rows:previous.rows.map(row=>updates.get(keyOf(row))??row)}
 }
 
 export function identify(table:OfficeTable,guests:GuestIdentity[]){
@@ -129,7 +129,7 @@ export function travelers(value:unknown,table:OfficeTable,guests:GuestIdentity[]
     if(detail&&(!Array.isArray(row.legs)||(['out','back'] as const).some(d=>row[d]!==row.legs!.some(l=>l.direction===d))))throw Error()
     return [{...row,...person}]
   })
-  return {...result,rows,partial}
+  return {...result,rows,partial,flightGroups:result.flightSegments?segmentGroups(result.flightSegments):result.flightGroups}
 }
 export const legText=(l:Leg,missing:string)=>[l.flight,l.route,l.date,l.time,l.zone].filter(Boolean).join(' ')||missing
 export function exportTrips(data:TripData,selected?:Pick<Traveler,'entryId'|'subjectId'|'revision'>[]){

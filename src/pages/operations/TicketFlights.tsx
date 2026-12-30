@@ -1,64 +1,66 @@
+import {carriers} from './flight-options'
 import { StatusBadge } from '../../components/StatusBadge'
-import { PlaneLanding, PlaneTakeoff, Plus } from 'lucide-react'
-import { itinerary,changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
-import { Button, Input } from '@hallelujahhomechurch/ui'
+import { PlaneLanding, PlaneTakeoff, Plus, Plane, Ellipsis } from 'lucide-react'
+import { changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
+import { Button, Input, Menu } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState } from 'react'
 
 const flightFields={outRoute:'去程航線',outDate:'去程日期',outTime:'去程時間',outZone:'去程時區',outFlight:'去程航班',backRoute:'回程航線',backDate:'回程日期',backTime:'回程時間',backZone:'回程時區',backFlight:'回程航班'}
-export function TicketFlights({groups,rows,preview,panel}:{panel?:boolean;groups:GroupFlight[];rows:{flightGroup?:GroupFlight;flightLocked?:boolean}[];preview:(change:FlightChange)=>void}){
+
+export function Airline({number,name}:{number?:string;name?:string}){
+  const tr=useStaffCopy()
+  const code=number?.trim().toUpperCase().match(/^([A-Z0-9]{2})\s*\d/)?.[1]
+  const carrier=carriers.find(item=>item.code===code)
+  if(!carrier)return number?<span className="flight-airline"><Plane size={18} aria-hidden/>{name}</span>:null
+  return <span className="flight-airline">
+    <img width="24" height="24" src={new URL(`../../assets/airlines/${carrier.code}.png`, import.meta.url).href} alt=""/>
+    {name&&name!==carrier.name?name:tr(carrier.name)}
+  </span>
+}
+
+export function FlightLegs({flight}:{flight:Record<string,string>}){
+  const tr=useStaffCopy()
+  return <>{(['out','back'] as const).map(leg=>{
+    const number=flight[leg+'Flight']
+    const route=flight[leg+'Route']?.replace(/^([A-Z]{3})-([A-Z]{3})$/, '$1 → $2')
+    return <div className="flight-leg" key={leg}>
+      <span>{tr(leg==='out'?'去程':'回程')}</span>
+      <div><Airline number={number}/> <strong>{number||'—'}</strong><small>{route}</small></div>
+      <div><strong>{flight[leg+'Time']}</strong><small>{flight[leg+'Date']}</small></div>
+    </div>
+  })}</>
+}
+
+export function TicketFlights({groups,rows,preview,panel,busy}:{panel?:boolean;busy?:boolean;groups:GroupFlight[];rows:{flightGroup?:GroupFlight}[];preview:(change:FlightChange)=>void}){
   const tr=useStaffCopy()
   const [editing,edit]=useState<GroupFlight|null|undefined>(panel&&!groups.length?null:undefined)
-  const counts=new Map<string,{group:GroupFlight;people:number;locked:number}>()
-  const key=(g:GroupFlight)=>g.id+'/'+g.version
-  for(const row of rows){
-    const group=row.flightGroup
-    if(!group)continue
-    const item=counts.get(key(group))??{group,people:0,locked:0}
-    item.people++
-    if(row.flightLocked)item.locked++
-    counts.set(key(group),item)
-  }
-  const active=new Set(groups.map(key))
-  const archived=Array.from(counts.values()).filter(({group})=>!active.has(key(group)))
-  function count(group:GroupFlight){
-    const item=counts.get(key(group))
-    return tr('共 {0} 人，已鎖定 {1} 人',item?.people??0,item?.locked??0)
-  }
-  const form=editing!==undefined&&<FlightForm key={editing?.id??'new'} editing={editing} groups={groups} preview={preview} cancel={()=>edit(undefined)}/>
+  const used = new Set(rows.map(row=>row.flightGroup?.id))
+  const form=editing!==undefined&&<FlightForm key={editing?.id??'new'} panel={panel} editing={editing} groups={groups} preview={preview} cancel={()=>edit(undefined)}/>
   if(panel&&form)return <div className="annual-flight-manager">{form}</div>
   const content=<>
     <div className="flight-list-heading">
       <strong>{tr('航班組別')} · {groups.length}</strong>
       {editing===undefined&&<Button onPress={()=>edit(null)}><Plus size={16} aria-hidden/>{tr('新增航班')}</Button>}
     </div>
-    {groups.map((group,i)=><section className="flight-plan" key={group.id}>
-      <div className="flight-heading">
-        <strong>{group.name}</strong>
-        {group.default&&<StatusBadge>{tr('預設')}</StatusBadge>}
-        <Button size="sm" variant="secondary" onPress={()=>edit(group)}>{tr('編輯')}</Button>
-      </div>
-      <small>{count(group)}</small>
-      {(['out','back'] as const).map(leg=>{
-        const f=group.flight
-        const Icon=leg==='out'?PlaneTakeoff:PlaneLanding
-        return <div className="flight-leg" key={leg}>
-          <span><Icon size={16} aria-hidden/>{tr(leg==='out'?'去程':'回程')}</span>
-          <div><strong>{f[leg+'Flight']||'—'}</strong> {f[leg+'Route']}
-            <small>{[f[leg+'Date'],f[leg+'Time'],f[leg+'Zone']].filter(Boolean).join(' · ')}</small>
-          </div>
+    {groups.map((group,i)=>{
+      const items = (['moveUp','default','disable'] as const)
+        .filter(kind=>kind==='moveUp'?i>0:!group.default)
+        .map(id=>({id,label:id==='disable'&&used.has(group.id)?tr('使用中，無法停用'):tr(changeLabels[id]),isDisabled:id==='disable'&&used.has(group.id)}))
+      const menuLabel=tr('管理 {0}',group.name)
+      return <section className="flight-plan" key={group.id}>
+        <div className="flight-heading">
+          <strong>{group.name}</strong>
+          {group.default&&<StatusBadge>{tr('預設')}</StatusBadge>}
+          <Button size="sm" variant="ghost" onPress={()=>edit(group)}>{tr('編輯')}</Button>
+          {!!items.length&&<Menu label={menuLabel} items={items} onAction={key=>{
+            const item=items.find(entry=>entry.id===key)
+            if(item&&!item.isDisabled)preview({kind:item.id,id:group.id})
+          }} trigger={<Button variant="ghost" isDisabled={busy} aria-label={menuLabel}><Ellipsis size={18} aria-hidden/></Button>}/>}
         </div>
-      })}
-      {(!group.default||i>0)&&<div className="toolbar-actions">
-        {(['moveUp','default','disable'] as const).filter(k=>!(k==='moveUp'&&!i||(k==='default'||k==='disable')&&group.default)).map(kind=>
-          <Button variant="ghost" key={kind} onPress={()=>preview({kind,id:group.id})}>{tr(changeLabels[kind])}</Button>)}
-      </div>}
-    </section>)}
-    <p>{tr('單組自動套用。多組由辦公室安排，新委託先列待安排。已交辦者保留原班次。')}</p>
-    {archived.length>0&&<details>
-      <summary>{tr('已封存的航班版本')} · {archived.length}</summary>
-      {archived.map(({group})=><p key={key(group)}>{group.name} · v{group.version.slice(0,8)} · {itinerary(group.flight)} · {count(group)}</p>)}
-    </details>}
+        <FlightLegs flight={group.flight}/>
+      </section>
+    })}
     {form}
   </>
   if(panel)return <div className="annual-flight-manager">{content}</div>
@@ -77,7 +79,7 @@ function flightName(data:FormData){
 
 function focusTitle(node:HTMLElement|null){node?.focus()}
 
-function FlightForm({editing,groups,preview,cancel}:{editing:GroupFlight|null;groups:GroupFlight[];preview:(change:FlightChange)=>void;cancel:()=>void}){
+function FlightForm({editing,groups,preview,cancel,panel}:{panel?:boolean;editing:GroupFlight|null;groups:GroupFlight[];preview:(change:FlightChange)=>void;cancel:()=>void}){
   const tr=useStaffCopy()
   const [custom,setCustom]=useState(!!editing)
   const [label,setLabel]=useState('')
@@ -104,13 +106,12 @@ function FlightForm({editing,groups,preview,cancel}:{editing:GroupFlight|null;gr
           <Button variant="ghost" type="button" onPress={()=>setCustom(true)}>{tr('自訂組名')}</Button></>}
       </div>
       {(['out','back'] as const).map(leg=><fieldset key={leg}>
-        <legend>{tr(leg==='out'?'去程':'回程')}</legend>
         <FlightInputs leg={leg} flight={editing?.flight}/>
       </fieldset>)}
       <FlightZones/>
       {error&&<p role="alert">{tr(error)}</p>}
       <footer><Button variant="ghost" type="button" onPress={cancel}>{tr('取消')}</Button>
-      <Button type="submit">{tr('預覽異動')}</Button></footer>
+      <Button type="submit">{tr(panel&&!editing&&groups.length?'新增航班':'預覽異動')}</Button></footer>
     </form>
 }
 
@@ -134,12 +135,40 @@ export function LegacyFlight({value,save}:{value?:Record<string,string>;save:(da
 
 export function FlightInputs({leg,flight}:{leg:"out"|"back";flight?:Record<string,string>}){
   const tr=useStaffCopy()
-  return <>{(['Flight','Route','Date','Time','Zone'] as const).map(part=>{
-          const key = `${leg}${part}` as const
-          return <label key={key} className={'flight-'+part}>{tr(flightFields[key])}
-            <Input name={key} defaultValue={flight?.[key]} required maxLength={80} list={part==='Zone'?'flight-zones':undefined}
-              placeholder={part==='Zone'?'Asia/Taipei':undefined} type={part==='Date'?'date':part==='Time'?'time':'text'}/>
-          </label>
-        })}</>
+  const [number,setNumber]=useState(flight?.[leg+'Flight']??'')
+  const [route,setRoute]=useState(flight?.[leg+'Route']??'')
+  const [zone,setZone]=useState(flight?.[leg+'Zone']??'')
+  const outbound=leg==='out'
+  const Icon=outbound?PlaneTakeoff:PlaneLanding
+  const commonRoute=outbound?'TPE-KUL':'KUL-TPE'
+  const listId=leg+'-flight-options'
+  function changeNumber(value:string){
+    setNumber(value)
+    if(!carriers.some(item=>item[leg].includes(value.trim().toUpperCase())))return
+    if(!route)setRoute(commonRoute)
+    if(!zone&&(!route||route===commonRoute))setZone(outbound?'Asia/Taipei':'Asia/Kuala_Lumpur')
+  }
+  return <>
+    <legend><span><Icon size={17} aria-hidden/>{tr(outbound?'去程':'回程')}</span></legend>
+    <div className="flight-carrier">{number&&<Airline number={number}/>}</div>
+    <label>{tr(flightFields[`${leg}Flight`])}
+      <Input name={leg+'Flight'} required maxLength={80} list={listId} value={number} onChange={e=>changeNumber(e.target.value)}/>
+    </label>
+    <datalist id={listId}>
+      {carriers.flatMap(item=>item[leg].map(value=><option key={value} value={value}>{tr(item.name)} · {commonRoute}</option>))}
+    </datalist>
+    <label>{tr(flightFields[`${leg}Route`])}
+      <Input name={leg+'Route'} required maxLength={80} value={route} onChange={e=>setRoute(e.target.value)}/>
+    </label>
+    {(['Date','Time'] as const).map(part=>{
+      const key=`${leg}${part}` as const
+      return <label key={key}>{tr(flightFields[key])}
+        <Input name={key} defaultValue={flight?.[key]} required type={part==='Date'?'date':'time'}/>
+      </label>
+    })}
+    <label className="flight-Zone">{tr(flightFields[`${leg}Zone`])}
+      <Input name={leg+'Zone'} required maxLength={80} list="flight-zones" value={zone} onChange={e=>setZone(e.target.value)}/>
+    </label>
+  </>
 }
 export function FlightZones(){return <datalist id="flight-zones">{['Asia/Taipei','Asia/Kuala_Lumpur','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo'].map(zone=><option key={zone}>{zone}</option>)}</datalist>}

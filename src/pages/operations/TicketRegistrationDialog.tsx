@@ -16,7 +16,7 @@ import { identifier } from './ticket-draft'
 import { CopyField } from './PassportNameRows'
 import { registrationFailureStatus } from './registration-receipts'
 import { useSettingsRequest } from './settings-busy'
-import type { GroupFlight } from './ticket-flight'
+import {presetLeg,type GroupFlight} from './ticket-flight'
 import {
   formatPayerLabel,
   resolvePayerMode,
@@ -42,7 +42,7 @@ function inputLeg(l: RecordedLeg): Leg {
   return { direction, flight, date, time, route, zone, platform, purchaseDate, bookingCode, ticketNumber, selfArranged: l.selfArranged }
 }
 
-function initialForm(person: Registration, direction?: Leg['direction']): TicketForm {
+function initialForm(person: Registration, groups:GroupFlight[], direction?: Leg['direction']): TicketForm {
   if (!direction && person.draft?.legs?.length) return person.draft
   if (person.canEdit && !person.canAddLeg || ((person.canEdit || person.canCorrectLeg) && direction && person[direction])) {
     const first = person.legs.find((l) => l.direction === direction) ?? person.legs[0]
@@ -54,7 +54,7 @@ function initialForm(person: Registration, direction?: Leg['direction']): Ticket
       oneWay: !person.canCorrectLeg && !person.canAddLeg && person.legs.length === 1,
     }
   }
-  return { legs: directions.filter((d) => !person[d]).map(blank) }
+  return { legs: directions.filter((d) => !person[d]).map(d=>presetLeg(d,groups,[person])??blank(d)) }
 }
 
 export type TicketWork = {
@@ -97,7 +97,7 @@ export function TicketRegistrationDialog({
   const tr = useStaffCopy()
   const [compare, comparing] = useState(resume && resume.revision !== person.revision ? resume : undefined)
   if (resume?.revision !== person.revision) resume = undefined
-  const [form, display] = useState(() => resume?.form ?? initialForm(person))
+  const [form, display] = useState(() => resume?.form ?? initialForm(person,groups))
   const [payerMode, setPayerMode] = useState<PayerMode>(() =>
     resume?.payerMode ?? resolvePayerMode(form.payer, person.code),
   )
@@ -243,7 +243,7 @@ export function TicketRegistrationDialog({
 
   function switchTripType(mode: 'round' | 'out' | 'back') {
     if (mode === tripType) return
-    const existing = (d: Leg['direction']) => form.legs.find(v => v.direction === d) ?? blank(d)
+    const existing = (d: Leg['direction']) => form.legs.find(v => v.direction === d) ?? presetLeg(d,groups,[person]) ?? blank(d)
     setDirections({ ...form, oneWay: mode !== 'round' && !!form.oneWay,
       legs: mode === 'round' ? directions.map(existing) : [existing(mode)] })
   }
@@ -522,7 +522,7 @@ export function TicketRegistrationDialog({
                               if (d === first.direction || pending.current || retry.current || flight.current) return
                               const draft = saved.current
                               const switchLeg = () => {
-                                const next = draft?.legs?.[0]?.direction === d ? draft : initialForm(person, d)
+                                const next = draft?.legs?.[0]?.direction === d ? draft : initialForm(person,groups,d)
                                 finishId.current = undefined
                                 setValidationError('')
                                 setPayerMode(resolvePayerMode(next.payer, person.code))
