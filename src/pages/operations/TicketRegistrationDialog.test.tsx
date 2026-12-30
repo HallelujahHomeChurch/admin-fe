@@ -1,3 +1,4 @@
+import { segmentGroups } from './ticket-flight'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -401,6 +402,7 @@ describe('TicketRegistrationDialog', () => {
     expect(screen.getByRole('button', { name: '回程', pressed: false })).toBeVisible()
     expect(screen.getByText(/回程 · JX726 · 2027-04-08 17:20 · KUL-TPE/)).toBeVisible()
     expect(screen.getByText(/來回合計（NT\$） 13,500/)).toBeVisible()
+    fireEvent.click(screen.getByText(/編輯購票資訊/))
     expect(screen.getByLabelText('票款（NT$）')).not.toHaveAttribute('readonly')
 
     await user.clear(screen.getByLabelText('票款（NT$）'))
@@ -510,17 +512,93 @@ it.each([true,false])('requires confirmation before adding the missing leg to a 
   fireEvent.click(screen.getByText('自行安排'))
   for(const [key,value] of Object.entries({Flight:'BB202',Date:'2027-04-08',Time:'11:20',Route:'KUL-TPE'}))
     fireEvent.change(document.querySelector('[name=back'+key+']')!,{target:{value}})
-  fireEvent.click(screen.getByText('確認補登'))
-  expect(await screen.findByText(/已核對原票/)).toHaveTextContent('OUT001')
+  expect(screen.getByText(/原票.*OUT001/)).toBeVisible()
   expect(save).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByText('確定'))
+  fireEvent.click(screen.getByText('確認補登回程'))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
   await waitFor(()=>expect(save).toHaveBeenCalledOnce())
   if(lost){
     expect(await screen.findByText(/無法確認儲存結果/)).toBeVisible()
     expect(screen.queryByText('補登尚未儲存')).toBeNull()
-    expect(screen.queryByText('確認補登')).toBeNull()
+    expect(screen.queryByText('確認補登回程')).toBeNull()
   }
   expect(save.mock.calls[0][0]).toBe('completeMissingLeg')
   expect(save.mock.calls[0][2]).toMatchObject({confirmOriginal:true,legs:[{direction:'back',selfArranged:true}]})
   expect(save.mock.calls[0][2].payer).toBeUndefined()
+})
+
+const flights=segmentGroups([
+  {id:'a',direction:'out',airline:'中華航空',flight:'CI721',route:'TPE-KUL',date:'2027-04-03',time:'08:45',zone:'Asia/Taipei',default:true},
+  {id:'b',direction:'back',airline:'中華航空',flight:'CI722',route:'KUL-TPE',date:'2027-04-08',time:'14:45',zone:'Asia/Kuala_Lumpur',default:true},
+  {id:'c',direction:'back',airline:'星宇航空',flight:'JX726',route:'KUL-TPE',date:'2027-04-08',time:'15:30',zone:'Asia/Kuala_Lumpur',default:false},
+])
+const recorded=flights.slice(0,2).map(({segment:s})=>({
+  direction:s!.direction,flight:s!.flight,route:s!.route,date:s!.date,time:s!.time,zone:s!.zone,
+  bookingCode:'ABC123',payer:'office',amount:4980,purchaseDate:'2026-11-01',order:'ORDER'
+}))
+function startEditor(overrides:Partial<Registration>={}){
+  const person=makePerson({canChooseArrangement:true,...overrides})
+  const save=vi.fn().mockResolvedValue(person)
+  const nextLeg=vi.fn()
+  render(<TicketRegistrationDialog person={person} groups={flights} title="測試" english="" nextLeg={nextLeg} save={save} close={vi.fn()} reload={vi.fn()}/>)
+  return {save,nextLeg}
+}
+it('allows a mixed itinerary via keyboard and shares only explicitly linked references',async()=>{
+  const {save}=startEditor()
+  fireEvent.click(screen.getByText('CI722'))
+  const search=screen.getByRole('searchbox')
+  fireEvent.change(search,{target:{value:'星宇'}})
+  fireEvent.keyDown(search,{key:'Enter'})
+  expect(screen.getByText('JX726')).toBeVisible()
+  expect(screen.getByText('CI721')).toBeVisible()
+  fireEvent.click(screen.getByLabelText(/訂位代號.*去回程相同/))
+  fireEvent.change(screen.getByLabelText(/來回.*訂位代號/),{target:{value:'ABC123'}})
+  fireEvent.change(screen.getByLabelText(/去程 · 電子機票號碼/),{target:{value:'00012'}})
+  fireEvent.click(screen.getByText('完成登記'))
+  await waitFor(()=>expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+  const legs=save.mock.calls.at(-1)![2].legs
+  expect(legs).toMatchObject([{flight:'CI721',bookingCode:'ABC123',ticketNumber:'00012'},{flight:'JX726',bookingCode:'ABC123'}])
+  expect(legs[1].ticketNumber).toBeUndefined()
+})
+it('switches untouched presets without a discard prompt and clears only implicit office choices',()=>{
+  startEditor()
+  fireEvent.click(screen.getByText('僅去程'))
+  expect(screen.queryByText('CI722')).toBeNull()
+  fireEvent.click(screen.getByText('自行安排'))
+  expect(screen.queryByText('CI721')).toBeNull()
+  fireEvent.click(screen.getByText(/選擇航班/))
+  fireEvent.click(screen.getByText('CI721'))
+  fireEvent.click(screen.getByText('辦公室代訂'))
+  fireEvent.click(screen.getByText('自行安排'))
+  expect(screen.getByText('CI721')).toBeVisible()
+})
+it('restores a changed return and preserves the original shared payment and booking',async()=>{
+  const {save}=startEditor({out:true,back:true,canEdit:true,sharedPurchase:true,legs:recorded})
+  const submit=screen.getByRole('button',{name:'儲存變更'})
+  expect(submit).toBeDisabled()
+  fireEvent.click(screen.getByText('CI722'))
+  fireEvent.click(screen.getByText('JX726'))
+  fireEvent.click(screen.getByText('復原'))
+  expect(submit).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/回程 · 電子機票號碼/),{target:{value:'0078'}})
+  fireEvent.click(submit)
+  await waitFor(()=>expect(save.mock.calls.at(-1)?.[0]).toBe('finish'))
+  expect(save.mock.calls.at(-1)![2]).toMatchObject({payer:'office',amount:4980,order:'ORDER',legs:[{flight:'CI721'},{flight:'CI722',ticketNumber:'0078',bookingCode:'ABC123'}]})
+})
+it('saves the first ticket before continuing to a separate return',async()=>{
+  const {save,nextLeg}=startEditor({out:true,back:true,canEdit:true,legs:recorded})
+  fireEvent.change(screen.getByLabelText(/電子機票號碼/),{target:{value:'0078'}})
+  await userEvent.click(screen.getByText('儲存並編輯回程'))
+  await waitFor(()=>expect(nextLeg).toHaveBeenCalledWith(expect.anything(),'back'))
+  expect(save.mock.calls.at(-1)![2].legs).toHaveLength(1)
+})
+it('prefills only the missing flight and never copies the old payment',async()=>{
+  const {save}=startEditor({out:true,canEdit:true,canCompleteMissingLeg:true,legs:[recorded[0]]})
+  fireEvent.click(screen.getByText('補登回程'))
+  expect(screen.getByText('CI722')).toBeVisible()
+  fireEvent.click(screen.getByText('確認補登回程'))
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce())
+  expect(save.mock.calls[0][0]).toBe('completeMissingLeg')
+  expect(save.mock.calls[0][2].payer).toBeUndefined()
+  expect(save.mock.calls[0][2].legs[0].bookingCode).toBeUndefined()
 })

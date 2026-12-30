@@ -174,3 +174,67 @@
 @media(max-width:960px){
   .account-header:has(.annual-header-tabs):has(.admin-header-search:not(:empty)) .admin-header-workspace-title{min-width:0;margin-inline-end:44px}
 }
+
+/* The same itinerary controls appear in personal and batch registration. */
+.registration-modal .ticket-dialog-form{gap:16px;grid-template-columns:minmax(0,1fr)}
+.registration-modal .ticket-leg-cards{align-items:start;grid-template-columns:minmax(0,1fr)}
+.registration-modal .ticket-leg-card{min-width:0;gap:10px;padding:14px}
+.registration-modal .ticket-leg-card h3,.registration-modal .ticket-purchase-card h3{margin:0;justify-content:start}
+.registration-modal .ticket-leg-card h3 svg{color:var(--admin-primary-text)}
+.registration-modal .ticket-leg-card-header{display:flex;align-items:center;justify-content:space-between}
+.registration-modal .ticket-trip-switch{max-width:100%;flex-wrap:wrap}
+.registration-modal .ticket-trip-switch button{padding-inline:10px}
+.flight-choice,.flight-summary,.flight-options{display:grid;min-width:0;gap:6px}
+.flight-choice button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;padding:10px 12px;border-radius:var(--admin-radius-md);background:var(--admin-surface);text-align:start;cursor:pointer;color:var(--hhc-text)}
+.flight-choice button svg{flex:none;color:var(--admin-primary-text)}
+.flight-choice .flight-trigger{border:1px solid var(--admin-control-border)}
+.flight-choice button:hover,.flight-options button[aria-pressed=true]{background:var(--admin-surface-well)}
+.flight-choice .flight-trigger[aria-expanded=true],.flight-choice button:focus-visible{outline:2px solid var(--hhc-primary);outline-offset:1px}
+.flight-summary{flex:1;gap:3px;font-variant-numeric:tabular-nums;font-size:.875rem;overflow-wrap:anywhere}
+.flight-summary>span{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.flight-summary>span:last-child,.flight-summary time{color:var(--hhc-text-muted);font-size:.8125rem}
+.flight-summary b{font-size:1.25rem;line-height:1.4;letter-spacing:-.025em}
+.flight-summary small{color:var(--admin-primary-text);margin-inline-start:auto}
+.flight-options{padding:6px;max-height:320px;overflow:auto;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md)}
+.flight-options button:last-child{justify-content:start;color:var(--admin-primary-text)}
+.flight-options input,.ticket-ref input:not([type=checkbox]){box-sizing:border-box;min-height:42px;min-width:0;width:100%;border:1px solid var(--admin-control-border);background:var(--admin-surface);border-radius:var(--admin-radius-md);padding:8px 10px;color:var(--hhc-text)}
+.ticket-ref{display:grid;gap:6px;font-size:.875rem;min-width:0}
+.ticket-ref>div,.ticket-change,.ticket-ref label{display:flex;align-items:center;gap:8px;min-width:0}
+.ticket-ref>div:first-child,.ticket-change{justify-content:space-between;flex-wrap:wrap}
+.ticket-ref label{gap:5px;cursor:pointer}
+.ticket-ref input[type=checkbox]{accent-color:var(--hhc-primary)}
+.ticket-change{color:var(--admin-primary-text);font-size:.875rem}
+.ticket-table-icon .flight-airline{font-size:0;gap:0;margin-inline-end:6px}
+.ticket-table-icon img{width:18px;height:18px}
+.ticket-table-icon svg{display:none}
+.registration-modal .ticket-batch-footer{position:sticky;bottom:0;background:var(--admin-surface);padding-block:10px;z-index:1}
+.registration-modal .ticket-leg-card-body,.registration-modal .ticket-leg-fields>*,.registration-modal .ticket-purchase-grid>*,.registration-modal .ticket-purchase-card{min-width:0}
+@media(min-width:760px){
+  .registration-modal .ticket-leg-cards[data-pair=true]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .registration-modal .ticket-payer-modes{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .registration-modal .ticket-leg-card,.registration-modal .ticket-purchase-card{padding:12px}
+  .registration-modal .ticket-trip-switch button{min-height:40px}
+  .registration-modal .ticket-passenger-passport{min-width:0;flex-wrap:wrap}
+  .registration-modal .ticket-payer-modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .registration-modal .ticket-leg-fields input,.ticket-ref input:not([type=checkbox]){font-size:16px}
+}
+.flight-options{grid-auto-rows:max-content;overscroll-behavior:contain}
+.ticket-batch-form .ticket-batch-ref-row{display:flex;flex-wrap:wrap;gap:12px}
+.ticket-batch-form .batch-direction{display:grid;flex:1 1 310px;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ticket-batch-form .batch-direction>*{min-width:0}
+.ticket-batch-form .ticket-purchase-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+@media(min-width:365px){
+  .registration-modal .ticket-leg-card:has(>.ticket-trip-switch){grid-template-columns:auto minmax(0,1fr);align-items:center}
+  .registration-modal .ticket-leg-card>.ticket-trip-switch{justify-self:end}
+  .registration-modal .ticket-leg-card>:is(.ticket-leg-fields,.ticket-change){grid-column:1/-1}
+}
+.registration-modal .ticket-native-field input{width:100%;min-width:0;min-height:44px;border-radius:var(--admin-radius-md);border:1px solid var(--admin-control-border);background:var(--admin-surface);color:var(--hhc-text);padding-inline:10px}
+.registration-modal .ticket-purchase-card>button{white-space:normal;height:auto;min-height:44px;overflow-wrap:anywhere}
+.registration-modal .ticket-purchase-card>button>span{min-width:0;white-space:normal}
+.ticket-ref label.ref-input{position:relative;flex:1}
+.ticket-ref .ref-input span{position:absolute;inset-inline-start:10px;color:var(--hhc-text-muted);font-size:.75rem}
+.ticket-ref .ref-input input:not([type=checkbox]){padding-inline-start:44px}
+.ticket-ref .ref-input:lang(en) input:not([type=checkbox]){padding-inline-start:72px}
+@media(max-width:480px){.ticket-ref>div:has(.ref-input:lang(en)){display:grid}}

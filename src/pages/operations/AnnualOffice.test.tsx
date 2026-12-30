@@ -80,6 +80,7 @@ it('offers the missing return without copying the outbound fare and still allows
   expect(screen.getByLabelText(/航班號碼/)).toHaveValue('')
   await userEvent.click(screen.getByRole('button',{name:'去程'}))
   expect(screen.getByLabelText(/航班號碼/)).toHaveValue('CI721')
+  fireEvent.click(screen.getByText(/編輯購票資訊/))
   expect(screen.getByLabelText('票款（NT$）')).toHaveValue(4200)
 })
 
@@ -93,6 +94,7 @@ it('confirms individual fare and payer changes only on finish',async()=>{
   const save=vi.fn().mockResolvedValue(person)
   render(<TicketRegistrationDialog person={person} title={person.name} english="" groups={[]} save={save}
     payers={new Map([['BBBBBBBB-01','測試代墊人']])} close={vi.fn()} reload={vi.fn()}/>)
+  fireEvent.click(screen.getByText(/編輯購票資訊/))
   fireEvent.change(screen.getByLabelText('票款（NT$）'),{target:{value:'4300'}})
   await userEvent.click(screen.getByRole('radio',{name:/他人代墊/}))
   await userEvent.click(screen.getByRole('button',{name:/代墊人/}))
@@ -406,7 +408,7 @@ it('uses one person drawer and a separate registration dialog, with an empty pur
   expect(drawer).not.toHaveTextContent('報名狀態')
   fireEvent.click(within(drawer).getByText('機票'))
   expect(calls).toEqual(['tickets'])
-  fireEvent.click(within(drawer).getByText('開始訂票'))
+  fireEvent.click(within(drawer).getByText('登記機票'))
   await screen.findByText('完成登記')
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(drawer).not.toBeInTheDocument()
@@ -474,7 +476,7 @@ it('keeps a conflicting draft visible until the operator confirms reloading the 
   render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
-  await click('開始訂票')
+  await click('登記機票')
   fireEvent.change((await screen.findAllByLabelText('航班號碼'))[0],{target:{value:'CI712'}})
   await click('關閉')
   await click('重新載入名單')
@@ -1657,6 +1659,7 @@ it.each(['unchanged','changed','timeout','drawer','other','restricted','uncertai
   fireEvent.click(drawer.getByText('機票'))
   if(mode!=='drawer'){
     fireEvent.click(drawer.getByText('編輯機票'))
+    fireEvent.click(await screen.findByText(/編輯購票資訊/))
     fireEvent.change(await screen.findByLabelText('票款（NT$）'),{target:{value:'4300'}})
     if(mode==='other')await userEvent.click(screen.getByRole('radio',{name:/他人代墊/}))
     if(mode==='closing'){

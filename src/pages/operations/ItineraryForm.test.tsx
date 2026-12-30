@@ -46,19 +46,23 @@ it.each([true,false])('requires matching purchase fields only for annual ticket 
     fireEvent.change(container.querySelector(`[name="${key}"]`)!,{target:{value}})
   const [out,back]=screen.getAllByLabelText('購票日期')
   fireEvent.change(out,{target:{value:'2025-01-01'}})
+  if(samePurchase){
+    expect(back).toBeUndefined()
+    fireEvent.click(screen.getByRole('button',{name:/購票平台/}))
+    fireEvent.click(await screen.findByRole('option',{name:'Trip.com'}))
+    fireEvent.change(screen.getByLabelText(/共用訂位代號/),{target:{value:'ABC123'}})
+    fireEvent.change(container.querySelector('[name=outbooking0]')!,{target:{value:'UNIQUE'}})
+    expect(container.querySelector('[name=backbooking1]')).toHaveValue('ABC123')
+    fireEvent.change(container.querySelector('[name=outticket0]')!,{target:{value:'01234'}})
+  }else expect(back).toBeVisible()
   fireEvent.click(screen.getByText('儲存'))
   if(samePurchase){
-    expect(save).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(/購票日期/)
-    fireEvent.change(back,{target:{value:'2025-01-01'}})
-    fireEvent.click(screen.getAllByRole('button',{name:/購票平台/})[0])
-    fireEvent.click(await screen.findByRole('option',{name:'Trip.com'}))
-    fireEvent.click(screen.getByText('儲存'))
-    expect(save).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(/購票平台/)
-    fireEvent.click(screen.getAllByRole('button',{name:/購票平台/})[1])
-    fireEvent.click(await screen.findByRole('option',{name:'Trip.com'}))
-    fireEvent.click(screen.getByText('儲存'))
+    const rows=save.mock.calls[0][0]
+    expect(rows[0].legs[0]).toMatchObject({bookingCode:'UNIQUE',ticketNumber:'01234'})
+    for(const l of rows[1].legs){
+      expect(l).toMatchObject({bookingCode:'ABC123',platform:'Trip.com',purchaseDate:'2025-01-01'})
+      expect(l.ticketNumber).toBeUndefined()
+    }
   }
   expect(save).toHaveBeenCalledOnce()
 })

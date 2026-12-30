@@ -31,3 +31,7 @@ export function presetLeg(direction:Segment['direction'],groups:GroupFlight[],pe
   return {direction,flight:f[direction+'Flight'],date:f[direction+'Date'],time:f[direction+'Time'],
     route:f[direction+'Route'],zone:f[direction+'Zone']||'Asia/Taipei'}
 }
+
+export function sameFlight(a:Pick<Segment,'date'|'time'|'flight'|'route'|'zone'>,b?:typeof a){
+  return !!b&&a.flight===b.flight&&a.date===b.date&&a.time===b.time&&a.route===b.route&&a.zone===b.zone
+}
