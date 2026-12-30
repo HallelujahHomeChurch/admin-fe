@@ -468,7 +468,7 @@ function ScopedDesk({officeUntil,intent,recheckRow,onChange,api,event,back,perso
   if(registrationTools){
     const slot=registrationTools.tickets&&registrationTools.toolbarSlot
     return <>
-      {slot&&!flightDenied&&createPortal(<FlightToolbar key={flightDraft?.sequence??'current'} draft={flightDraft?.change} conflict={flightDraft?.conflict}
+      {slot&&!flightDenied&&createPortal(<FlightToolbar key={flightDraft?.sequence??'current'} draft={flightDraft?.change} discard={()=>saveFlightDraft(undefined)} conflict={flightDraft?.conflict}
         desk={desk} blocked={!flightAccess()||!!pending||!!resume||!!desk?.preview} wait={delay}
         loading={busy||opening||renewing} failed={flightStale||!!message&&!desk}
         read={async signal=>flightSettings(await readTickets(signal,'flightSettings'),eventId,eventVersion)} deny={()=>{denyFlights(true);active.current?.abort();load(undefined);back()}}

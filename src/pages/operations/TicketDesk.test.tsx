@@ -1585,3 +1585,22 @@ it('shows a standalone return leg before usage arrives and keeps an assigned leg
   expect(screen.queryByRole('menuitem',{name:'刪除航班'})).toBeNull()
   expect(officeView).toHaveBeenCalledTimes(2)
 })
+
+it('restores a new segment after conflict without issuing an apply',async()=>{
+  const data={...desk,flightGroups:[],flightSegments:[],usedSegments:[]}
+  const officeView=vi.fn(async({ticketDesk:{action}})=>{
+    if(action==='flightSettings')return {...settings(),flightGroups:[],flightSegments:[]}
+    if(action==='previewFlight')throw {name:'OperationsApiError',status:409}
+    return data
+  })
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  fireEvent.click(await screen.findByRole('button',{name:'新增回程'}))
+  for(const [label,value] of Object.entries({'航班號碼':'MH366','回程日期':'2027-04-08','回程時間':'14:00'}))
+    fireEvent.change(screen.getByLabelText(label),{target:{value}})
+  fireEvent.click(screen.getByRole('button',{name:'新增航班'}))
+  fireEvent.click(await screen.findByRole('button',{name:'重新載入'}))
+  expect(await screen.findByLabelText('航班號碼')).toHaveValue('MH366')
+  expect(screen.getByLabelText('回程時間')).toHaveValue('14:00')
+  expect(officeView.mock.calls.map(([body])=>body.ticketDesk.action).filter(a=>a.endsWith('Flight'))).toEqual(['previewFlight'])
+})

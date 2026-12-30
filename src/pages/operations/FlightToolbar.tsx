@@ -13,7 +13,8 @@ import {Sheet} from './AnnualGrid'
 type FlightRows=Passenger[]
 type FlightDesk={flightSegments?:SegmentOption[];usedSegments?:string[];until:string;flightChangesEnabled?:boolean;flightGroups?:GroupFlight[];rows:FlightRows;ticketRevision?:string;flightRevision?:string}
 
-export function FlightToolbar({desk,blocked,loading,failed,wait,read,reload,preview,deny,draft,conflict}:{
+export function FlightToolbar({desk,blocked,loading,failed,wait,read,reload,preview,deny,draft,conflict,discard}:{
+  discard:()=>void
   desk?:FlightDesk;blocked:boolean;loading:boolean;failed:boolean;wait:number
   read:(signal:AbortSignal)=>Promise<ReturnType<typeof flightSettings>>;reload:()=>void
   preview:(change:FlightChange,codes?:string[])=>void;deny:()=>void;draft?:FlightChange;conflict?:boolean
@@ -60,7 +61,7 @@ export function FlightToolbar({desk,blocked,loading,failed,wait,read,reload,prev
       onPress={()=>{if(visible())show(true)}}>
       <Plane size={16} aria-hidden/><span className="annual-tool-label">{label}</span>
     </Button>
-    {open&&!blocked&&<Sheet title={tr('管理航班')} close={()=>show(false)}>
+    {open&&!blocked&&<Sheet title={tr('管理航班')} close={()=>{show(false);discard()}}>
       {!groups&&(error||full?<p role="alert">{tr('無法載入航班設定。')}
         <Button variant="ghost" isDisabled={!!wait} onPress={()=>{if(full)reload();else{fail(false);retry(n=>n+1)}}}>{tr('重新載入')}</Button>
       </p>:<p role="status">{tr('載入航班中…')}</p>)}
@@ -74,7 +75,7 @@ export function FlightToolbar({desk,blocked,loading,failed,wait,read,reload,prev
         </div>)}
         {!failed&&<p role="status">{tr('人數待載入')}</p>}
       </div>:segments?<div inert={!ready}>
-        <FlightManager key={desk?.flightRevision} segments={segments} rows={desk?.rows??[]} used={desk?.usedSegments??[]}
+        <FlightManager restore={draft} key={desk?.flightRevision} segments={segments} rows={desk?.rows??[]} used={desk?.usedSegments??[]}
           save={(change,codes)=>{if(ready)preview(change,codes)}}/>
       </div>:groups&&<TicketFlights panel groups={groups} rows={complete?desk.rows:undefined} draft={draft}
         revision={desk&&[desk.ticketRevision,desk.flightRevision].join('/')}

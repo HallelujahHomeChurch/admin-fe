@@ -9,6 +9,7 @@ import type { FlightChange, Segment, SegmentOption } from './ticket-flight'
 import type { Passenger } from './ticket-tools'
 
 type Props = {
+  restore?: FlightChange
   segments: SegmentOption[]
   used: string[]
   rows: Passenger[]
@@ -24,15 +25,21 @@ export function Summary({option}: {option: SegmentOption}) {
   </div>
 }
 
-type View = {action:'edit'; direction:Segment['direction']; option?:SegmentOption}
+type View = {action:'edit'; draft?:Segment; direction:Segment['direction']; option?:SegmentOption}
   | {action:'remove'|'usage'; option:SegmentOption}
 
-export function FlightManager({segments,used,rows,save}:Props) {
+export function FlightManager({segments,used,rows,save,restore}:Props) {
   const tr=useStaffCopy()
-  const [view,open]=useState<View>()
+  const [view,open]=useState<View>(()=>{
+    if(restore?.kind!=='saveSegment'||!restore.segment)return
+    const {id,segment}=restore
+    const option=segments.find(s=>s.id===id&&s.direction===segment.direction)
+    if(id&&(!option||used.includes(id)))return
+    return {action:'edit',direction:segment.direction,option,draft:segment}
+  })
   const [selected,select]=useState<string[]>([])
   const close=()=>{open(undefined);select([])}
-  if(view?.action==='edit')return <SegmentEditor direction={view.direction} option={view.option}
+  if(view?.action==='edit')return <SegmentEditor initial={view.draft} direction={view.direction} option={view.option}
     segments={segments} cancel={close} save={save}/>
   if(view){
     const {option,action}=view
@@ -97,14 +104,15 @@ export function FlightManager({segments,used,rows,save}:Props) {
 
 function focusHeading(node:HTMLElement|null){node?.focus()}
 
-function SegmentEditor({direction,option,segments,cancel,save}:{
+function SegmentEditor({direction,option,segments,cancel,save,initial}:{
+  initial?:Segment
   direction:Segment['direction'];option?:SegmentOption;segments:SegmentOption[];cancel:()=>void;save:Props['save']
 }){
   const tr=useStaffCopy()
   const outbound=direction==='out'
   const route=outbound?'TPE-KUL':'KUL-TPE'
   const [draft,set]=useState<Segment>(()=>{
-    const {flight='',airline='',date='',time='',route:existing='',zone=''}=option??{}
+    const {flight='',airline='',date='',time='',route:existing='',zone=''}=initial??option??{}
     return {direction,flight,airline,date,time,route:existing,zone}
   })
   const [error,fail]=useState('')
