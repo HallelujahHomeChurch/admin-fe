@@ -28,10 +28,11 @@ export function canRegisterInOffice(p:Registration){
 export function actionLabel(p?:Registration){
   if(!p||p.mode==='review')return
   if(p.group!==undefined)return p.progress==='purchased'&&p.canEdit?'編輯機票':undefined
+  if(!p.hasDraft&&p.out!==p.back&&(p.canAddLeg||(!p.canEdit&&canRegisterInOffice(p))))return p.out?'補登回程':'補登去程'
   if(p.canEdit||p.canAddLeg)return '編輯機票'
   if(!canRegisterInOffice(p))return
   if(p.hasDraft||p.legs?.length)return '繼續登記'
-  return p.mode==='office'?'開始訂票':'登記機票'
+  return '登記機票'
 }
 
 export function ticketRestriction(p?:Registration,brief=false){

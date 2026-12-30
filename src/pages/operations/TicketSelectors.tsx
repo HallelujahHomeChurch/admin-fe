@@ -3,6 +3,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { platforms } from './ticket-draft'
 import { Airline } from './TicketFlights'
+import { FlightChoice } from './FlightChoice'
+import { carriers } from './flight-options'
 import type { GroupFlight } from './ticket-flight'
 import type { Leg } from './itinerary'
 
@@ -226,6 +228,9 @@ export function TicketLegFields({
   const appliedGroupId=options.find(({flight:f})=>
     f[direction+'Flight']===leg.flight&&f[direction+'Date']===leg.date&&f[direction+'Time']===leg.time&&
     (f[direction+'Zone']??'Asia/Taipei')===leg.zone&&f[direction+'Route']===leg.route)?.id
+  const segments=options.flatMap(g=>g.segment?[g.segment]:[])
+  const [manual,setManual]=useState(()=>!!leg.flight&&!appliedGroupId)
+  const showFields=!segments.length||manual||!!leg.flight&&!appliedGroupId
   const directionLabel = direction === 'out' ? '去程' : '回程'
   const zoneOptions = [
     ...new Set([leg.zone, 'Asia/Taipei', 'Asia/Kuala_Lumpur', ...ticketTimeZones]),
@@ -235,7 +240,11 @@ export function TicketLegFields({
 
   return (
     <div className="ticket-leg-fields">
-      {options.length > 0 && (
+      {segments.length>0?<FlightChoice leg={leg} selected={appliedGroupId} options={segments}
+        disabled={disabled} manual={showFields} edit={()=>{
+          setManual(true)
+          requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[name="'+direction+'Flight"]')?.select())
+        }} choose={patch=>{setManual(false);onChange(patch)}}/>:options.length > 0 && (
         <div className="ticket-leg-span">
           <TicketPicker
             label={tr(directionLabel) + ' · ' + tr('套用既有航班（選填）')}
@@ -259,6 +268,7 @@ export function TicketLegFields({
           />
         </div>
       )}
+      {showFields&&<>
       {leg.flight && <div className="ticket-leg-span"><Airline number={leg.flight} name={options.find(g=>g.id===appliedGroupId)?.segment?.airline}/></div>}
       <Field
         name={`${direction}Flight`}
@@ -267,7 +277,16 @@ export function TicketLegFields({
         maxLength={80}
         isRequired
         value={leg.flight}
-        onChange={(flight) => onChange({ flight })}
+        onChange={(value) => {
+          const flight=value.toUpperCase()
+          // A new number must not inherit the old scheduled departure time.
+          if(segments.length&&leg.flight&&flight.trim()!==leg.flight.trim().toUpperCase()&&appliedGroupId){
+            onChange({flight,time:''})
+            return
+          }
+          const known=carriers.some(c=>c[direction].includes(flight.trim()))
+          onChange(known&&!leg.route?{flight,route:direction==='out'?'TPE-KUL':'KUL-TPE',zone:direction==='out'?'Asia/Taipei':'Asia/Kuala_Lumpur'}:{flight})
+        }}
       />
       <Field
         name={`${direction}Route`}
@@ -309,6 +328,7 @@ export function TicketLegFields({
           choose={(zone) => onChange({ zone })}
         />
       </div>
+      </>}
       {showBookingRefs && (
         <>
           <Field
@@ -333,4 +353,34 @@ export function TicketLegFields({
       )}
     </div>
   )
+}
+
+export function RoundTripRefs({legs,change}:{legs:Leg[];change:(legs:Leg[])=>void}){
+  const tr=useStaffCopy()
+  const out=legs.find(l=>l.direction==='out')!
+  const back=legs.find(l=>l.direction==='back')!
+  const [linked,setLinked]=useState(()=>({
+    bookingCode:!!out.bookingCode&&out.bookingCode===back.bookingCode,
+    ticketNumber:!!out.ticketNumber&&out.ticketNumber===back.ticketNumber
+  }))
+  return <div className="ticket-purchase-grid">
+    {(['bookingCode','ticketNumber'] as const).map(key=>{
+      const label=tr(key==='bookingCode'?'訂位代號（PNR）':'電子機票號碼')
+      const same=linked[key]&&out[key]===back[key]
+      const different=!!out[key]&&!!back[key]&&out[key]!==back[key]
+      return <div key={key} className="ticket-ref">
+        <div><strong>{label}</strong>
+          {!different&&<label><input type="checkbox" aria-label={label+' · '+tr('去回程相同')} checked={same} onChange={e=>{
+            setLinked({...linked,[key]:e.target.checked})
+            if(e.target.checked&&out[key]!==back[key])change(legs.map(l=>({...l,[key]:out[key]||back[key]})))
+          }}/>{tr('去回程相同')}</label>}
+        </div>
+        <div>{(same?[out]:[out,back]).map(l=>{
+          const d=tr(same?'來回':l.direction==='out'?'去程':'回程')
+          return <label key={l.direction} className="ref-input"><span>{d}</span><input aria-label={d+' · '+label} name={l.direction+(key==='bookingCode'?'booking':'ticket')}
+            value={l[key]??''} maxLength={64} onChange={e=>change(legs.map(v=>same||v===l?{...v,[key]:e.target.value}:v))}/></label>
+        })}</div>
+      </div>
+    })}
+  </div>
 }
