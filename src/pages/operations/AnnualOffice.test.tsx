@@ -2,7 +2,7 @@ import { ticketColumns } from './passport-name'
 import userEvent from '@testing-library/user-event'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
+import { createRegistrationWindowsClient, registrationRefresh } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
 import { TicketDesk } from './TicketDesk'
@@ -26,7 +26,7 @@ vi.mock('./annual-room-feature',()=>({annualRoomManagement:true}))
 const event={
   eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),authorityId:crypto.randomUUID(),
   endsAt:new Date(Date.now()+86400000).toISOString(),
-  roomsEnabled:true,officeTables:true,liveCount:2,globalAdmin:true,paused:false
+  canViewOverseas:true,roomsEnabled:true,officeTables:true,liveCount:2,globalAdmin:true,paused:false
 } as AnnualEvent
 const code='AAAAAAAA-01'
 const headers=Array.from({length:14},(_,i)=>'欄'+i)
@@ -135,9 +135,9 @@ it('explains unavailable actions and distinguishes existing drafts',()=>{
 })
 
 const second='BBBBBBBB-01'
-async function auditSetup(jump=false,expired=false){
+async function auditSetup(jump=false,expired=false,returned=false){
   const a=person(code),b=person(second)
-  a[2]='取消待審';a[4]='';b[1]='乙合成';b[2]='重新報名待審';b[4]=''
+  a[2]='取消待審';a[4]='';b[1]='乙合成';b[2]=returned?'已退回':'重新報名待審';b[4]=''
   const table=roster([a,b])
   const ref=()=>({entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()})
   table.participantRefs={[code]:ref(),[second]:ref()}
@@ -150,11 +150,34 @@ async function auditSetup(jump=false,expired=false){
     position={jump?{jump:{code:second,expires:Date.now()+(expired?-1:60000)}}:{}}
     verify={fn=>fn()} original={original} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   const grid=within(await screen.findByRole('table',{hidden:jump}))
-  if(!jump)expect(grid.getByText(code)).toBeVisible()
+  if(!jump){
+    expect(grid.queryByText(code)).toBeNull()
+    await click('篩選與排序')
+    expect(screen.getByRole('button',{name:/報名狀態/})).toHaveTextContent('已報名')
+    expect(screen.queryByText('已取消或已退回')).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'待處理 (2)'}))
+    expect(grid.getByText(code)).toBeVisible()
+  }
   if(!jump)expect(grid.getByText(second)).toBeVisible()
   return {grid,original}
 }
 
+it('returns to the located rejected person and clears back to registered',async()=>{
+  const {grid}=await auditSetup(true,false,true)
+  await click('關閉')
+  expect(grid.getByText(second)).toBeVisible()
+  await click('已退回')
+  expect(grid.queryByText(second)).toBeNull()
+})
+it('clears pending and resets to registered even when no one is registered',async()=>{
+  const {grid}=await auditSetup()
+  await click('待處理 (2)')
+  expect(grid.queryByText(code)).toBeNull()
+  await click('待處理 (2)')
+  await click('清除篩選')
+  expect(grid.queryByText(second)).toBeNull()
+  expect(screen.getByRole('button',{name:/報名狀態/})).toHaveTextContent('已報名')
+})
 it('opens live application review from the modern roster',async()=>{
  const {grid,original}=await auditSetup()
  expect(grid.getByText('取消待審')).toBeVisible()
@@ -267,9 +290,9 @@ it('requests the people projection and the ticket list on the annual window rout
   expect(screen.getByRole('table',{name:'總覽'}).parentElement!.scrollLeft).toBe(0)
 })
 
-it('shows all group flight progress but only edits completed group flights for assigned staff',async()=>{
+it.each([true,false,undefined])('keeps member flights and scopes group flight progress, canViewOverseas=%s',async canViewOverseas=>{
   const assignmentId=crypto.randomUUID()
-  const active={...event,globalAdmin:false,eventAdmin:true,assignmentId,passportUntil:event.endsAt,
+  const active={...event,canViewOverseas,globalAdmin:false,eventAdmin:true,assignmentId,passportUntil:event.endsAt,
     ticketDeskEnabled:true,itineraryEnabled:true,ticketRegistrationEnabled:true}
   const data=roster()
   const member={entryId:crypto.randomUUID(),subjectId:crypto.randomUUID()}
@@ -309,6 +332,22 @@ it('shows all group flight progress but only edits completed group flights for a
   expect(grid.getByText(code)).toBeVisible()
   expect(screen.queryByText('海外連結')).toBeNull()
   expect(overseas).toHaveBeenCalledWith({Action:'passportList',Event:event.eventId,Version:event.eventVersion,Assignment:assignmentId},expect.any(AbortSignal))
+  expect(grid.queryByText(guests[0].code)).toBeNull()
+  await click('篩選與排序')
+  await userEvent.click(screen.getByRole('button',{name:/報名狀態/}))
+  expect(screen.queryByRole('option',{name:'報名'})).toBeNull()
+  if(!canViewOverseas){
+    expect(screen.queryByRole('option',{name:'海外團體'})).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
+    const tickets=within(await screen.findByRole('table',{name:'機票'}))
+    expect(await tickets.findByText('海外')).toBeVisible()
+    expect(tickets.getByText(code)).toBeVisible()
+    expect(tickets.queryByText(/合成海外旅客/)).toBeNull()
+    expect(tickets.getAllByRole('row')).toHaveLength(2)
+    return
+  }
+  await userEvent.click(await screen.findByRole('option',{name:'海外團體'}))
   fireEvent.click(await grid.findByText(guests[0].code))
   const drawer=within(await screen.findByRole('dialog'))
   fireEvent.click(drawer.getByRole('button',{name:'護照'}))
@@ -1158,20 +1197,19 @@ it('aborts a live original read and ignores a late result after leaving the appl
   expect(done).not.toHaveBeenCalled()
 })
 
-it('clears both affiliation filters when returning to the entire roster',async()=>{
+it('clears the single home filter when returning to the entire roster',async()=>{
   const data=roster()
   data.affiliations={[code]:[{family:'測試家族',home:'測試家園'}]}
   await desk(data)
   await click('機票')
   await screen.findByText('下一步')
-  await userEvent.click(screen.getByRole('button',{name:/家族/}))
-  await userEvent.click(await screen.findByRole('option',{name:'測試家族'}))
+  expect(screen.queryByRole('button',{name:/家族/})).toBeNull()
   await userEvent.click(screen.getByRole('button',{name:/家園/}))
   await userEvent.click(await screen.findByRole('option',{name:'測試家園'}))
   fireEvent.change(screen.getByLabelText('搜尋姓名、編號、購票方式、房號或組別'),{target:{value:'找不到'}})
   await click('查全場名單')
   await click('篩選與排序')
-  await waitFor(()=>expect(screen.getByRole('button',{name:/全部家族/})).toBeVisible())
+  expect(screen.queryByRole('button',{name:/全部家族/})).toBeNull()
   expect(screen.getByRole('button',{name:/全部家園/})).toBeVisible()
   expect(await screen.findByText('合成同名')).toBeVisible()
 })
@@ -1446,7 +1484,7 @@ it('renews passport summaries with the roster, cancels stale reads and offers th
     .mockResolvedValueOnce([visitor])
     .mockImplementationOnce(()=>new Promise(()=>{}))
     .mockResolvedValueOnce([])
-  const access={api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}
+  const access={canViewOverseas:true,api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}
   const view=(table:OfficeTable)=><AnnualOffice table={table} documents globalAdmin verify={apply=>apply()} original={vi.fn()} resolve={vi.fn()}
     hide={vi.fn()} workbook={{download:vi.fn()}} reviewRooms={vi.fn()} passports={access}/>
   const {rerender}=render(view(roster([])))
@@ -1491,7 +1529,7 @@ it('uses the same loading state for the roster and ticket lookup without flashin
 })
 
 it.each(['global','assigned','assignedWithoutGrant','unassigned','noAuthority'])('allows the first overseas link only after an empty desk loads (%s)',async role=>{
-  const live={...event,annual:true,officeTables:false,stayLocked:false,liveCount:0,phase:'open',closesAt:event.endsAt,
+  const live={...event,canViewOverseas:role==='global'||role==='assigned',annual:true,officeTables:false,stayLocked:false,liveCount:0,phase:'open',closesAt:event.endsAt,
     authorityId:role==='noAuthority'?undefined:event.authorityId,globalAdmin:role==='global'||role==='noAuthority',
     eventAdmin:role.startsWith('assigned'),assignmentId:role.startsWith('assigned')?crypto.randomUUID():undefined} as AnnualEvent
   const overseas=vi.fn().mockResolvedValue([])
@@ -1525,7 +1563,7 @@ it('uses authorized annual passport parts in both tables without a ticket desk r
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
   const api={officeView:async()=>({...event,until:table.until,rows:[]}),query:async()=>({rows:[active]})} as unknown as WindowProps['api']
   render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
-    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    passports={{canViewOverseas:true,api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   for(const name of ['總覽','機票']){
     if(name==='機票')fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText(name))
@@ -1550,7 +1588,7 @@ it('reads the current document on tab entry and verified renewal without disclos
   const read=vi.fn().mockImplementationOnce(()=>new Promise(()=>{})).mockRejectedValueOnce(Error()).mockResolvedValue(result)
   const overseas=vi.fn(async (q:{Action:string},signal?:AbortSignal)=>q.Action==='passportList'?[doc]:read(signal))
   const view=(data:OfficeTable)=><AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
-    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    passports={{canViewOverseas:true,api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>
   const {rerender}=render(view(table))
   const grid=within(await screen.findByRole('table'))
@@ -1690,13 +1728,16 @@ it('waits for the fresh passport roster before requesting tickets for overseas i
   let finish!: (rows:unknown[])=>void
   const overseas=vi.fn(()=>new Promise<unknown[]>(resolve=>{finish=resolve}))
   render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
-    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    passports={{canViewOverseas:true,api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   await waitFor(()=>expect(overseas).toHaveBeenCalledOnce())
   expect(officeView).not.toHaveBeenCalled()
   expect(screen.queryByRole('table')).toBeNull()
   finish([{Entry:id.entryId,Subject:id.subjectId,Group:crypto.randomUUID(),GroupLabel:'測試團',Code:code,Name:'合成旅客'}])
   const grid=within(await screen.findByRole('table'))
+  await click('篩選與排序')
+  await userEvent.click(screen.getByRole('button',{name:/報名狀態/}))
+  await userEvent.click(await screen.findByRole('option',{name:'海外團體'}))
   expect(await grid.findByText('已完成登記')).toBeVisible()
   expect(grid.getByText('合成旅客')).toBeVisible()
   expect(officeView).toHaveBeenCalledOnce()
@@ -1742,7 +1783,7 @@ it('automatically reads a corrected passport on the existing tab with unchanged 
     throw Error()
   })
   render(<AnnualOffice table={table} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
-    passports={{api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
+    passports={{canViewOverseas:true,api:{overseas},event:event.eventId,version:event.eventVersion,endsAt:event.endsAt}}
     verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
   expect(within(await screen.findByRole('table')).getByText('已提供')).toBeVisible()
   fireEvent.click(screen.getByText(code))
@@ -2124,4 +2165,53 @@ it.each(['生日','聯絡手機'])('isolates a reapplication and only displays a
   expect(screen.getByRole('button',{name:'核准重新報名'})).toHaveFocus()
   await click('核准重新報名')
   expect(screen.getByRole('button',{name:'確認核准重新報名'})).toBeDisabled()
+})
+
+it.each([375,1280])('matches each home separately in the registered overview at %i px',async width=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(max-width: 640px)'&&width<=640,addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+  try{
+    const data=roster([person(code),person(second),person('CCCCCCCC-01')])
+    const groups=[{family:'北區',home:'B'},{family:'南區',home:'A'},{family:'西區',home:''},{family:'南區',home:'A'}]
+    data.affiliations={[code]:groups,[second]:groups,'CCCCCCCC-01':[{family:'東區',home:''}]}
+    render(<AnnualOffice table={data} documents globalAdmin itinerary={{api:{} as WindowProps['api'],event:{...event,boundAnnualOffice:true}}}
+      verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+    const grid=within(await screen.findByRole('table'))
+    expect(grid.getAllByText('A、B')).toHaveLength(2)
+    expect(grid.getByText('東區')).toBeVisible()
+    await click('篩選與排序')
+    await userEvent.click(screen.getByRole('button',{name:/全部家園/}))
+    expect(screen.queryByRole('option',{name:'西區'})).toBeNull()
+    await userEvent.click(await screen.findByRole('option',{name:'B'}))
+    expect(grid.queryByText('東區')).toBeNull()
+    expect(grid.getAllByText('A、B')).toHaveLength(2)
+    const size=grid.getAllByRole('columnheader').length
+    for(const row of grid.getAllByRole('row').slice(1))expect(row.children).toHaveLength(size)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button',{name:'篩選與排序'})).toHaveFocus()
+  }finally{vi.unstubAllGlobals()}
+})
+
+it('revokes the connected workbook after hiding a nonempty roster',async()=>{
+  const active={...event,workingRosterEnabled:true}
+  const query=vi.fn().mockResolvedValue({rows:[active]})
+  const api={officeView:vi.fn().mockResolvedValue(roster()),officeDownload:vi.fn(),query} as unknown as WindowProps['api']
+  const annualWorkbook=vi.fn().mockResolvedValue({state:'connected',canManage:true,sheetUrl:'https://docs.google.com/spreadsheets/d/test_123/edit'})
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()},annualWorkbook}} as unknown as ReturnType<typeof useAuth>)
+  const onRevoked=vi.fn()
+  render(<WindowOfficeTables api={api} grants={{...registrationGrants([]),logistics:true,export:true}}
+    binding={{authorityId:event.authorityId!}} event={active} eventId={event.eventId}
+    eventVersion={event.eventVersion} onDecided={vi.fn()} onRevoked={onRevoked} fallback={null} openRoster/>)
+  await screen.findByText(code)
+  await click('隱藏名單')
+  expect(screen.queryByText(code)).toBeNull()
+  vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+  try{
+    await click('匯出名單')
+    expect(await screen.findByRole('link',{name:'開啟試算表'})).toBeVisible()
+    query.mockResolvedValue({rows:[{...active,canViewOverseas:false}]})
+    await act(()=>vi.advanceTimersByTimeAsync(registrationRefresh.monitorMs))
+    expect(onRevoked).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('下載 Excel')).toBeNull()
+  }finally{vi.useRealTimers()}
 })

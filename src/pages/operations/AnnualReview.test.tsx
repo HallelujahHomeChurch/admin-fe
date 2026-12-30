@@ -68,6 +68,7 @@ it.each(['documents','itinerary','desk','registration'])('keeps bound annual rev
   expect(desk).not.toHaveBeenCalled()
   expect(officeView).toHaveBeenCalledOnce()
   expect(overseas).not.toHaveBeenCalled()
+  await click('待處理 (1)')
   fireEvent.click(screen.getByText(code))
   await click('審核申請')
   expect(await screen.findByRole('button',{name:'核准整單'})).toBeVisible()
@@ -145,6 +146,7 @@ it.each([
   Object.assign(table,{stays:{[code]:{entryId:id,choice:'office',pending},[other]:{entryId:id,choice:'office'}},
     participantRefs:{[code]:{entryId:id,subjectId:participant.subjectId},[other]:{entryId:id,subjectId:companion.subjectId}}})
   mount()
+  await click('待處理 (1)')
   expect((await screen.findAllByText('同房調整待審')).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByText(code))
   expect(screen.queryByRole('button',{name:'審核申請'})).toBeNull()

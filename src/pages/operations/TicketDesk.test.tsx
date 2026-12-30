@@ -4,6 +4,9 @@ import {useState} from 'react'
 import {OfficeClock,OfficeSession} from './office-session'
 import {OfficeCooldowns} from './useOfficeCooldown'
 import { TicketDesk } from './TicketDesk'
+import { FeePanel } from './fees/FeePanel'
+import { fixture } from './fees/fixture.test-data'
+import { registrationGrants } from './registration-finance'
 import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TicketRoster } from './ticket-roster'
@@ -165,10 +168,9 @@ it('opens an event manager session and never fetches the roster',async()=>{
   expect(api.desk).not.toHaveBeenCalled()
   expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({assignmentId:event.assignmentId,action:'tickets'}),expect.anything())
   expect(document.body.textContent).not.toMatch(/費用|下載|場次設定|一般審核|查閱乘客|完整名冊/)
-  await selectItem(/家族/,/北區/)
-  await waitFor(()=>expect(screen.getByRole('button',{name:/家族/})).toHaveTextContent('北區'))
+  expect(screen.queryByRole('button',{name:/家族/})).toBeNull()
   await selectItem(/家園/,/二園/)
-  await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
+  expect(screen.getByText('合成甲')).toBeVisible()
   expect(screen.getByText('合成乙')).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成乙/}))
   expect(screen.getByText('查詢原交易')).toBeEnabled()
@@ -301,7 +303,7 @@ it('joins only the exact code for the authorized Excel reconciliation',()=>{
   expect(xml).toContain('ss:Type="Number">400</Data>')
   expect(xml).toContain('ss:Type="String">001122</Data>')
   expect(xml).not.toContain('旁人')
-  for(const cell of ['本人','合成家族','合成家園','10','已購票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
+  for(const cell of ['本人','合成家園','10','已購票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
 })
 
 function setupManager(ticketRevision?:string){
@@ -801,14 +803,14 @@ it('keeps the worksheet passenger-scoped, including unpaid children and matching
   const doc=new DOMParser().parseFromString(xml,'application/xml')
   expect(doc.querySelector('parsererror')).toBeNull()
   const rows=Array.from(doc.querySelectorAll('Row'),row=>Array.from(row.querySelectorAll('Data'),n=>n.textContent))
-  expect(rows.map(row=>row.length)).toEqual([14,14,14])
-  expect(rows[0].slice(12)).toEqual(['護照英文姓','護照英文名'])
+  expect(rows.map(row=>row.length)).toEqual([13,13,13])
+  expect(rows[0].slice(11)).toEqual(['護照英文姓','護照英文名'])
   expect(rows[1][0]).toContain(code)
-  expect(rows[1].slice(4,6)).toEqual(['已購票','700'])
-  expect(rows[1][9]).toContain('0001')
-  expect(rows[1][10]).toMatch(/SHARED.*BACK/)
-  expect(rows[1][11]).toBe('<new>&')
-  expect(rows[2].slice(3,6)).toEqual(['0','待安排航班',''])
+  expect(rows[1].slice(3,5)).toEqual(['已購票','700'])
+  expect(rows[1][8]).toContain('0001')
+  expect(rows[1][9]).toMatch(/SHARED.*BACK/)
+  expect(rows[1][10]).toBe('<new>&')
+  expect(rows[2].slice(2,5)).toEqual(['0','待安排航班',''])
   expect(xml).not.toMatch(/PRIVATE|OLD|OUTSIDE/)
 })
 
@@ -1094,9 +1096,9 @@ it('keeps single-leg status in its existing column after adding the two name col
     lines:[{code,leg:'back',amount:700,ticketNumber:'123-0000000001'}]}],
     [{code,name:'測試',state:'issued',mine:false}],[])
   const data=new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('Row')[1].querySelectorAll('Data')
-  expect(data).toHaveLength(14)
-  expect(data[4].textContent).toBe('已購回程')
-  expect(data[9].textContent).toContain('回程')
+  expect(data).toHaveLength(13)
+  expect(data[3].textContent).toBe('已購回程')
+  expect(data[8].textContent).toContain('回程')
 })
 it('requires one actual payer for a shared purchase and allows a passenger to cover the group',async()=>{
   const save=vi.fn()
@@ -1249,4 +1251,42 @@ it('shows historical issued registration progress beside the itinerary review ex
   expect(await screen.findByText('已完成登記 · 需處理',{selector:'.status-badge'})).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'需處理 1'}))
   expect(screen.getByText('合成甲')).toBeVisible()
+})
+
+it('keeps a single home, numeric fares and text IDs in both spreadsheets',()=>{
+  const people=[{code,name:'本人',state:'issued' as const,mine:false,groups:[{family:'甲族',home:'B'},{family:'乙族',home:'A'}]}]
+  const items=[{date:'2026-01-01',ref:'T-0001',order:'O-0001',payer:'office',amount:400,platformOrder:'0001',
+    lines:[{code,leg:'both' as const,amount:400,ticketNumber:'001122'}]}]
+  for(const xml of [ticketSheet(items,people),workSheet(items,people,[])]){
+    const [headers,row]=Array.from(new DOMParser().parseFromString(xml,'text/xml').querySelectorAll('Row'),r=>Array.from(r.querySelectorAll('Data')))
+    const names=headers.map(c=>c.textContent)
+    expect(names.filter(n=>n.includes('家'))).toEqual(['家園'])
+    expect(row[names.indexOf('家園')].textContent).toBe('A、B')
+    for(const [key,value,type] of [['金額','400','Number'],['訂單編號','0001','String'],['電子機票編號','001122','String']]){
+      const cell=row[names.indexOf(key)]
+      expect(cell.textContent).toBe(value)
+      expect(cell.getAttribute('ss:Type')).toBe(type)
+    }
+  }
+})
+
+it('aborts the ticket read from fee details on overseas access loss',async()=>{
+  const {view,scope}=fixture()
+  const officeView=vi.fn().mockImplementation(()=>new Promise(()=>{}))
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
+  const windows={officeView,query:vi.fn()}
+  const panel=(canViewOverseas:boolean)=><FeePanel windows={windows as never}
+    deskEvent={{...event,...scope,canViewOverseas,ticketDeskEnabled:true} as never}
+    tickets={vi.fn()} memory={{}} capture={{current:null}} view={view} grants={registrationGrants([])}
+    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>
+  const {rerender}=render(panel(true))
+  fireEvent.click(await screen.findByRole('button',{name:/ABCD1234-01/}))
+  fireEvent.click(await screen.findByRole('button',{name:'同工備註'}))
+  await waitFor(()=>expect(officeView).toHaveBeenCalledOnce())
+  const signal=officeView.mock.calls[0][1]
+  expect(signal.aborted).toBe(false)
+  rerender(panel(false))
+  expect(signal.aborted).toBe(true)
+  expect(screen.getByRole('button',{name:'同工備註'})).toBeVisible()
 })

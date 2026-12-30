@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { AdminHeaderContext } from '../../components/admin-header-context'
 import { ticketColumns } from './passport-name'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -1907,7 +1908,7 @@ it('filters schedules without exposing registration counts or hiding the clearin
   expect(screen.getByText(event.title)).toBeVisible()
 })
 
-it('retains only the in-flight workbook authorization when a mobile provider tab hides the roster',async()=>{
+it.each([false,true])('retains mobile workbook authorization only in the original scope, revoked=%s',async revoked=>{
   const state='q'.repeat(43),code='4/test-only'
   const authorization=new URL('https://accounts.google.com/o/oauth2/v2/auth')
   authorization.searchParams.set('state',state)
@@ -1923,7 +1924,7 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
   const opener=vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window)
   const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false)
   try{
-    const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,workingRosterEnabled:true}
+    const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,canViewOverseas:true,workingRosterEnabled:true}
     const api=await setup(['logistics','documents','export'],false,summary,{workbook})
     api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
       headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成手機名單','已核准','自行安排','不適用',...Array(9).fill('-')]]})
@@ -1936,6 +1937,15 @@ it('retains only the in-flight workbook authorization when a mobile provider tab
     fireEvent(document,new Event('visibilitychange'))
     expect(screen.queryByText('合成手機名單')).toBeNull()
     expect(popup.close).not.toHaveBeenCalled()
+    if(revoked){
+      api.query.mockResolvedValue({rows:[{...summary,canViewOverseas:false}]})
+      hidden.mockReturnValue(false)
+      fireEvent(document,new Event('visibilitychange'))
+      await waitFor(()=>expect(popup.close).toHaveBeenCalled())
+      expect(screen.queryByText('合成手機名單')).toBeNull()
+      expect(workbook.mock.calls.some(([body])=>body.action==='complete')).toBe(false)
+      return
+    }
     // The provider may sever the opener while the protected roster is hidden.
     closed=true
     const channel=annualWorkbookOAuthChannel(state)!
@@ -1990,6 +2000,7 @@ it.each([
   })
   const nav=await screen.findByRole('navigation',{name:'報名作業'})
   expect(within(nav).getByRole('button',{name:'住宿'})).toBeDisabled()
+  if(people)await click('待處理 (1)')
   fireEvent.click(await screen.findByText(code))
   const drawer=within(await screen.findByRole('dialog'))
   expect(drawer.getByText('活動同行組')).toBeVisible()
@@ -2047,14 +2058,22 @@ it.each([false,true])('shows initial verification only on the authorized pending
     participantRefs:{[first]:{entryId:row.entryId,subjectId:crypto.randomUUID(),waitReason:'verifying'},
       [other]:{entryId:otherId,subjectId:crypto.randomUUID(),waitReason:'office'}},
     rows:[first,other].map(code=>[code,'同名申請人','待審查','自行安排','不適用','無',...Array(8).fill('-')])})
+  if(people){
+    await click('篩選與排序')
+    await userEvent.click(screen.getByRole('button',{name:/報名狀態/}))
+    await userEvent.click(await screen.findByRole('option',{name:'已收到，系統核對中'}))
+  }
   const code=await screen.findByText(first)
   const checking=within(code.closest('tr')!)
   expect(checking.getByText('已收到，系統核對中')).toBeVisible()
   expect(checking.queryByText('待審查')).toBeNull()
   expect(checking.queryByText('審核報名申請')).toBeNull()
-  const manual=within(screen.getByText(other).closest('tr')!)
-  expect(manual.queryByText('已收到，系統核對中')).toBeNull()
-  if(!people)expect(manual.getByText('審核報名申請')).toBeVisible()
+  if(people)expect(screen.queryByText(other)).toBeNull()
+  else{
+    const manual=within(screen.getByText(other).closest('tr')!)
+    expect(manual.queryByText('已收到，系統核對中')).toBeNull()
+    expect(manual.getByText('審核報名申請')).toBeVisible()
+  }
   fireEvent.click(code)
   const drawer=within(await screen.findByRole('dialog'))
   expect(drawer.getByText('已收到，系統核對中')).toBeVisible()
@@ -2078,15 +2097,21 @@ it('keeps initial verification read-only on the authorized fallback desk',async(
 
 it.each([false,true])('opens the unified export for an empty enabled annual roster, assigned=%s',async assigned=>{
   const {officeTables:_,...emptyEvent}=event
-  const summary={...emptyEvent,annual:true,liveCount:0,workingRosterEnabled:true,globalAdmin:!assigned,boundAnnualOffice:true,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}
+  const summary={...emptyEvent,annual:true,liveCount:0,workingRosterEnabled:true,canViewOverseas:!assigned,globalAdmin:!assigned,boundAnnualOffice:true,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}
   const workbook=vi.fn().mockResolvedValue({state:'unlinked',canManage:true})
   const api=await setup([],assigned,summary,{workbook})
   const scope={eventId:event.eventId,eventVersion:event.eventVersion,authorityId:officeAuthority,...(assigned?{assignmentId}:{})}
   await click('匯出名單')
   const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
   expect(dialog.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
-  expect(await dialog.findByRole('button',{name:'建立 Google 試算表'})).toBeVisible()
-  expect(workbook).toHaveBeenCalledWith({action:'status',...scope},expect.any(AbortSignal))
+  if(assigned){
+    expect(dialog.queryByText(/Google/)).toBeNull()
+    expect(dialog.getByText(/會員及家屬/)).toBeVisible()
+    expect(workbook).not.toHaveBeenCalled()
+  }else{
+    expect(await dialog.findByRole('button',{name:'建立 Google 試算表'})).toBeVisible()
+    expect(workbook).toHaveBeenCalledWith({action:'status',...scope},expect.any(AbortSignal))
+  }
   api.officeDownload.mockRejectedValueOnce(Error())
   await click('下載 Excel')
   await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledOnce())

@@ -20,6 +20,7 @@ export type AnnualWorkbookStatus = {
 // The event-scoped adapter controls credentials, response validation, and download/redirect.
 type WorkbookAction = (signal: AbortSignal) => Promise<void>
 export type AnnualWorkbookPort = {
+  membersOnly?: boolean
   download?: WorkbookAction
   getStatus?: (signal: AbortSignal) => Promise<AnnualWorkbookStatus>
   beginCreate?: WorkbookAction
@@ -31,7 +32,7 @@ export type AnnualWorkbookPort = {
   cancelAuthorization?: () => void
 }
 
-type Action = Exclude<keyof AnnualWorkbookPort,'download'|'authorizationPending'|'cancelAuthorization'>
+type Action = Exclude<keyof AnnualWorkbookPort,'membersOnly'|'download'|'authorizationPending'|'cancelAuthorization'>
 type Confirmation = 'rebuild' | 'stop'
 const actionLabels: Record<Confirmation, string> = {
   rebuild: '建立替代試算表',
@@ -176,10 +177,11 @@ export function AnnualWorkbookDialog({workbook, close}: {
           </Modal.Header>
           <Modal.Body className="annual-workbook-body">
             <section aria-busy={downloading}>
+              <p>{tr(workbook?.membersOnly?'匯出會員及家屬的有效名冊，含取消待審，不受目前篩選影響。':'匯出完整有效名冊，含取消待審，不受目前篩選影響。')}</p>
               <Button isDisabled={!workbook?.download||downloading} onPress={()=>void download()}><Download size={16} aria-hidden/>{tr(downloading?'下載中…':'下載 Excel')}</Button>
               {downloadFailed && <p role="alert">{tr('無法下載工作名冊，請重試。')}</p>}
             </section>
-            <section aria-busy={!!busy}>
+            {!workbook?.membersOnly&&<section aria-busy={!!busy}>
               <div className="annual-workbook-title">
                 <h3>Google Sheets</h3>
                 {getStatus && statusLabel && <StatusBadge tone={statusLabel[1]}>{tr(statusLabel[0])}</StatusBadge>}
@@ -206,7 +208,7 @@ export function AnnualWorkbookDialog({workbook, close}: {
                   {(!confirmed || notice || state==='error') && <Button variant="ghost" isDisabled={!!busy} onPress={()=>void run('getStatus')}>{tr('重新查詢同步狀態')}</Button>}
                 </div>
               </> : <p>{tr('目前無法使用 Google 試算表同步。')}</p>}
-            </section>
+            </section>}
           </Modal.Body>
         </Modal.Dialog>
       </Modal.Container>

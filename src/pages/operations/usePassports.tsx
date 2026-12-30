@@ -16,11 +16,11 @@ export function annualPassportAccess(api: ReturnType<typeof useAuth>['api'], eve
       !(event.globalAdmin || (event.eventAdmin && registrationId(event.assignmentId)))) return
   const deadline = event.passportUntil && (!event.stayChangeUntil || Date.parse(event.passportUntil) > Date.parse(event.stayChangeUntil))
     ? event.passportUntil : event.stayChangeUntil
-  return {api, event: event.eventId, version: event.eventVersion, assignment: event.globalAdmin ? undefined : event.assignmentId, deadline}
+  return {api, canViewOverseas:event.canViewOverseas===true, event: event.eventId, version: event.eventVersion, assignment: event.globalAdmin ? undefined : event.assignmentId, deadline}
 }
 
 export function overseasManagement(api: ReturnType<typeof useAuth>['api'], event: AnnualEvent, permissions: readonly string[] = []) {
-  if (!event.globalAdmin && !permissions.includes('operations:registrations:overseas-links')) return
+  if (event.canViewOverseas!==true || !event.globalAdmin && !permissions.includes('operations:registrations:overseas-links')) return
   return annualPassportAccess(api, event)
 }
 
@@ -52,6 +52,7 @@ export type Person = {
   CareReview?: boolean
 }
 export type PassportAccess = {
+  canViewOverseas?: boolean
   api: Pick<AdminApi, 'overseas'>
   event: string
   version: string
@@ -115,7 +116,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
     return ()=>clearTimeout(timer)
   },[loaded,keepVisible])
   const [notice, tell] = useState('')
-  const rows = usePassportRows(access ? (loaded?.people ?? []) : [])
+  const rows = usePassportRows(access ? (loaded?.people ?? []).filter(p=>p.Group===member||access.canViewOverseas===true) : [])
   const active = useRef<AbortController | null>(null)
   async function load(saved = false, corrected = false) {
     if (!access || !visible()) return
@@ -164,7 +165,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
       active.current?.abort()
       active.current = null
     }
-  }, [enabled,keepVisible,table,access?.api,access?.event,access?.version,access?.assignment])
+  }, [enabled,keepVisible,table,access?.api,access?.event,access?.version,access?.assignment,access?.canViewOverseas])
   const members = new Map(rows.filter((p) => p.Group === member).map((p) => [passportKey(p), p]))
   const groups = new Map(rows.filter((p) => p.Group !== member).map((p) => [passportKey(p), p]))
   function lookup(code: string) {

@@ -123,7 +123,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const [term,search]=useState(start?.query??'')
   const [group,onlyGroup]=useState(start?.group??'')
   const [direction,setDirection]=useState<'asc'|'desc'>(start?.direction??'asc')
-  const [sort,order]=useState(start?.sort??'原順序')
+  const [sort,order]=useState(start?.sort==='家族／家園'?'家園':start?.sort??'原順序')
   const [focus,select]=useState<string>()
   const [mode,panel]=useState<'preview'|'export'|'allocate'>()
   const [intent,refocus]=useState(0)
@@ -174,7 +174,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const choices=rooms?['全部','調整待審','尚無配房紀錄','待成組','取消待審','特殊需求']:tickets?['全部','異動追蹤','待核對','待購票',...active.filter(k=>k!=='待同工核對'),'訂票中','已購票']:['全部',...active,'已取消','已退回','特殊需求']
   const limit=rooms?choices.length:tickets?4:1+active.length
   const extra=choices.slice(limit).filter(k=>!overview||scope===k||list.some(predicates[k]))
-  const org=useAffiliation(Object.values(table.affiliations??{}).flat(),verify,()=>{go(1);search(query)})
+  const org=useAffiliation(list.map(p=>table.affiliations?.[p.code]),verify,()=>{go(1);search(query)})
   const sizes=new Map<string,number>()
   if(rooms)for(const p of list){
     const id=p.stay?.groupId
@@ -194,10 +194,10 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   ).map(visitor=>({visitor,code:passportKey(visitor),row:[visitor.Code,visitor.Name],stay:undefined})):[]
   const results=[...members,...visitors]
   function family(p:typeof results[number]){
-    return 'visitor' in p?p.visitor.GroupLabel:affiliation(table.affiliations?.[p.code])
+    return 'visitor' in p?'':affiliation(table.affiliations?.[p.code])
   }
   if(sort==='有效同房組別')results.sort((a,b)=>(a.stay?.groupId??'~').localeCompare(b.stay?.groupId??'~','en')||a.code.localeCompare(b.code))
-  else if(sort==='家族／家園')results.sort((a,b)=>family(a).localeCompare(family(b),'zh-TW')||a.code.localeCompare(b.code))
+  else if(sort==='家園')results.sort((a,b)=>family(a).localeCompare(family(b),'zh-TW')||a.code.localeCompare(b.code))
   else if(sort!=='原順序')results.sort((a,b)=>a.row[sort==='姓名'?1:0].localeCompare(b.row[sort==='姓名'?1:0],'zh-TW'))
   if(overview&&direction==='desc'&&sort!=='原順序')results.reverse()
   const pending=members.filter(p=>p.stay?.pending)
@@ -368,6 +368,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   },[application])
   const profile=person&&<>
       <dl>
+        {table.affiliations&&<div><dt>{tr('家園')}</dt><dd>{affiliation(table.affiliations[person.code])||'—'}</dd></div>}
         {detailsFields.map(i=><div key={i}><dt>{tr(i===5?'活動同行組':table.headers[i])}</dt><dd>{person.row[i]?.trim().replace(/^[-—]$/,'')||'—'}</dd></div>)}
         {table.needs?.[person.code]&&<div><dt>{tr("特殊需求")}</dt><dd>{table.needs[person.code]}</dd></div>}
         {table.emergencyContacts?.[person.code] && <><div><dt>{tr("緊急聯絡人")}</dt><dd>{table.emergencyContacts[person.code].name}</dd></div>
@@ -466,11 +467,11 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       {!overview&&extra.length>0&&<Select hideLabel label={tr('其他篩選')} selectedKey={extra.includes(scope)?scope:'全部'} onSelectionChange={key=>choose(tab,key)}
         items={[{id:'全部',label:tr('其他篩選')},...extra.map(id=>({id,label:tr('{0} · {1} 人',tr(id),list.filter(predicates[id]).length)}))]}/>}
       <Select hideLabel label={tr('排序')} selectedKey={sort} onSelectionChange={v=>verify(()=>{order(v);setDirection('asc');go(1);search(query)})}
-        items={['原順序','姓名','編號','有效同房組別',...(table.affiliations?['家族／家園']:[])].map(id=>({id,label:tr(id)}))}/>
+        items={['原順序','姓名','編號','有效同房組別',...(table.affiliations?['家園']:[])].map(id=>({id,label:tr(id)}))}/>
       </AnnualSearch>
       {overview&&<>
         <AppliedFilters items={[
-          [[org.family,org.home].filter(Boolean).join('／'),()=>verify(()=>{org.clear();go(1)})],
+          [org.home,()=>verify(()=>{org.clear();go(1)})],
           [scope==='全部'?'':tr(scope),()=>choose(tab,'全部')],
           [sort==='原順序'?'':tr(sort)+(direction==='asc'?' ↑':' ↓'),()=>verify(()=>{order('原順序');setDirection('asc');go(1)})]
         ]} clear={()=>verify(()=>{org.clear();type('');search('');filter('全部');order('原順序');setDirection('asc');go(1);setUnavailable(false)})}/>
@@ -495,8 +496,8 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     {results.length>5&&purchase?.continueBelow}
     <AnnualPagination page={visible} totalPages={pages} countLabel={overview&&(documentsList.loading||balancesLoading)?<AnnualUpdating/>:overview&&!documentsList.complete?'—':results.length+' ' + tr("人")} onPageChange={n=>verify(()=>go(n))}/>
     </>} overview={overview} className={[overview?`annual-overview${fees?'':' without-fees'}`:'',table.affiliations?'with-org':''].join(' ')} headers={overview?
-      ['姓名／編號','家族／家園','報名','護照','機票','住宿',...(fees?['費用']:[])].map(k=>tr(k)):[
-      tr('姓名／編號'),...(table.affiliations?[tr('家族／家園')]:[]),tr(rooms?'同房意願':'購票方式'),
+      ['姓名／編號','家園','報名','護照','機票','住宿',...(fees?['費用']:[])].map(k=>tr(k)):[
+      tr('姓名／編號'),...(table.affiliations?[tr('家園')]:[]),tr(rooms?'同房意願':'購票方式'),
       tr(rooms?'逐晚配房紀錄':'目前進度'),tr(rooms?'特殊需求':purchase?'票款':'住宿安排'),tr('下一步')
     ]}>
     {pageRows.map(p=>{
@@ -504,7 +505,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
         const v=p.visitor
         return <tr key={p.code}>
           <td><button className="annual-name" aria-haspopup="dialog" onClick={()=>verify(()=>selectGuest(p.code))}>{v.Name}<small>{v.Code}</small></button></td>
-          <td>{v.GroupLabel}</td><td>{tr('海外團體')}</td>
+          <td>—</td><td>{tr('海外團體')} · {v.GroupLabel}</td>
           <td data-label={tr('護照')}>{tr(passportLabels[passportDisplay(v)])}</td>
           <td>{v.TicketProgress ? tr(progressLabels[v.TicketProgress]) : '—'}</td><td>—</td>{fees&&<td>—</td>}
         </tr>
@@ -536,7 +537,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
       }
       return <tr key={code}>
         <td>{purchase?<div className="ticket-passenger">{purchase.checkbox(code)}{name}</div>:name}</td>
-        {table.affiliations&&<td data-label={tr('家族／家園')}>{affiliation(table.affiliations[code])||'—'}</td>}
+        {table.affiliations&&<td data-label={tr('家園')}>{affiliation(table.affiliations[code])||'—'}</td>}
         {rooms?<td data-label={tr('同房意願')}>
           {!stay?'—':<>
           {stay.groupId?<button className="annual-group" onClick={()=>showGroup(stay.groupId!)}>{groups.get(stay.groupId)}</button>:

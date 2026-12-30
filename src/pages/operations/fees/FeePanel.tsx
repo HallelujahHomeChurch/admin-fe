@@ -53,7 +53,7 @@ const filters=['全部','待處理','待設定團費','票款待核對','應補'
 export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,restrictedTickets,deskEvent,windows,memory,capture,tickets,locate,view,names,grants,busy,blocked,check,post}:Props) {
   const tr=useStaffCopy()
   const unified=restrictedTickets||deskEvent?.ticketDeskEnabled===true
-  const [note,setNote]=useState<string>()
+  const [note,setNote]=useState<{code:string;event:typeof deskEvent}>()
   const [restored,reset]=useState(()=>{
     const draft=memory.draft
     return draft && !(unified&&ticketPosting(draft.input.action)) && draft.version===view.version && draft.expires>Date.now() && !blocked &&
@@ -403,10 +403,10 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
               </Button>}
               {draft&&!unified&&bookable(row)&&button('buy',row.code)}
               {!toolbar&&payable&&row.balance!==0&&button(row.balance>0?'collect':'refund',row.code,true)}
-              {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note!==row.code&&
-                <Button variant="secondary" onPress={()=>setNote(row.code)}>{tr('同工備註')}</Button>}
+              {tickets&&deskEvent&&windows&&row.mode!=='payer'&&(note?.event!==deskEvent||note?.code!==row.code)&&
+                <Button variant="secondary" onPress={()=>setNote({code:row.code,event:deskEvent})}>{tr('同工備註')}</Button>}
             </div>
-            {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note===row.code&&
+            {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note?.event===deskEvent&&note?.code===row.code&&
               <TicketDesk api={windows} event={deskEvent} person={row.code} back={()=>setNote(undefined)}/>}
             <FeeHistory key={String(named)} {...history} code={row.code}/>
           </>)}
