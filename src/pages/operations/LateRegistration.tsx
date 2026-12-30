@@ -23,7 +23,7 @@ type Scope = {eventId:string;eventVersion:string;authorityId:string;assignmentId
 type Api = WindowProps['api'] & {
   lateRegistration?(body:Scope & Action,signal:AbortSignal):Promise<{lateRows:Candidate[];more?:boolean}>
 }
-type Props = {jump?:(code:string)=>void;api:Api;event:AnnualEvent & {canManageLateRegistration?:boolean};discard:(hidden:boolean)=>void}
+type Props = {jump?:(code:string)=>void;api:Api;event:AnnualEvent & {canManageLateRegistration?:unknown};discard:(hidden:boolean)=>void}
 
 export function LateRegistration({api,event,discard,jump}:Props) {
   const tr=useStaffCopy()
@@ -51,7 +51,7 @@ export function LateRegistration({api,event,discard,jump}:Props) {
     pending.current?.abort();pending.current=null;working(false);setOpen(false);setRows([]);edit('list')
   }
   useDeskAccess(api,open?event:undefined,hidden=>{close();discard(hidden)},true)
-  if (!event.canManageLateRegistration || !event.boundAnnualOffice || !authorityId ||
+  if (event.canManageLateRegistration!==true || !event.boundAnnualOffice || !authorityId ||
       !(event.globalAdmin || event.eventAdmin && assignmentId) || !api.lateRegistration) return null
   const scope={eventId,eventVersion,authorityId,...(assignmentId?{assignmentId}:{})}
   const filters={active:tr('開放中'),used:tr('已使用'),inactive:tr('已到期或已撤回')}
