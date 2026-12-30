@@ -109,7 +109,7 @@ try {
             await body.evaluate(el=>el.scrollLeft=el.scrollWidth)
             const row=frame.locator('tbody tr').first()
             const pinned=await row.locator('td').nth(1).boundingBox()
-            const start=await row.getByRole('button',{name:'開始訂票'}).boundingBox()
+            const start=await row.getByRole('button',{name:'登記機票'}).boundingBox()
             assert.ok(start.x>=pinned.x+pinned.width&&start.x+start.width<=width,context+' reachable past pinned name')
           }
         }
