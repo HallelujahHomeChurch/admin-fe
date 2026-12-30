@@ -27,7 +27,8 @@ const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '�
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
 async function setup(scopes: string[] = [], assigned = false, summary:Omit<typeof event,'officeTables'> & {officeTables?:boolean;annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean;workingRosterEnabled?:boolean} = event, { supportsGuestPolicy = true, admin = false, workbook, leading }: { leading?: HTMLElement; supportsGuestPolicy?: boolean; admin?: boolean; workbook?: (body:WorkbookRequest,signal:AbortSignal)=>Promise<unknown> } = {}) {
-  const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
+  const annualDesk = assigned && summary.eventAdmin === true
+  const profile = { id: 'a', annualDesk, roles: admin ? ['admin'] : [], permissions: annualDesk ? [] : [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     guestPolicy: vi.fn(),
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
@@ -2062,21 +2063,22 @@ it('keeps initial verification read-only on the authorized fallback desk',async(
   expect(api.decide).not.toHaveBeenCalled()
 })
 
-it('opens the unified export for an empty enabled annual roster without office tables or roster reads',async()=>{
+it.each([false,true])('opens the unified export for an empty enabled annual roster, assigned=%s',async assigned=>{
   const {officeTables:_,...emptyEvent}=event
-  const summary={...emptyEvent,annual:true,liveCount:0,workingRosterEnabled:true,globalAdmin:true,boundAnnualOffice:true}
+  const summary={...emptyEvent,annual:true,liveCount:0,workingRosterEnabled:true,globalAdmin:!assigned,boundAnnualOffice:true,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}
   const workbook=vi.fn().mockResolvedValue({state:'unlinked',canManage:true})
-  const api=await setup(['logistics','export'],false,summary,{workbook})
+  const api=await setup([],assigned,summary,{workbook})
+  const scope={eventId:event.eventId,eventVersion:event.eventVersion,authorityId:officeAuthority,...(assigned?{assignmentId}:{})}
   await click('匯出名單')
   const dialog=within(await screen.findByRole('dialog',{name:'匯出名單'}))
   expect(dialog.getAllByRole('button',{name:/下載.*Excel/})).toHaveLength(1)
   expect(await dialog.findByRole('button',{name:'建立 Google 試算表'})).toBeVisible()
-  expect(workbook).toHaveBeenCalledWith({action:'status',eventId:event.eventId,eventVersion:event.eventVersion,authorityId:officeAuthority},expect.any(AbortSignal))
+  expect(workbook).toHaveBeenCalledWith({action:'status',...scope},expect.any(AbortSignal))
   api.officeDownload.mockRejectedValueOnce(Error())
   await click('下載 Excel')
   await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledOnce())
-  expect(api.officeDownload).toHaveBeenCalledWith(expect.objectContaining({workingRoster:true}),expect.any(AbortSignal))
+  expect(api.officeDownload).toHaveBeenCalledWith(expect.objectContaining({...scope,workingRoster:true}),expect.any(AbortSignal))
   expect(api.officeView).not.toHaveBeenCalled()
   expect(api.challenge).toHaveBeenCalledTimes(1)
-  expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({action:'download'}),expect.any(AbortSignal))
+  expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({...scope,action:'download'}),expect.any(AbortSignal))
 })
