@@ -67,7 +67,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
       signal.throwIfAborted()
       if(!visible())throw Error()
       const single=command.action==='detail'?command.people![0]:undefined
-      const next=travelers(result,table,guests,single)
+      const next=travelers(result,table,event.canViewOverseas===true?guests:[],single)
       if(command.action==='export'){exportTrips(next);return}
       if(single){inspect(next);return}
       startEdit(undefined);inspect(undefined);select([])
@@ -108,6 +108,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
       void run({action:'void',people,direction})
     }
   }
+  const searchLabel=tr(event.canViewOverseas===true?'搜尋姓名、編號或海外團體':'搜尋姓名或編號')
   const rows=data?.rows??[]
   const picks=rows.filter(p=>selected.includes(keyOf(p))&&p.group===undefined&&p.editable)
   const common=picks.every(p=>!p.out)||picks.every(p=>!p.back)
@@ -124,7 +125,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
           if(window.confirm(tr('下載全部行程、訂位代號及電子票號？不套用篩選。')))void run({action:'export'})
         }}>{tr('匯出全員行程')}</Button>}
       </>}>
-        <AnnualSearch label={tr('搜尋姓名、編號或海外團體')} placeholder={tr('搜尋姓名、編號或海外團體')}
+        <AnnualSearch label={searchLabel} placeholder={searchLabel}
           value={query} onValueChange={v=>{search(v);go(1)}}/>
       </AnnualTableToolbar>
       {(busy||!open)&&<p role="status">{tr('處理中')}</p>}

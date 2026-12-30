@@ -41,7 +41,7 @@ export function AnnualMatrix({columns,overview,tick,footer,sort,direction,onSort
   if(!columns&&!overview)return <AnnualGrid {...props} footer={footer}/>
   const {children,headers,className,gridRef,label}=props
   const headings=columns?[tick,tr('乘客'),tr('護照英文姓'),tr('護照英文名'),...columns.map(i=>tr(labels[i])),tr('操作')]:headers
-  const keys=columns?['','姓名','護照英文姓','護照英文名',...columns.map(i=>['','訂單進度','購票日期','','金額','航空公司訂位代號（PNR）','訂單編號'][i])]:['姓名','家族／家園']
+  const keys=columns?['','姓名','護照英文姓','護照英文名',...columns.map(i=>['','訂單進度','購票日期','','金額','航空公司訂位代號（PNR）','訂單編號'][i])]:['姓名','家園']
   return <AnnualTable frameClass={className} footer={footer} grid={gridRef} className="annual-matrix" aria-label={label??tr('總覽')} style={columns?{minWidth:312+2*passportColumnWidth+columns.reduce((sum,i)=>sum+widths[i],0)}:undefined}>
       {columns&&<colgroup><col style={{width:40}}/><col/><col style={{width:passportColumnWidth}}/><col style={{width:passportColumnWidth}}/>{columns.map(i=><col key={i} style={{width:widths[i]}}/>)}<col style={{width:96}}/></colgroup>}
       {/* Sort the passenger list before pagination so receipts never separate. */}

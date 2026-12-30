@@ -34,7 +34,7 @@ import { useAuth } from '../../auth/auth-context'
 import type { ReadContact, Contact } from './EmergencyContact'
 import { registrationId } from './registration-receipts'
 import { useOfficeCooldown } from './useOfficeCooldown'
-import { useOfficeAccess } from './useOfficeAccess'
+import { useDeskAccess, useOfficeAccess } from './useOfficeAccess'
 import { WindowApplication } from './WindowApplication'
 import { rosterStatus, documentReady, failure, filters, matchesCaseUpdate, matchesFilter, needsOrderDecision, roomLabel, validExtras, type CaseUpdate, type Filter, type OfficeTable } from './office-rows'
 import type { WindowProps } from './RegistrationWindows'
@@ -151,9 +151,10 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   const resumePage = useRef<number|undefined>(undefined)
   const workbookEnabled = !!(event?.workingRosterEnabled===true&&grants.logistics&&grants.export&&typeof api.officeDownload==='function'&&issuer)
   const {authorityId,assignmentId}=binding
-  const workbookScope=JSON.stringify([eventId,eventVersion,authorityId,assignmentId])
+  const canViewOverseas=event?.canViewOverseas===true
+  const workbookScope=JSON.stringify([eventId,eventVersion,authorityId,assignmentId,canViewOverseas])
   const cloudWorkbook=useMemo(()=>{
-    if(!workbookEnabled||!account||!('annualWorkbook' in account))return undefined
+    if(!canViewOverseas||!workbookEnabled||!account||!('annualWorkbook' in account))return undefined
     return {...annualWorkbookCloudPort((body,signal)=>{
       signal.throwIfAborted()
       if(clock?.expired()||(body.action!=='complete'&&!visibleOffice()))throw Error()
@@ -163,15 +164,17 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
       return workbookOAuth.run(workbookScope,task,dialogSignal)
     }),authorizationPending:()=>workbookOAuth.pending(workbookScope),
       cancelAuthorization:()=>workbookOAuth.cancel(workbookScope,new AnnualWorkbookActionError('cancelled'))}
-  },[workbookEnabled,account,clock,visibleOffice,eventId,eventVersion,authorityId,assignmentId,workbookOAuth,workbookScope])
+  },[canViewOverseas,workbookEnabled,account,clock,visibleOffice,eventId,eventVersion,authorityId,assignmentId,workbookOAuth,workbookScope])
   useEffect(()=>{
     if(cloudWorkbook)workbookOAuth.retain(workbookScope)
+    else workbookOAuth.cancel()
     return ()=>{if(!inheritedWorkbookOAuth||!document.hidden)workbookOAuth.cancel(workbookScope)}
   },[cloudWorkbook,inheritedWorkbookOAuth,workbookOAuth,workbookScope])
-  const access = useOfficeAccess(api, table, binding, () => {
-    clear()
-    onRevoked()
-  },event)
+  const access = useOfficeAccess(api, table, binding, revoke, event)
+  // A hidden roster has no table monitor. WindowDesk monitors empty events.
+  useDeskAccess(api,!table&&!workbookOnly&&fallbackExportOpen?event:undefined,hidden=>{
+    if(!hidden)revoke()
+  })
   function reveal(apply: () => void) {
     takeOverRenewal()
     if (current.current) return
@@ -448,7 +451,8 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
       throw error
     }finally{if(current.current===request)current.current=null}
   }
-  const rosterWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,download:downloadRoster}:undefined)
+  const availableWorkbook=workbook??(workbookEnabled?{...cloudWorkbook,download:downloadRoster}:undefined)
+  const rosterWorkbook=canViewOverseas?availableWorkbook:availableWorkbook?.download?{download:availableWorkbook.download,membersOnly:true}:undefined
   const [opening,setOpening]=useState(!!openRoster&&!workbookOnly)
   const loadRoster = useEffectEvent(async(signal:AbortSignal)=>{
     setOpening(false)
@@ -597,7 +601,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   if(modern && event && reviewRooms && roster && table && !booking && !entry?.review && !selected && !busy) {
     const passportAccess = annualPassportAccess(account, event)
     const management = overseasManagement(account, event, profile?.permissions)
-    const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,event.controlVersion].join('/')
+    const authorityKey=[eventId,eventVersion,binding.authorityId,event.assignmentId,event.globalAdmin,canViewOverseas,event.controlVersion].join('/')
     return <div className="registration-office sentry-block" data-sentry-block="">
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
@@ -626,7 +630,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
         }}
         verify={access.verify} original={(id,code,tools)=>open({id,code,tools})}
         application={entry?{busy:applicationBusy,close:()=>open(undefined),content:
-          <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
+          <WindowApplication canViewOverseas={canViewOverseas} binding={binding} api={api} table={table} entryId={entry.id} selectedCode={entry.code}
             expectedSubject={event.boundAnnualOffice||event.ticketRegistrationEnabled?table.participantRefs?.[entry.code]?.subjectId:undefined} toolsOnly={entry.tools} onBusy={setApplicationBusy} close={()=>open(undefined)}
             failed={message=>{clear();tell(message)}} done={codes=>{onDecided();void run('roster',true,undefined,undefined,codes)}}/>
         }:undefined} reviewRooms={reviewRooms}
@@ -645,7 +649,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   return <><AdminSectionCard title={tr(modern?entry?'核對報名資料':selected?'核對護照':table?.view==='missing'?'補件與例外':'報名作業':'正式報名表格')} description={tr("工作時自動確認權限，閒置 15 分鐘後隱藏資料。")}>
     <div className="registration-office sentry-block" data-sentry-block="">
       {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>{tr("返回工作名單")}</Button>}
-      {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}
+      {entry && table ? <WindowApplication canViewOverseas={canViewOverseas} binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}
         expectedSubject={entry.review?.subjectId} close={()=>reveal(()=>{
         if(entry.review&&!waiting('missing')){void run('missing',false,undefined,entry.review);return}
         returnTo.current = 'office-original-'+entry.code

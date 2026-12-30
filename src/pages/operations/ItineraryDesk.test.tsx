@@ -10,7 +10,7 @@ import type {Person} from './usePassports'
 const id=()=>crypto.randomUUID()
 const challenge=vi.hoisted(()=>vi.fn(async()=>crypto.randomUUID()))
 vi.mock('../../auth/auth-context',()=>({useAuth:()=>({api:{registrationOffice:{challenge}}})}))
-const event={eventId:id(),eventVersion:id(),authorityId:id(),eventAdmin:true,assignmentId:id(),paused:false,itineraryEnabled:true}
+const event={canViewOverseas:true,eventId:id(),eventVersion:id(),authorityId:id(),eventAdmin:true,assignmentId:id(),paused:false,itineraryEnabled:true}
 const person={entryId:id(),subjectId:id(),revision:id(),mode:'special',code:'AAA-01',editable:true,out:true,back:false}
 const visitor={...person,entryId:id(),subjectId:id(),code:'BBB-01',mode:'overseas',out:false}
 const office={...person,entryId:id(),subjectId:id(),code:'CCC-01',mode:'office',editable:false}
@@ -30,6 +30,16 @@ function setup(filter:string,target?:typeof person){
   return officeView
 }
 
+it.each(['all','overseas'])('only shows members on the restricted legacy itinerary (%s)',async filter=>{
+  const restricted={...event,canViewOverseas:false}
+  const officeView=vi.fn().mockResolvedValue({...list,rows:[{...person,mode:'overseas'},visitor,{...visitor,entryId:id(),mode:'review',editable:false}]})
+  const api={officeView,query:async()=>({rows:[restricted]})}
+  render(<ItineraryDesk event={restricted as never} api={api as never} guests={guests} table={table} filter={filter}/>)
+  expect(await screen.findByText('王小美')).toBeVisible()
+  expect(screen.getByText('海外')).toBeVisible()
+  expect(screen.queryByText('Sam')).toBeNull()
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder','搜尋姓名或編號')
+})
 it('only shows overseas passengers, opens a full-key detail and never sends a ticket purchase',async()=>{
   const api=setup('overseas')
   expect(await screen.findByText('Sam')).toBeVisible()

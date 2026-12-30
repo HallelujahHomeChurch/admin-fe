@@ -45,7 +45,7 @@ type Result={
   purchases?:Purchase[];selectedPurchases?:Purchase[];details?:string[][]
   bookingNameInstructions?:Record<string,BookingNameInstruction>
 }
-export type ViewPosition={expires?:number;flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;family:string;home:string;anchor?:string;index?:number}
+export type ViewPosition={expires?:number;flight?:string;page?:number;term:string;sort:string;direction?:SortDirection;scope:string;home:string;anchor?:string;index?:number}
 type Action='recheck'|'claim'|'flight'|'list'|'issue'|'detail'|'previewFlight'|'applyFlight'|'note'|'charges'|'charge'|'amend'|'reconcile'|'confirmName'|'status'
 type Command={flightGroupIds?:Record<string,string>;confirmUpdated?:true;recheckToken?:string;flightChange?:FlightChange;mixedReceipt?:boolean;action:Action;completeBooking?:boolean;codes?:string[];operationId?:string;flight?:Record<string,string>;purchase?:Purchase;text?:string;corrects?:string;nameConfirmation?:BookingNameConfirmation;nameConfirmations?:Record<string,string>}
 type Props={intent?:number;recheckRow?:(code:string)=>string[]|undefined;onChange?:()=>void;api:WindowProps['api'];event:AnnualEvent;back:()=>void;allowExport?:boolean;focusCode?:string;person?:string}
@@ -76,7 +76,7 @@ export function TicketDesk(props:Props){
   const {eventId,eventVersion}=props.event
   const scope=JSON.stringify(['hhc:ticket-operation',profile?.id,eventId,eventVersion])
   if(!props.event.globalAdmin&&!props.event.eventAdmin)return null
-  return <ScopedDesk key={scope} {...props} scope={scope}/>
+  return <ScopedDesk key={[scope,props.event.authorityId,props.event.assignmentId,props.event.canViewOverseas===true].join('/')} {...props} scope={scope}/>
 }
 function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,allowExport,scope}:Props&{scope:string}){
   const tr=useStaffCopy()
@@ -134,7 +134,7 @@ function ScopedDesk({intent,recheckRow,onChange,api,event,back,person,focusCode,
     drafts.captureUnsent=save
     return ()=>{if(drafts.captureUnsent===save)delete drafts.captureUnsent}
   },[drafts,visible,captureEnabled])
-  const draftKey=JSON.stringify([scope,authorityId,assignmentId,!!event.globalAdmin,!!event.eventAdmin])
+  const draftKey=JSON.stringify([scope,authorityId,assignmentId,!!event.globalAdmin,!!event.eventAdmin,event.canViewOverseas===true])
   const [resume,offer]=useState(()=>{
     const saved=drafts?.read(draftKey)
     if(person||!saved||focusCode&&!saved.codes.includes(focusCode))return
@@ -495,9 +495,9 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const [expanded,expand]=useState<string|undefined>(start)
   const grid=useRef<HTMLTableElement>(null)
   const [scope,filter]=useState(position?.scope??'全部')
-  const [sort,order]=useState(position?.sort==='英文名字'?'護照英文姓':position?.sort??'編號')
+  const [sort,order]=useState(position?.sort==='家族'||position?.sort==='家族／家園'?'家園':position?.sort==='英文名字'?'護照英文姓':position?.sort??'編號')
   const [direction,setDirection]=useState<SortDirection>(position?.direction??'asc')
-  const headings=['姓名／編號','家族','家園','兒童年齡','訂單進度','金額','護照英文姓','護照英文名','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
+  const headings=['姓名／編號','家園','兒童年齡','訂單進度','金額','護照英文姓','護照英文名','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','同工備註']
   function changeSort(key:string){
     verify(()=>{order(key);setDirection(key===sort&&direction==='asc'?'desc':'asc');search(input);go(1)})
   }
@@ -515,7 +515,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   const [restored,resetDraft]=useState(restore)
   const [editing,edit]=useState<Purchase|null|undefined>(initialEdit)
   function reset(){select([]);setNote(undefined);edit(undefined);ask(undefined)}
-  const org=useAffiliation(rows.flatMap(r=>r.groups??[]),verify,()=>{search(input);go(1)},position)
+  const org=useAffiliation(rows.map(r=>r.groups),verify,()=>{search(input);go(1)},position)
   const blocked=(r:Passenger)=>extras.get(r.code)?.blockedReason
   const canRecord=(r:Passenger)=>!blocked(r)&&recordable(r,desk,manager)
   const readyForPurchase=(r:Passenger)=>r.state==='ready'&&canRecord(r)
@@ -534,9 +534,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
     const lines=byCode.get(r.code)
     switch(sort){
       case '姓名':return r.name
-      case '家族／家園':return affiliation(r.groups)
-      case '家族':return r.groups?.map(g=>g.family).join()
-      case '家園':return r.groups?.map(g=>g.home).join()
+      case '家園':return affiliation(r.groups)
       case '兒童年齡':return r.age
       case '訂單進度':return ticketProgress(r,tr)
       case '金額':return lines?.reduce((total,item)=>total+item.line.amount,0)
@@ -572,8 +570,8 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   useLayoutEffect(()=>{
     if(!ticketPosition||person||focusCode)return
     ticketPosition.current={term:input,sort,direction,scope:scope==='已選取'?'全部':scope,flight,page:current,
-      family:org.family,home:org.home,expires:Date.parse(desk.until)}
-  },[ticketPosition,person,focusCode,input,sort,direction,scope,flight,current,org.family,org.home,desk.until])
+      home:org.home,expires:Date.parse(desk.until)}
+  },[ticketPosition,person,focusCode,input,sort,direction,scope,flight,current,org.home,desk.until])
   const pageCodes=visible.filter(r=>authorizedCodes.has(r.code)&&!blocked(r)).map(r=>r.code)
   const pageSelected=pageCodes.length>0&&pageCodes.every(c=>codes.includes(c))
   const combined=[...new Set([...codes,...pageCodes])]
@@ -612,7 +610,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
   function run(command:Command,shortcut?:Purchase|null,rejected?:TicketDraft){
     if(panel&&!person&&!['note','charges','claim','charge','amend','confirmName'].includes(command.action)&&!panel.leave())return
     const anchor=command.codes?.[0]??codes[0]??position?.anchor
-    remember({term,sort,direction,scope,flight,page:current,family:org.family,home:org.home,anchor,index:results.findIndex(r=>r.code===anchor)})
+    remember({term,sort,direction,scope,flight,page:current,home:org.home,anchor,index:results.findIndex(r=>r.code===anchor)})
     request(command,shortcut,rejected)
   }
   useLayoutEffect(()=>{
@@ -819,7 +817,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
         items={Object.keys(filters).filter(k=>k==='全部'||scope===k||matching.some(filters[k])).map(id=>({id,label:tr(id)+' · '+matching.filter(filters[id]).length}))}/>}
       {org.fields}
       <Select hideLabel label={tr('機票排序')} selectedKey={sort} onSelectionChange={changeSort}
-        items={['編號','姓名','家族／家園',...headings.slice(1)].map(id=>({id,label:tr(id)}))}/>
+        items={['編號','姓名',...headings.slice(1)].map(id=>({id,label:tr(id)}))}/>
       {multi&&desk.flightGroups&&<Select hideLabel label={tr('篩選航班')} selectedKey={flight||'all'} onSelectionChange={v=>verify(()=>{setFlight(v==='all'?'':v);search(input);go(1)})}
         items={[{id:'all',label:tr('全部航班')},...Array.from(new Map([...desk.flightGroups,...rows.flatMap(r=>r.flightGroup?[r.flightGroup]:[])].map(g=>[g.id,g.name])),([id,label])=>({id,label}))]}/>}
       </AnnualSearch>
@@ -829,7 +827,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
             {tr(k)} <b>{matching.filter(filters[k]).length}</b>
           </button>)}</div>
         <AppliedFilters items={[
-          [[org.family,org.home].filter(Boolean).join('／'),()=>verify(()=>{org.clear();go(1)})],
+          [org.home,()=>verify(()=>{org.clear();go(1)})],
           [options.includes(scope)?'':tr(scope),()=>verify(()=>{filter('全部');go(1)})],
           [flight?(groups.find(g=>g.id===flight)?.name??tr('航班')):'',()=>verify(()=>{setFlight('');go(1)})],
           [sorted?tr(sort)+(direction==='asc'?' ↑':' ↓'):'',()=>verify(()=>{order('編號');setDirection('asc');go(1)})]
@@ -923,7 +921,7 @@ function Queue({compact,refreshList,clearList,readDetail,busy,renewing,notice,ca
             <StatusBadge tone={blocked(r)||r.state==='blocked'||r.itineraryReview?'danger':filters[purchasedLabel](r)?'success':filters[pendingLabel](r)?'warning':'neutral'}>{label}</StatusBadge>
           </div>
           <dl>
-            {affiliation(r.groups)&&<div><dt>{tr('家族／家園')}</dt><dd>{affiliation(r.groups)}</dd></div>}
+            {affiliation(r.groups)&&<div><dt>{tr('家園')}</dt><dd>{affiliation(r.groups)}</dd></div>}
             {!showDocument&&<PassportNameRows name={r.englishName} parts={parts} copy={!recordOnly} />}
             {r.flightGroup?(['out','back'] as const).map(leg=><div key={leg}>
               <dt>{tr(leg==='out'?'去程':'回程')}</dt><dd>{flightLeg(r.flightGroup!.flight,leg)||'—'}</dd>

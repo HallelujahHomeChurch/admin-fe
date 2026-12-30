@@ -22,7 +22,8 @@ function flightLabel(value:unknown) {
   return typeof value==='string' && Object.hasOwn(flightLabels,value) ? flightLabels[value] : undefined
 }
 
-export function WindowApplication({api,table,review,entryId,selectedCode,expectedSubject,fullReview,close,done,failed,binding,toolsOnly,onBusy}:{
+export function WindowApplication({canViewOverseas,api,table,review,entryId,selectedCode,expectedSubject,fullReview,close,done,failed,binding,toolsOnly,onBusy}:{
+  canViewOverseas?:boolean
   toolsOnly?:boolean;onBusy?:(busy:boolean)=>void
   binding:{authorityId?:string;assignmentId?:string}
   review?:Row; fullReview?:boolean
@@ -280,7 +281,7 @@ export function WindowApplication({api,table,review,entryId,selectedCode,expecte
       </dl>}
       {matches&&<div className={matches.length?'annual-callout annual-callout--warning':'annual-rule-hint'}>
         {matches.length?matches.map(row=><p key={row[0]}>{tr('同名提醒：名冊另有同名人員 {0}（{1}），請核對生日與本人意願',row[0],tr(row[2]))}</p>)
-          :tr('同名檢查僅涵蓋本次一般名冊，請另核對海外團體。')}
+          :tr(canViewOverseas?'同名檢查僅涵蓋本次一般名冊，請另核對海外團體。':'同名檢查僅涵蓋本次一般名冊。')}
       </div>}
       {impact}</div>
       {individual.reapply && decision==='approve' && <div className="annual-check-card"><strong>{tr('重複報名確認')}</strong>

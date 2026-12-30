@@ -1,7 +1,7 @@
 import { legs } from './fees/ledger'
 import {progressLabels, type TicketProgress} from './ticket-progress'
 import { passportNameParts } from './passport-name'
-import type { Group } from './Affiliation'
+import { affiliation, type Group } from './Affiliation'
 export const states={ready:'待購票',assigned:'待購票',issued:'已購票',blocked:'需處理'}
 export type Passenger={ticketProgress?:TicketProgress;registrationManaged?:boolean;itineraryReview?:boolean;passportCorrected?:boolean;purchaseBasis?:string;canRecheck?:boolean;canVerifyFlight?:boolean;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;passportSurname?:string;passportGivenNames?:string;passportNameBlank?:string;passportDocument?:string;bookingNamePending?:boolean;canConfirmBookingName?:boolean;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { GroupFlight } from './ticket-flight'
@@ -41,12 +41,11 @@ export function passengerPassportName(r:Passenger){
 // Keep identifiers as text and only the amount numeric for spreadsheet totals.
 export function ticketSheet(items:Purchase[],people:Passenger[]=[]){
   const byCode=new Map(people.map(r=>[r.code,r]))
-  const rows=[['姓名','家族','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','交易碼','內部訂單','交易日','付款人','報名編號','航段','護照英文姓','護照英文名'],
+  const rows=[['姓名','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','交易碼','內部訂單','交易日','付款人','報名編號','航段','護照英文姓','護照英文名'],
     ...items.flatMap(p=>p.lines.map(l=>{
       const r=byCode.get(l.code)
-      const groups=r?.groups??[]
       const parts=r&&passengerPassportParts(r)
-      return [r?.name,groups.map(g=>g.family||'—').join('、'),groups.map(g=>g.home||'—').join('、'),
+      return [r?.name,affiliation(r?.groups),
         r?.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',r?ticketProgress(r):'未知',String(l.amount),
         r&&passengerPassportName(r),p.purchaseDate??p.date,p.platformOrder,l.ticketNumber,l.bookingCode||p.bookingCode,
         p.ref,p.order,p.date,p.payer,l.code,legs[l.leg],parts?.surname,parts?.givenNames]
@@ -73,15 +72,15 @@ export function workSheet(items:Purchase[],people:Passenger[],notes:TicketNote[]
     const segmentProgress=r.state==='issued'?legStatus(entries.map(e=>e.line.leg)):undefined
     const overall=worksheetStatus(r,entries.length)
     const progress=r.ticketProgress?[overall,segmentProgress].filter(Boolean).join(' · '):segmentProgress??overall
-    return [r.name+' · '+r.code,...(['family','home'] as const).map(k=>r.groups?.map(g=>g[k]||'—').join('、')),
+    return [r.name+' · '+r.code,affiliation(r.groups),
       r.age!==undefined&&r.age>=0&&r.age<18?String(r.age):'',progress,
       entries.length?String(entries.reduce((a,e)=>a+e.line.amount,0)):'',passengerPassportName(r),
       joined(p=>p.purchaseDate||p.date),joined(p=>p.platformOrder),joined((_,l)=>l.ticketNumber),
       joined((p,l)=>l.bookingCode||p.bookingCode),latest.get(r.code),parts?.surname,parts?.givenNames]
   })
-  return spreadsheet('機票工作表',[['姓名','家族','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','票務備註','護照英文姓','護照英文名'],...data])
+  return spreadsheet('機票工作表',[['姓名','家園','兒童年齡','訂單進度','金額','護照英文姓名（目前）','購票日期','訂單編號','電子機票編號','航空公司訂位代號（PNR）','票務備註','護照英文姓','護照英文名'],...data])
 }
-export function spreadsheet(name:string,rows:(string|undefined)[][],amountColumn=5){
+export function spreadsheet(name:string,rows:(string|undefined)[][],amountColumn=rows[0].indexOf('金額')){
   const content=rows.map((row,index)=>'<Row>'+row.map((v,column)=>{
     const type=index>0&&column===amountColumn&&/^\d+$/.test(v??'')?'Number':'String'
     return '<Cell><Data ss:Type="'+type+'">'+(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>'

@@ -10,7 +10,6 @@
 .annual-people .ticket-work>.toolbar-actions{justify-content:flex-end;flex-wrap:wrap}
 .annual-ticket-tools-slot{display:contents}
 .annual-flight-anchor{display:none}
-.annual-filter-check{display:inline-flex;align-items:center;gap:6px;font-size:.875rem;min-height:40px}
 .annual-bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin-bottom:10px;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-primary-soft)}
 .annual-bulk-bar details[open]{max-height:16rem;overflow:auto;max-width:100%}
 .annual-bulk-bar summary{cursor:pointer}
