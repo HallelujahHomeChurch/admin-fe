@@ -1,3 +1,4 @@
+import {Airline} from './TicketFlights'
 import {annualPage} from './annual-table-size'
 import {AnnualTable,AnnualTableToolbar,AnnualActionHeader,AnnualActionCell} from './AnnualTable'
 import {AnnualPagination} from './AnnualPagination'
@@ -492,7 +493,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       }}>{compact?tr('待處理 ({0})',pending.size):tr('待處理')+' ('+pending.size+')'}</Button>}
       <AppliedFilters items={appliedItems} clear={()=>{filter({});go(1)}}/>
     </AnnualTableToolbar>
-    <RegistrationTools.Provider value={{setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
+    <RegistrationTools.Provider value={{flightsSaved:()=>void service.reload(),setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
           {(tickets||person?.row&&section==='個人')&&ticketDesk?.(hide)}
@@ -613,7 +614,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
             {!action&&service.data&&restriction(person.trip)}
             <h3>{tr('航班資訊')}</h3>
             {person.trip?.legs.map((l,index)=><section key={l.direction} className="person-leg">
-              <header>{tr(l.direction==='out'?'去程':'回程')} · {person.trip?.mode==='office'&&tr(l.selfArranged?'自行安排':'辦公室代訂')} {l.flight}<time>{l.date} {l.time}</time></header>
+              <header>{tr(l.direction==='out'?'去程':'回程')} · {person.trip?.mode==='office'&&tr(l.selfArranged?'自行安排':'辦公室代訂')} <Airline number={l.flight}/> {l.flight}<time>{l.date} {l.time}</time></header>
               <strong>{l.route}</strong> <small>{l.zone}</small>
               <dl><div><dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||'—'}</dd></div><div><dt>{tr('電子機票號碼')}</dt><dd>{l.ticketNumber||'—'}</dd></div>
                 {(!person.trip?.sharedPurchase||index===0)&&<>

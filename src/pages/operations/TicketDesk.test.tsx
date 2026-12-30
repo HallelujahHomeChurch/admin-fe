@@ -33,11 +33,11 @@ function detailFor(person:{name:string;code:string;state:string;englishName?:str
   const status=({ready:'可訂票',assigned:'已交辦',issued:'已出票'} as Record<string,string>)[person.state]
   return {...desk,rows:[person],details:[[person.code,person.name,'TEST','NAME','2000-01-01','男','TW','TESTDOC','TW','2030-01-01','','',status]]}
 }
-async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement){
+async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement,segments=false){
   const cooldowns:{ticketDesk?:number}={}
   const profile={id:crypto.randomUUID(),permissions:[],roles:[],annualDesk:true}
   const challenge=vi.fn(async()=>crypto.randomUUID())
-  const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(desk)}
+  const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(segments?{...desk,flightSegments:[],usedSegments:[]}:desk)}
   vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',profile,
     refreshProfile:vi.fn().mockResolvedValue(profile),api:{registrationOffice:{challenge}},operationsApi:{windows,registrations:{}}} as unknown as ReturnType<typeof useAuth>)
   const child=<TicketDesk api={windows as never} event={event as never} back={vi.fn()}/>
@@ -52,6 +52,74 @@ async function setup(parent=false,embedded=false,flightSlot?:HTMLDivElement){
   await screen.findByText('合成甲')
   return {...windows,challenge,unmount,profile,cooldowns}
 }
+it('adds a single return flight in one submission and stays inside the drawer',async()=>{
+  const slot=document.createElement('div')
+  const api=await setup(false,true,slot,true)
+  fireEvent.click(within(slot).getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  fireEvent.click(panel.getByRole('button',{name:'新增回程'}))
+  for(const [label,value] of Object.entries({'航班號碼':'MH366','回程日期':'2027-04-08','回程時間':'14:00'}))
+    fireEvent.change(panel.getByLabelText(label),{target:{value}})
+  expect(panel.getByLabelText('航空公司')).toHaveValue('馬來西亞航空')
+  const token=crypto.randomUUID()
+  const segment={direction:'back',flight:'MH366',route:'KUL-TPE',zone:'Asia/Kuala_Lumpur',date:'2027-04-08',time:'14:00',airline:'馬來西亞航空'}
+  api.officeView.mockResolvedValueOnce({...desk,flightPreview:{token,affected:166,locked:0,unassigned:0}})
+    .mockResolvedValueOnce({...desk,flightSegments:[{...segment,id:crypto.randomUUID(),default:true}],usedSegments:[]})
+  fireEvent.click(panel.getByRole('button',{name:'新增航班'}))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'applyFlight',previewToken:token,flightChange:{kind:'saveSegment',segment}})
+  expect(within(screen.getByRole('dialog',{name:'管理航班'})).getByText('MH366')).toBeVisible()
+  expect(screen.queryByText(/166/)).toBeNull()
+})
+it('adds a mixed itinerary inside the drawer using a validated preview and fresh authorization',async()=>{
+  const slot=document.createElement('div')
+  const api=await setup(false,true,slot)
+  fireEvent.click(within(slot).getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  fireEvent.click(panel.getByRole('button',{name:'新增航班'}))
+  const flight={outFlight:'BR227',outTime:'09:20',outDate:'2027-04-03',outZone:'Asia/Taipei',outRoute:'TPE-KUL',
+    backFlight:'MH366',backTime:'09:20',backDate:'2027-04-08',backZone:'Asia/Kuala_Lumpur',backRoute:'KUL-TPE'}
+  const fields={'去程航班':flight.outFlight,'回程航班':flight.backFlight,'去程日期':flight.outDate,
+    '回程日期':flight.backDate,'去程時間':flight.outTime,'回程時間':flight.backTime}
+  for(const [label,value] of Object.entries(fields))fireEvent.change(panel.getByLabelText(label),{target:{value}})
+  expect(panel.getByLabelText('去程航線')).toHaveValue(flight.outRoute)
+  expect(panel.getByLabelText('回程時區')).toHaveValue(flight.backZone)
+  const token=crypto.randomUUID()
+  const added={...group,name:'BR227 / MH366',id:crypto.randomUUID(),default:false,flight}
+  api.officeView.mockResolvedValueOnce({...desk,flightPreview:{token,affected:166,locked:38,unassigned:0}})
+    .mockResolvedValueOnce({...desk,flightGroups:[group,added]})
+  fireEvent.click(panel.getByRole('button',{name:'新增航班'}))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  const [,preview,apply]=api.officeView.mock.calls.map(([body])=>body)
+  expect(preview.ticketDesk.action).toBe('previewFlight')
+  expect(apply.proofId).not.toBe(preview.proofId)
+  expect(apply.ticketDesk).toMatchObject({action:'applyFlight',previewToken:token,flightChange:{kind:'upsert',flight}})
+  const saved=within(screen.getByRole('dialog',{name:'管理航班'}))
+  expect(saved.getByText('長榮航空')).toBeVisible()
+  expect(saved.getByText('馬來西亞航空')).toBeVisible()
+  expect(screen.queryByText(/影響 166/)).toBeNull()
+})
+
+it('keeps flight review in a dialog and cancels back to the manager',async()=>{
+  const slot=document.createElement('div')
+  const api=await setup(false,true,slot)
+  const flight={outFlight:'CI721',outTime:'08:45',outDate:'2027-04-03',outZone:'Asia/Taipei',outRoute:'TPE-KUL',
+    backFlight:'CI722',backTime:'14:45',backDate:'2027-04-08',backZone:'Asia/Kuala_Lumpur',backRoute:'KUL-TPE'}
+  fireEvent.click(within(slot).getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  fireEvent.click(panel.getByRole('button',{name:'編輯'}))
+  for(const [key,value] of Object.entries(flight)){
+    fireEvent.change(document.querySelector('input[name="'+key+'"]')!,{target:{value}})
+  }
+  api.officeView.mockResolvedValueOnce({...desk,flightPreview:{token:crypto.randomUUID(),affected:1,locked:0,unassigned:0}})
+  fireEvent.click(panel.getByRole('button',{name:'預覽異動'}))
+  const review=within(await screen.findByRole('dialog',{name:'確認航班異動'}))
+  expect(review.getByText('CI722')).toBeVisible()
+  fireEvent.click(review.getByRole('button',{name:'取消'}))
+  expect(await screen.findByRole('dialog',{name:'管理航班'})).toBeVisible()
+  expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+
 it('opens flight management from the annual navigation without sending a command',async()=>{
   const slot=document.createElement('div')
   const api=await setup(false,true,slot)

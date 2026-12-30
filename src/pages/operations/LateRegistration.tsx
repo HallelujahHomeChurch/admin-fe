@@ -118,7 +118,7 @@ export function LateRegistration({api,event,discard,jump}:Props) {
     <Button variant="secondary" isDisabled={busy} onPress={()=>edit('extend',x)}>{tr('延長')}</Button>
     <Button variant="secondary" isDisabled={busy} onPress={()=>edit('revoke',x)}>{tr('撤回')}</Button>
   </div>
-  return <div className="sentry-block" data-sentry-block="">
+  return <div className="sentry-block annual-late-registration" data-sentry-block="">
     <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run(list())}>{open?tr('收起補報名'):tr('指定會員補報名')}</Button>
     {open&&<section className="annual-edit-deadline" aria-busy={busy} aria-label={tr('指定會員補報名')}>
       <h4>{event.title} · {tr('指定會員補報名')}</h4>

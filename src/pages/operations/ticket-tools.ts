@@ -3,7 +3,7 @@ import {progressLabels, type TicketProgress} from './ticket-progress'
 import { passportNameParts } from './passport-name'
 import { affiliation, type Group } from './Affiliation'
 export const states={ready:'待購票',assigned:'待購票',issued:'已購票',blocked:'需處理'}
-export type Passenger={ticketProgress?:TicketProgress;registrationManaged?:boolean;itineraryReview?:boolean;passportCorrected?:boolean;purchaseBasis?:string;canRecheck?:boolean;canVerifyFlight?:boolean;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;passportSurname?:string;passportGivenNames?:string;passportNameBlank?:string;passportDocument?:string;bookingNamePending?:boolean;canConfirmBookingName?:boolean;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
+export type Passenger={segmentRefs?:string[];canClearPlan?:boolean;ticketProgress?:TicketProgress;registrationManaged?:boolean;itineraryReview?:boolean;passportCorrected?:boolean;purchaseBasis?:string;canRecheck?:boolean;canVerifyFlight?:boolean;flightGroup?:GroupFlight;flightLocked?:boolean;code:string;name:string;englishName?:string;passportSurname?:string;passportGivenNames?:string;passportNameBlank?:string;passportDocument?:string;bookingNamePending?:boolean;canConfirmBookingName?:boolean;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { GroupFlight } from './ticket-flight'
 import type { Purchase } from './TicketPurchase'
 // Keep the follow-up flag visible alongside the recorded booking progress.
