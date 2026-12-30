@@ -1,3 +1,4 @@
+import {deferred} from '../../test/deferred'
 import userEvent from '@testing-library/user-event'
 import {useOfficeAccess} from './useOfficeAccess'
 import {useState} from 'react'
@@ -9,7 +10,7 @@ import { fixture } from './fees/fixture.test-data'
 import { registrationGrants } from './registration-finance'
 import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { TicketRoster } from './ticket-roster'
+import { RegistrationTools, TicketRoster } from './ticket-roster'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DraftContext,createTicketDraftStore,draftValues } from './ticket-draft'
 import { useAuth } from '../../auth/auth-context'
@@ -118,6 +119,203 @@ it('keeps flight review in a dialog and cancels back to the manager',async()=>{
   fireEvent.click(review.getByRole('button',{name:'取消'}))
   expect(await screen.findByRole('dialog',{name:'管理航班'})).toBeVisible()
   expect(api.officeView).toHaveBeenCalledTimes(2)
+})
+function registrationDesk(officeView:ReturnType<typeof vi.fn>,current=event,officeUntil?:string,flightSettings?:ReturnType<typeof vi.fn>){
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  const api={officeView,flightSettings,query:async()=>({rows:[current]})}
+  const clock=new OfficeSession()
+  vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge}}} as unknown as ReturnType<typeof useAuth>)
+  function Registration(){
+    const [slot,setSlot]=useState<HTMLDivElement|null>(null)
+    return <RegistrationTools.Provider value={{tickets:true,toolbarSlot:slot}}>
+      <div ref={setSlot}/><TicketRoster.Provider value={{extras:[]}}>
+        <TicketDesk api={api as never} event={current as never} officeUntil={officeUntil} back={vi.fn()}/>
+      </TicketRoster.Provider>
+    </RegistrationTools.Provider>
+  }
+  return {...render(<OfficeClock.Provider value={clock}><Registration/></OfficeClock.Provider>),challenge,clock}
+}
+function settings(){
+  return {kind:'flightSettings',eventId:event.eventId,eventVersion:event.eventVersion,until:desk.until,
+    flightChangesEnabled:true,flightGroups:desk.flightGroups.map(g=>({...g,flight:{...g.flight,outRoute:'TPE-KUL',outTime:'11:15',
+      outZone:'Asia/Taipei',backZone:'Asia/Kuala_Lumpur',backRoute:'KUL-TPE',backTime:'17:20',backFlight:'JX726',backDate:'2027-04-08'}}))}
+}
+it('opens immediately, independently loads flights, then enables previews with verified desk revisions',async()=>{
+  const list=deferred<typeof desk>()
+  const flights=deferred<ReturnType<typeof settings>>()
+  const officeView=vi.fn(({ticketDesk:{action}})=>action==='flightSettings'?flights.promise:list.promise)
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  expect(panel.queryByText('新增航班')).toBeNull()
+  await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
+  expect(officeView.mock.calls.map(([body])=>body.ticketDesk)).toContainEqual({action:'flightSettings',flightAware:true})
+  expect(new Set(officeView.mock.calls.map(([body])=>body.proofId)).size).toBe(2)
+  flights.resolve(settings())
+  expect(await panel.findByText('一組')).toBeVisible()
+  expect(panel.queryByText(/共 0 人/)).toBeNull()
+  fireEvent.click(panel.getByRole('button',{name:'編輯'}))
+  expect(panel.getByRole('button',{name:'預覽異動'})).toBeDisabled()
+  expect(officeView).toHaveBeenCalledTimes(2)
+  list.resolve({...desk,flightGroups:settings().flightGroups})
+  await waitFor(()=>expect(panel.getByRole('button',{name:'預覽異動'})).toBeEnabled())
+  fireEvent.click(panel.getByRole('button',{name:'取消'}))
+  expect(panel.getByText('共 1 人，已鎖定 0 人')).toBeVisible()
+  expect(officeView).toHaveBeenCalledTimes(2)
+})
+
+it.each([true,false])('prefers the SDK flight settings method and never falls back on denial (allowed=%s)',async allowed=>{
+  const list=deferred<typeof desk>()
+  const officeView=vi.fn((_body:{ticketDesk:{action:string}})=>list.promise)
+  const flightSettings=vi.fn(async()=>{
+    if(!allowed)throw {name:'OperationsApiError',status:403}
+    return settings()
+  })
+  registrationDesk(officeView,event,undefined,flightSettings)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  if(allowed)expect(await screen.findByText('一組')).toBeVisible()
+  else await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  const {eventId,eventVersion,authorityId,assignmentId}=event
+  expect(flightSettings).toHaveBeenCalledExactlyOnceWith({eventId,eventVersion,authorityId,assignmentId,proofId:expect.any(String)},expect.any(AbortSignal))
+  for(const [body] of officeView.mock.calls)expect(body.ticketDesk.action).toBe('list')
+})
+
+it('only offers Add after the server confirms an empty group list, with no preview before the full desk',async()=>{
+  const list=deferred<Omit<typeof desk,'flightRevision'>&{flightRevision:string}>()
+  const officeView=vi.fn(async({ticketDesk:{action}})=>action==='list'?list.promise:{...settings(),flightGroups:[]})
+  registrationDesk(officeView)
+  expect(screen.queryByRole('button',{name:'新增航班'})).toBeNull()
+  fireEvent.click(await screen.findByRole('button',{name:'新增航班'}))
+  expect(screen.getByRole('button',{name:'預覽異動'})).toBeDisabled()
+  list.resolve({...desk,flightGroups:[],flightRevision:''})
+  expect(await screen.findByRole('alert')).toHaveTextContent('無法載入航班人數')
+  expect(screen.getByRole('button',{name:'預覽異動'})).toBeDisabled()
+  expect(officeView).toHaveBeenCalledTimes(2)
+})
+
+it('never starts a paused or unauthorized flight read',()=>{
+  const officeView=vi.fn()
+  const paused=registrationDesk(officeView,{...event,paused:true})
+  expect(screen.getByRole('button',{name:'管理航班'})).toBeDisabled()
+  paused.unmount()
+  registrationDesk(officeView,{...event,eventAdmin:false})
+  expect(screen.queryByRole('button',{name:'管理航班'})).toBeNull()
+  expect(officeView).not.toHaveBeenCalled()
+})
+
+it('uses the complete list if the settings endpoint is unavailable and never trusts an old event',async()=>{
+  const list=deferred<typeof desk>()
+  let reads=0
+  const officeView=vi.fn(async({ticketDesk:{action}})=>{
+    if(action==='list')return list.promise
+    if(++reads===1)return {...settings(),eventVersion:crypto.randomUUID(),flightGroups:[]}
+    throw {name:'OperationsApiError',status:400}
+  })
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog'))
+  fireEvent.click(await panel.findByRole('button',{name:'重新載入'}))
+  expect(await panel.findByRole('alert')).toHaveTextContent('無法載入航班設定')
+  expect(panel.queryByText('新增航班')).toBeNull()
+  list.resolve(desk)
+  expect(await panel.findByText('共 1 人，已鎖定 0 人')).toBeVisible()
+  expect(officeView).toHaveBeenCalledTimes(3)
+})
+
+it('prevents stale drafts from previewing automatically when settings differ from the list',async()=>{
+  const list=deferred<typeof desk>()
+  const officeView=vi.fn(async({ticketDesk:{action}})=>action==='list'?list.promise:settings())
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog'))
+  fireEvent.click(await panel.findByRole('button',{name:'編輯'}))
+  fireEvent.change(panel.getByLabelText('組別名稱'),{target:{value:'我的草稿'}})
+  list.resolve({...desk,flightGroups:[{...group,version:crypto.randomUUID(),name:'新版'}]})
+  expect(await panel.findByRole('alert')).toHaveTextContent('新版')
+  expect(panel.getByLabelText('組別名稱')).toHaveValue('我的草稿')
+  expect(panel.queryByRole('button',{name:'預覽異動'})).toBeNull()
+  expect(officeView).toHaveBeenCalledTimes(2)
+})
+
+it('revokes access immediately and ignores a late settings response',async()=>{
+  const list=deferred<typeof desk>()
+  const flights=deferred<ReturnType<typeof settings>>()
+  const officeView=vi.fn(({ticketDesk:{action}})=>action==='list'?list.promise:flights.promise)
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
+  list.reject({name:'OperationsApiError',status:403})
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+  await act(async()=>flights.resolve(settings()))
+  expect(screen.queryByRole('button',{name:'管理航班'})).toBeNull()
+  expect(officeView).toHaveBeenCalledTimes(2)
+})
+
+it('keeps edits through renewals and clears the drawer at office expiry',async()=>{
+  vi.useFakeTimers()
+  const revision=crypto.randomUUID()
+  let lists=0
+  const officeView=vi.fn(async({ticketDesk:{action}})=>{
+    if(action==='flightSettings')return settings()
+    return {...desk,until:new Date(Date.now()+30000).toISOString(),flightRevision:++lists>=3?revision:desk.flightRevision}
+  })
+  const page=registrationDesk(officeView,event,new Date(Date.now()+38000).toISOString())
+  const advance=(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms)})
+  try{
+    await advance(1)
+    fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+    fireEvent.click(screen.getByRole('button',{name:'編輯'}))
+    fireEvent.change(screen.getByLabelText('組別名稱'),{target:{value:'草稿'}})
+    await advance(15000)
+    expect(screen.getByLabelText('組別名稱')).toHaveValue('草稿')
+    expect(screen.getByRole('button',{name:'預覽異動'})).toBeEnabled()
+    await advance(15000)
+    expect(lists).toBe(3)
+    expect(screen.getByRole('button',{name:'預覽異動'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('button',{name:'重新載入'}))
+    await advance(1)
+    expect(screen.getByLabelText('組別名稱')).toHaveValue('草稿')
+    expect(screen.getByRole('button',{name:'返回核對'})).toBeEnabled()
+    await advance(8000)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button',{name:'管理航班'})).toBeNull()
+  }finally{
+    page.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('recovers a flight draft after conflict, then requires a fresh preview and explicit apply',async()=>{
+  const token=crypto.randomUUID()
+  const current={...desk,flightGroups:settings().flightGroups,flightRevision:crypto.randomUUID()}
+  let first=true
+  const officeView=vi.fn(async({ticketDesk:{action}})=>{
+    if(action==='flightSettings')return settings()
+    if(action==='previewFlight'){
+      if(first){first=false;throw {name:'OperationsApiError',status:409}}
+      return {...current,flightPreview:{token,affected:1,locked:0,unassigned:0}}
+    }
+    return first?{...desk,flightGroups:settings().flightGroups}:current
+  })
+  const {clock}=registrationDesk(officeView)
+  const reads=vi.spyOn(clock,'recordRead')
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  fireEvent.click(await screen.findByRole('button',{name:'編輯'}))
+  fireEvent.change(screen.getByLabelText('組別名稱'),{target:{value:'草稿'}})
+  fireEvent.click(screen.getByRole('button',{name:'預覽異動'}))
+  fireEvent.click(await screen.findByRole('button',{name:'重新載入'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'預覽異動'})).toBeEnabled())
+  expect(screen.getByLabelText('組別名稱')).toHaveValue('草稿')
+  fireEvent.click(screen.getByRole('button',{name:'預覽異動'}))
+  const apply=within(await screen.findByRole('dialog',{name:'確認航班異動'})).getByRole('button',{name:'儲存航班'})
+  const actions=()=>officeView.mock.calls.map(([body])=>body.ticketDesk).filter(command=>!['list','flightSettings'].includes(command.action))
+  expect(actions()).toMatchObject([{action:'previewFlight',flightRevision:desk.flightRevision},{action:'previewFlight',flightRevision:current.flightRevision}])
+  reads.mockClear()
+  fireEvent.click(apply)
+  await screen.findByText('已儲存')
+  expect(reads).not.toHaveBeenCalled()
+  expect(actions()).toHaveLength(3)
+  expect(actions()[2]).toMatchObject({action:'applyFlight',flightRevision:current.flightRevision,ticketRevision:desk.ticketRevision,previewToken:token,operationId:expect.any(String)})
 })
 
 it('opens flight management from the annual navigation without sending a command',async()=>{
@@ -1357,4 +1555,52 @@ it('aborts the ticket read from fee details on overseas access loss',async()=>{
   rerender(panel(false))
   expect(signal.aborted).toBe(true)
   expect(screen.getByRole('button',{name:'同工備註'})).toBeVisible()
+})
+
+it('resumes the ticket list after a 41 second server cooldown',async()=>{
+  vi.useFakeTimers()
+  const officeView=vi.fn().mockRejectedValueOnce({status:429,retryAfter:'41'}).mockResolvedValue({...desk,until:new Date(Date.now()+120000).toISOString()})
+  const page=registrationDesk(officeView)
+  try{
+    await act(async()=>vi.advanceTimersByTimeAsync(40999))
+    expect(officeView).toHaveBeenCalledOnce()
+    await act(async()=>vi.advanceTimersByTimeAsync(50))
+    expect(officeView.mock.calls.map(([body])=>body.ticketDesk.action)).toEqual(['list','list','flightSettings'])
+  }finally{page.unmount();vi.useRealTimers()}
+})
+
+it('shows a standalone return leg before usage arrives and keeps an assigned leg protected',async()=>{
+  const segment={id:crypto.randomUUID(),direction:'back',default:true,flight:'MH366',route:'KUL-TPE',zone:'Asia/Kuala_Lumpur',date:'2027-04-08',time:'14:00',airline:'馬來西亞航空'}
+  const plan={flightGroups:[],flightSegments:[segment]}
+  const list=deferred<typeof desk & {usedSegments:string[];flightSegments:typeof plan.flightSegments}>()
+  const officeView=vi.fn(async({ticketDesk:{action}})=>action==='list'?list.promise:{...settings(),...plan})
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  const panel=within(screen.getByRole('dialog',{name:'管理航班'}))
+  expect(await panel.findByText('MH366')).toBeVisible()
+  expect(panel.queryByRole('button',{name:'管理 MH366'})).toBeNull()
+  list.resolve({...desk,...plan,usedSegments:[segment.id]})
+  fireEvent.click(await panel.findByRole('button',{name:'管理 MH366'}))
+  expect(await screen.findByRole('menuitem',{name:'使用名單'})).toBeVisible()
+  expect(screen.queryByRole('menuitem',{name:'刪除航班'})).toBeNull()
+  expect(officeView).toHaveBeenCalledTimes(2)
+})
+
+it('restores a new segment after conflict without issuing an apply',async()=>{
+  const data={...desk,flightGroups:[],flightSegments:[],usedSegments:[]}
+  const officeView=vi.fn(async({ticketDesk:{action}})=>{
+    if(action==='flightSettings')return {...settings(),flightGroups:[],flightSegments:[]}
+    if(action==='previewFlight')throw {name:'OperationsApiError',status:409}
+    return data
+  })
+  registrationDesk(officeView)
+  fireEvent.click(screen.getByRole('button',{name:'管理航班'}))
+  fireEvent.click(await screen.findByRole('button',{name:'新增回程'}))
+  for(const [label,value] of Object.entries({'航班號碼':'MH366','回程日期':'2027-04-08','回程時間':'14:00'}))
+    fireEvent.change(screen.getByLabelText(label),{target:{value}})
+  fireEvent.click(screen.getByRole('button',{name:'新增航班'}))
+  fireEvent.click(await screen.findByRole('button',{name:'重新載入'}))
+  expect(await screen.findByLabelText('航班號碼')).toHaveValue('MH366')
+  expect(screen.getByLabelText('回程時間')).toHaveValue('14:00')
+  expect(officeView.mock.calls.map(([body])=>body.ticketDesk.action).filter(a=>a.endsWith('Flight'))).toEqual(['previewFlight'])
 })

@@ -6,7 +6,7 @@ import type {WindowProps} from './RegistrationWindows'
 
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
 
-it('locks at 15:00 despite focus, synthetic interactions, reads or another active tab',()=>{
+it('locks at 30:00 despite focus, synthetic interactions, reads or another active tab',()=>{
   vi.useFakeTimers()
   const clock=new OfficeSession()
   const other=new OfficeSession()
@@ -15,6 +15,8 @@ it('locks at 15:00 despite focus, synthetic interactions, reads or another activ
   clock.navigation={key:'test',position:{tab:'住宿'}}
   const stop=clock.observe(change)
   try{
+    vi.advanceTimersByTime(15*60000)
+    expect(clock.visible()).toBe(true)
     vi.advanceTimersByTime(14*60000)
     expect(change).toHaveBeenLastCalledWith('warning')
     window.dispatchEvent(new Event('focus'))

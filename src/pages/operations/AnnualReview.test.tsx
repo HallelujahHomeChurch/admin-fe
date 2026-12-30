@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {expect,it,vi} from 'vitest'
 import {useAuth} from '../../auth/auth-context'
 import {WindowDesk} from './WindowDesk'
@@ -89,12 +89,16 @@ it.each([409,503])('retries a bound roster with a fresh proof and no fallback af
   const first=crypto.randomUUID(),second=crypto.randomUUID()
   challenge.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
   officeView.mockRejectedValueOnce({status})
-  mount()
-  if(status===503){
-    await screen.findByText(/名單暫時無法讀取/)
-    expect(officeView).toHaveBeenCalledOnce()
-    await click('查詢工作名單')
-  }
+  vi.useFakeTimers()
+  try{
+    mount()
+    await act(async()=>vi.advanceTimersByTimeAsync(20))
+    if(status===503){
+      expect(screen.queryByText(/名單暫時無法讀取/)).toBeNull()
+      expect(officeView).toHaveBeenCalledOnce()
+      await act(async()=>vi.advanceTimersByTimeAsync(5500))
+    }
+  }finally{vi.useRealTimers()}
   expect(screen.queryByText('重新查詢基本審核名單')).toBeNull()
   expect(await screen.findByRole('table',{name:'總覽'})).toBeVisible()
   expect(challenge).toHaveBeenCalledTimes(2)

@@ -25,7 +25,7 @@ try {
   })
   const frame=page.locator('.annual-matrix-frame')
   const button=name=>page.getByRole('button',{name,exact:true}).first()
-  for(const width of [320,390,640,641,960,1280]){
+  for(const width of [320,390,640,641,960,1280,1440]){
     const height=width===320?640:844
     await page.setViewportSize({width,height})
     await page.goto(origin)
@@ -36,12 +36,56 @@ try {
       if(auxiliary)await page.goto(origin+'/?'+tab)
       else if(tab!=='總覽')await button(tab).click()
       if(tab==='missing')await button('補件與例外').click()
+      if(tab==='機票'){
+        const trigger=button('管理航班')
+        await button('匯出名單').waitFor()
+        assert.ok(await trigger.isVisible(),width+' flight management before ticket list')
+        const before=await trigger.boundingBox()
+        assert.ok(before.x<(await button('匯出名單').boundingBox()).x)
+        if(width<=640)assert.equal(before.width,44)
+        assert.equal(await trigger.locator('span.annual-tool-label').isVisible(),width>640)
+        await trigger.focus()
+        await trigger.evaluate(el=>el.addEventListener('click',()=>window.openedAt=performance.now(),{once:true}))
+        await page.keyboard.press('Enter')
+        const dialog=page.getByRole('dialog',{name:'管理航班'})
+        await dialog.waitFor()
+        const elapsed=await dialog.evaluate(()=>Math.round(performance.now()-window.openedAt))
+        console.log(width,'flight drawer ms',elapsed)
+        assert.equal(await dialog.count(),1)
+        assert.equal(await dialog.getByText('新增航班').count(),0)
+        const capture=state=>process.env.ANNUAL_SCREENSHOTS&&[390,1280].includes(width)&&page.screenshot({path:process.env.ANNUAL_SCREENSHOTS+'/'+width+'-flight-'+state+'.png'})
+        await capture('loading')
+        await page.evaluate(()=>window.releaseFlights())
+        await dialog.getByText('CI124',{exact:true}).waitFor()
+        assert.equal(await dialog.getByRole('button',{name:'管理 CI124'}).count(),0)
+        assert.doesNotMatch(await dialog.innerText(),/共 0 人/)
+        await capture('settings')
+        await page.evaluate(()=>window.releaseList())
+        await dialog.getByRole('button',{name:'管理 CI124'}).waitFor()
+        await capture('ready')
+        assert.deepEqual(await page.evaluate(()=>window.ticketReads.sort()),['flightSettings','list'])
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({state:'hidden'})
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='管理航班')
+        assert.deepEqual(await trigger.boundingBox(),before)
+      }
       if(!auxiliary)await button(main[tab]).waitFor()
       const size=tab==='review'?10:20
       await frame.locator('tbody tr').nth(size-1).waitFor()
       if(!auxiliary){
         const offset=await frame.locator('.hhc-data-table-frame__body').evaluate(el=>el.scrollLeft)
         assert.equal(offset,0,width+' '+tab+' should open at the first column')
+        const names=frame.locator('tbody .annual-name')
+        assert.equal(await names.first().locator('small').isVisible(),width>640,tab+' unique code')
+        assert.ok(await names.nth(2).locator('small').isVisible(),tab+' same name on another page')
+        if(width<=640){
+          const cell=await names.nth(1).evaluate(el=>[el.parentElement.offsetWidth,el.offsetHeight])
+          assert.deepEqual(cell,[72,44],tab+' four-character name')
+          assert.equal((await frame.locator('thead').boundingBox()).height,45,tab+' mobile header')
+          assert.equal((await frame.locator('footer').boundingBox()).height,49,tab+' mobile footer')
+          const tabs=await page.locator('.annual-tabs').evaluate(el=>[...el.children].map(b=>b.offsetWidth))
+          assert.ok(Math.min(...tabs)>=44&&Math.max(...tabs)-Math.min(...tabs)<=1,tab+' equal tap areas')
+        }
       }
       if(tab==='機票'||tab==='費用'){
         const context=width+' '+tab
@@ -76,7 +120,7 @@ try {
             await body.evaluate(el=>el.scrollLeft=el.scrollWidth)
             const row=frame.locator('tbody tr').first()
             const pinned=await row.locator('td').nth(1).boundingBox()
-            const start=await row.getByRole('button',{name:'開始訂票'}).boundingBox()
+            const start=await row.getByRole('button',{name:'登記機票'}).boundingBox()
             assert.ok(start.x>=pinned.x+pinned.width&&start.x+start.width<=width,context+' reachable past pinned name')
           }
         }
@@ -185,6 +229,18 @@ try {
       await frame.locator('tbody tr').first().waitFor()
       assert.equal(await frame.locator('tbody tr').count(),1,context)
       await jump.selectOption('1')
+    }
+    if([390,1280].includes(width)){
+      await page.goto(origin+'/?recovery')
+      await button('機票').click()
+      await button('管理航班').click()
+      const dialog=page.getByRole('dialog',{name:'管理航班'})
+      await page.evaluate(()=>window.releaseFlights())
+      await dialog.getByText('人數待載入').waitFor()
+      await page.evaluate(()=>window.releaseList())
+      await dialog.getByRole('button',{name:'管理 CI124'}).waitFor()
+      assert.deepEqual(await page.evaluate(()=>window.ticketReads.sort()),['flightSettings','list','list'])
+      if(process.env.ANNUAL_SCREENSHOTS)await page.screenshot({path:process.env.ANNUAL_SCREENSHOTS+'/'+width+'-flight-recovered.png'})
     }
     console.log(width,'passed')
   }

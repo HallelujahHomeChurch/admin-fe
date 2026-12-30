@@ -1,3 +1,4 @@
+import {annualRenewalLead,runAnnualRead,temporaryReadFailure} from './annual-read'
 import {AnnualSearch,AppliedFilters} from './AnnualSearch'
 import {annualPage,annualPageSize as size} from './annual-table-size'
 import {AnnualTable,AnnualTableToolbar} from './AnnualTable'
@@ -6,7 +7,7 @@ import { annualPassportAccess, overseasManagement } from './usePassports'
 import { AnnualLoading, AnnualReturn } from './AnnualControls'
 import { passportDocumentParts, passportName, ticketFields, ticketTable } from './passport-name'
 import { PassportNameRows } from './PassportNameRows'
-import {OfficeClock,useVisibleOffice} from './office-session'
+import {OfficeClock,officeViewLimit,useVisibleOffice} from './office-session'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { TicketTracking } from './TicketTracking'
 import { CloseAssignment, OfficeFollowUp } from './OfficeFollowUp'
@@ -23,7 +24,7 @@ import { classify } from './annual-queue'
 import type { AnnualEvent } from './EditDeadline'
 import './office-sort.css'
 import '../../features/registration/registration.css'
-import {createRegistrationRefresh,registrationRefresh} from '@hallelujahhomechurch/operations-client'
+import {createRegistrationRefresh} from '@hallelujahhomechurch/operations-client'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
@@ -270,8 +271,10 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   useEffect(()=>{
     if(!modern || table?.view!=='roster')return
     const remaining=Date.parse(table.until)-Date.now()
+    // Leave a full read window for a slow projection, without renewing short grants in a loop.
     if(!retryAt&&remaining<=20000)return
-    refresh.schedule('renew',retryAt?Math.max(0,retryAt-Date.now()):remaining-registrationRefresh.renewBeforeMs,signal=>renew(signal))
+    const lead=annualRenewalLead(remaining)
+    refresh.schedule('renew',retryAt?Math.max(0,retryAt-Date.now()):remaining-lead,signal=>renew(signal))
     return ()=>refresh.invalidate('renew')
   },[modern,table,retryAt,refresh])
   useEffect(() => {
@@ -281,7 +284,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
       discard()
       if(modern)setExpired(true)
       else tell('檢視已到期，請重新查詢。')
-    }, Math.min(300000, until - Date.now()))
+    }, Math.min(officeViewLimit, until - Date.now()))
     return () => clearTimeout(timer)
   }, [table, selected, modern])
   const disabled = busy || !issuer
@@ -313,25 +316,26 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
     if(renewing)renewal.current=controller
     const signal=owner?AbortSignal.any([owner,controller.signal]):controller.signal
     try {
-      if(action==='roster')clock?.recordRead()
-      const proofId = await issuer.challenge({...binding,eventId, eventVersion, action}, signal)
-      signal.throwIfAborted()
-      if (!registrationId(proofId) || !visibleOffice()) throw Error()
-      const body = { ...binding,eventId, eventVersion, proofId,...(command?'outcome' in command?{followUp:command}:{booking:command}:{}) }
+      const automatic=modern&&action==='roster'&&!command&&!target&&!preserve&&!canceled
       const peopleOnly=modern&&event?.ticketRegistrationEnabled&&(!event.boundAnnualOffice||event.itineraryEnabled)&&grants.documents&&action==='roster'&&!command&&!link
       const deferEmergency=peopleOnly&&event.emergencyDetailEnabled===true&&event.itineraryEnabled&&event.ticketDeskEnabled
-      const read=(proofId:string)=>api.officeView!({ ...body, proofId, view: action,...(deferEmergency?{deferEmergency:true}:{}),...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{}) }, signal)
-      // A concurrent edit may invalidate a read. Never replay a command or reuse a proof.
-      const response=await read(proofId).catch(async(error:unknown)=>{
-        if(!modern||action!=='roster'||command||target||preserve||canceled||!error||typeof error!=='object'||!('status' in error)||error.status!==409)throw error
-        signal.throwIfAborted()
-        if(!visibleOffice()||document.hidden||waiting('roster'))throw error
-        clock?.recordRead()
-        const fresh=await issuer.challenge({...binding,eventId,eventVersion,action},signal)
-        signal.throwIfAborted()
-        if(!registrationId(fresh)||fresh===proofId||!visibleOffice()||document.hidden)throw error
-        return read(fresh)
-      })
+      const issued=new Set<string>()
+      const read=async(attempt:AbortSignal)=>{
+        if(action==='roster')clock?.recordRead()
+        const proofId=await issuer.challenge({...binding,eventId,eventVersion,action},attempt)
+        attempt.throwIfAborted()
+        if(!registrationId(proofId)||issued.has(proofId)||!visibleOffice())throw Error()
+        issued.add(proofId)
+        return api.officeView!({...binding,eventId,eventVersion,proofId,view:action,
+          ...(command?'outcome' in command?{followUp:command}:{booking:command}:{}),
+          ...(deferEmergency?{deferEmergency:true}:{}),
+          ...(peopleOnly?{itinerary:{action:'people',operationId:crypto.randomUUID()}}:{})},attempt)
+      }
+      const response=automatic?await runAnnualRead(signal,read,{
+        valid:()=>visibleOffice()&&(!renewing||!!table&&Date.parse(table.until)>Date.now()),
+        wait:()=>Math.max(waiting('roster')*1000,issued.size?clock?.nextAutomaticRead()??0:0),
+        limited:e=>stop('roster',e),retryConflict:true,
+      }):await read(signal)
       const result = action==='tickets' ? ticketTable(response) : response
       signal.throwIfAborted()
       if (result.view !== action || result.eventId !== eventId || result.eventVersion !== eventVersion ||
@@ -397,10 +401,9 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
       if (!signal.aborted) {
         const status=error&&typeof error==='object'&&'status' in error?error.status:undefined
         if(modern&&(status===401||status===403))return revoke()
-        const temporary=status===503 || error instanceof Error && error.name==='TimeoutError'
+        const temporary=temporaryReadFailure(error)
         if(renewing && (temporary||status===429) && table && Date.parse(table.until)>Date.now()){
-          if(!stop(action,error))tell(tr('更新暫時失敗，目前名單僅在原期限內可用。'))
-          if(!retryAt||status===429)retryRenewal(Date.now()+Math.max(5000,waiting('roster')*1000))
+          tell(tr('更新暫時失敗，目前名單僅在原期限內可用。'))
           return
         }
         clear()
@@ -593,7 +596,14 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   }}>{tr('匯出名單')}</Button>
   const exportDialog=fallbackExportOpen&&rosterWorkbook&&<AnnualWorkbookDialog workbook={rosterWorkbook} close={()=>setFallbackExportOpen(false)}/>
   if(workbookOnly)return <><div className="toolbar-actions">{exportButton}</div>{exportDialog}</>
-  if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
+  if(modern && !table && (opening||busy) && !entry && !selected && !booking){
+    const seconds=waiting('roster')
+    if(seconds && busy && !expired)return <AdminSectionCard>
+      <p role="status">{tr('名單將於{0} 秒後自動重試。',String(seconds))}</p>
+      {fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}
+    </AdminSectionCard>
+    return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
+  }
   if(modern&&!table&&expired)return <AdminSectionCard title={tr('檢視已到期')}>
     {cooldown}
     <Button isDisabled={disabled||!!waiting('roster')} onPress={()=>run('roster')}>{tr('重新整理')}</Button>
@@ -610,7 +620,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
         overseas={management}
         position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
         itinerary={event.boundAnnualOffice||event.itineraryEnabled&&(event.globalAdmin||event.eventAdmin)?{api,event}:undefined}
-        ticketDesk={event.ticketDeskEnabled&&(!event.boundAnnualOffice||grants.documents)&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk intent={intent}
+        ticketDesk={event.ticketDeskEnabled&&(!event.boundAnnualOffice||grants.documents)&&(event.globalAdmin||event.eventAdmin)?(close,person,focusCode,onChange,intent)=><TicketDesk officeUntil={table.until} intent={intent}
           recheckRow={grants.documents?(code)=>{
             if(Date.parse(table.until)<=Date.now())return
             const matches=table.rows.filter(r=>r[0]===code)
@@ -646,7 +656,7 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
         }}/>
     </div>
   }
-  return <><AdminSectionCard title={tr(modern?entry?'核對報名資料':selected?'核對護照':table?.view==='missing'?'補件與例外':'報名作業':'正式報名表格')} description={tr("工作時自動確認權限，閒置 15 分鐘後隱藏資料。")}>
+  return <><AdminSectionCard title={tr(modern?entry?'核對報名資料':selected?'核對護照':table?.view==='missing'?'補件與例外':'報名作業':'正式報名表格')} description={tr("工作時自動確認權限，閒置 30 分鐘後隱藏資料。")}>
     <div className="registration-office sentry-block" data-sentry-block="">
       {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>{tr("返回工作名單")}</Button>}
       {entry && table ? <WindowApplication canViewOverseas={canViewOverseas} binding={binding} api={api} table={table} entryId={entry.id} selectedCode={modern?entry.code:undefined}

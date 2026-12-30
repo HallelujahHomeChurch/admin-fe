@@ -127,10 +127,13 @@
 
 }
 @media(max-width:640px){
-  .annual-secondary-code,.annual-window .annual-fee-repeat{display:none}
+  .workspace:has(.annual-window .person-grid){padding-top:0}
+  .annual-window:has(.person-grid) :is(.annual-people .annual-query,.annual-fee-toolbar .fee-find):has(.annual-find){padding-block:8px;min-height:60px}
+  .annual-secondary-code,.annual-window .person-grid .annual-secondary-code,.annual-window .annual-fee-repeat{display:none}
+  .annual-window .person-grid .annual-name{width:100%}
   .annual-window .person-grid:not(.annual-ticket-grid) :is(th,td):first-child,
   .annual-window .person-grid.annual-ticket-grid :is(th,td):nth-child(2),
-  .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){width:6rem;min-width:6rem;max-width:6rem;overflow-wrap:anywhere}
+  .annual-window .annual-fee-matrix :is(thead th:first-child,tbody th:first-child){width:72px;min-width:72px;max-width:72px;overflow-wrap:anywhere}
   .annual-window .person-grid .data-table tbody td{padding-block:1px}
   .annual-window .annual-fees .fee-steps:has([aria-current]){display:flex;padding:0;gap:0;background:none}
   .annual-window .fee-steps:has([aria-current]) li:not([aria-current]),.annual-window .fee-steps li[aria-current]::after{display:none}

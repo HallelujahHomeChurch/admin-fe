@@ -12,7 +12,7 @@ import {passportDisplay, passportLabels} from './passport-status'
 import {StatusBadge} from '../../components/StatusBadge'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {EmergencyContact} from './EmergencyContact'
-import {type DeskAction,AnnualLoading,AnnualMore,AnnualUpdating} from './AnnualControls'
+import {type DeskAction,AnnualCellLoading,AnnualLoading,AnnualMore,AnnualUpdating} from './AnnualControls'
 import {AnnualStaySummary} from './AnnualStaySummary'
 import {annualRoomManagement} from './annual-room-feature'
 import {canRejectStay} from './annual-stay'
@@ -108,7 +108,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     setResume(undefined)
     change(emptyNote)
   },revoked)
-  const {statuses:balances,loading:balancesLoading}=useRosterBalancesState(table,tab==='名單')
+  const {statuses:balances,loading:balancesLoading,retry:retryBalances}=useRosterBalancesState(table,tab==='名單')
   const [compact,setCompact]=useState(()=>window.matchMedia?.('(max-width: 640px)').matches??false)
   const [ticketActions,setTicketActions]=useState<DeskAction[]>([])
   useLayoutEffect(()=>{
@@ -480,7 +480,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
           const progress=tickets&&k==='機票'
           const label=tr(progress?'登記狀態':k)
           const options=k==='家園'?homeOptions:progress?Object.values(progressLabels):Array.from(new Set(people.map(p=>p.cells[k]).filter(Boolean)))
-          return <Select key={k} hideLabel label={label} selectedKey={filters[k]||'__all__'}
+          return <Select key={k} hideLabel isDisabled={k==='護照'?!docs.complete:k!=='家園'&&incomplete} label={label} selectedKey={filters[k]||'__all__'}
             onSelectionChange={v=>apply(k,v==='__all__'?'':v)}
             items={[{id:'__all__',label:k==='家園'?tr('全部家園'):label},...options.map(v=>{
               if(progress&&!incomplete)return {id:v,label:tr(v)+' ('+ticketMatches.filter(p=>p.cells.機票===v).length+')'}
@@ -520,6 +520,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       <Button variant="ghost" size="sm" isDisabled={busy} onPress={()=>select([])}>{tr('清除選取')}</Button>
     </div>}
     {docs.message}
+    {retryBalances&&<p role="alert">{tr('無法載入費用狀態。')} <Button variant="ghost" onPress={retryBalances}>{tr('重新載入')}</Button></p>}
     {(service.error||notice)&&<p role="alert">{tr(service.error||notice)} <Button variant="ghost" onPress={()=>{tell('');void service.reload()}}>{tr('重新載入')}</Button></p>}
     {loadingTable?<AnnualLoading/>:<AnnualTable empty={!incomplete&&!rows.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>} grid={grid} tabIndex={-1} aria-label={tr(tickets?'機票':'總覽')} frameClass={'person-grid'+(tickets?' annual-ticket-grid':'')} footer={<AnnualPagination page={current} totalPages={pages} countLabel={docs.loading||pendingTrips||ticketDeskLoading||balancesLoading?<AnnualUpdating/>:!docs.complete?'—':`${results.length} ${tr('人')}`} onPageChange={go}/>}>
         <thead><tr>{tickets&&<th scope="col" data-sort-excluded="action"><Checkbox disabled={busy||incomplete} aria-label={tr('全選本頁')} checked={!!rows.length&&rows.every(p=>checked.includes(p.id))} onChange={e=>select(e.target.checked?[...new Set([...checked,...rows.map(p=>p.id)])]:checked.filter(id=>!rows.some(p=>p.id===id)))}/></th>}
@@ -538,7 +539,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
                 verify(()=>{choose(tickets?'機票':'個人');inspect(p.id)})
               }}>{p.name}<small className={simple?'annual-secondary-code':undefined}>{p.code}</small></button>:
               k==='報名'?<StatusBadge tone={waiting(p)?'warning':'neutral'}>{tr(p.cells.報名)}{!p.row&&' · '+p.doc?.GroupLabel}</StatusBadge>:
-              ((k.startsWith('護照')&&!docs.complete&&!p.doc)||(k==='費用'&&balancesLoading)||(!p.trip&&pendingTrips&&columns.includes(k)&&!k.startsWith('護照')))?'—':
+              ((k.startsWith('護照')&&docs.loading&&!p.doc)||(k==='費用'&&balancesLoading)||(!p.trip&&pendingTrips&&columns.includes(k)&&!k.startsWith('護照')))?<AnnualCellLoading/>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
               k==='護照英文姓名'?<span className="annual-copy-cell">{p.english||'—'}{p.english&&<CopyField value={p.english} label="複製護照英文姓名"/>}</span>:
               tickets&&k==='付款人'?renderPayerCell(p):

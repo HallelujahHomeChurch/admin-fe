@@ -1,3 +1,4 @@
+import {runAnnualRead} from '../annual-read'
 import {useAnnualSession} from '../office-session'
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -134,10 +135,11 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
     return ()=>clearTimeout(timer)
   },[names,removeNames])
   useLayoutEffect(()=>{
-    if (cooling()) {fail('查詢次數較多，請稍後再試。'); return}
     const owner=new AbortController()
-    const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(15000)])
-    readScopes(api,signal,office).then(async items=>{
+    const signal=owner.signal
+    runAnnualRead(signal,readSignal=>readScopes(api,readSignal,office),{
+      wait:()=>cooling()*1000,limited,
+    }).then(async items=>{
       if (signal.aborted || document.hidden) return
       if (source && office && !items.some(s=>sameAccess(source,s))) {
         removeNames(); clearFeeDraft(memory)
@@ -147,7 +149,7 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
       // Fees opened from the overview or after suspension have no desk context.
       // Match fresh authority and version before choosing the ticket workflow.
       if(office&&items.some(item=>!selected.deskEvent||!sameAccess(selected.deskEvent,item))){
-        const summary=await api.query({},signal)
+        const summary=await runAnnualRead(signal,s=>api.query({},s),{wait:()=>cooling()*1000,limited})
         if(signal.aborted||document.hidden)return
         setDesks(summary.rows.filter(row=>items.some(item=>sameAccess(row,item))))
       }
@@ -156,7 +158,6 @@ export function FeeWorkspace({selected, ...access}:Access & {selected:Selection}
       if (owner.signal.aborted) return
       removeNames()
       if ([400,401,403,404,409,410,422].includes(registrationFailureStatus(reason))) clearFeeDraft(memory)
-      limited(reason)
       fail([401,403].includes(registrationFailureStatus(reason))
         ? '目前沒有本場費用權限。' : '無法確認費用場次，請重新查詢或確認服務已支援年會費用。')
     })
@@ -223,6 +224,7 @@ function LedgerSession({resume,rememberPosition,deskEvent,client,api,scope,grant
   const {waiting,stop}=useOfficeCooldown()
   const delay=waiting('fees')
   const [error,fail]=useState('')
+  const cooling=useEffectEvent(()=>waiting('fees'))
   const limited=useEffectEvent((error:unknown)=>stop('fees',error))
   const [message,tell]=useState('')
   const [revision,refresh]=useState(0)
@@ -278,8 +280,10 @@ function LedgerSession({resume,rememberPosition,deskEvent,client,api,scope,grant
   useLayoutEffect(()=>{
     const controller=new AbortController()
     owner.current=controller
-    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
-    ledger(client,scope,signal,undefined,office?api:undefined).then(result=>{
+    const signal=controller.signal
+    runAnnualRead(signal,readSignal=>ledger(client,scope,readSignal,undefined,office?api:undefined),{
+      valid:()=>active(scope.expiresAt),wait:()=>cooling()*1000,limited,
+    }).then(result=>{
       if (signal.aborted || document.hidden) return
       const {eventId,eventVersion,authorityId,assignmentId}=scope
       if(memory.expired){memory.expired=false;tell('費用暫存已到期，請重新輸入。')}
@@ -300,7 +304,6 @@ function LedgerSession({resume,rememberPosition,deskEvent,client,api,scope,grant
       if ([400,401,403,404,409,410,422].includes(status)) clearFeeDraft(memory)
       restrict(status!==409 && status!==422)
       removeNames()
-      limited(reason)
       fail([401,403,404,410].includes(registrationFailureStatus(reason))?'目前沒有本場費用權限。':'無法核對最新費用，請重新查詢。')
     }).finally(()=>{if (owner.current===controller) owner.current=null})
     return ()=>{controller.abort();owner.current?.abort()}

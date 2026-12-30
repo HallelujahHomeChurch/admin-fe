@@ -9,7 +9,8 @@
 .annual-people .ticket-desk .ticket-work{min-width:0;padding:0}
 .annual-people .ticket-work>.toolbar-actions{justify-content:flex-end;flex-wrap:wrap}
 .annual-ticket-tools-slot{display:contents}
-.annual-flight-anchor{display:none}
+.annual-ticket-tools-slot:empty{display:block;width:6rem}
+@media(max-width:640px){.annual-ticket-tools-slot:empty{width:44px}}
 .annual-bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin-bottom:10px;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-primary-soft)}
 .annual-bulk-bar details[open]{max-height:16rem;overflow:auto;max-width:100%}
 .annual-bulk-bar summary{cursor:pointer}
@@ -39,6 +40,11 @@
 .studio-modal .hhc-dialog__body{min-height:0;overflow:auto;overscroll-behavior:contain}
 .admin-content:has(.annual-window--header-integrated){grid-template-columns:minmax(0,1fr)}
 .admin-header-center .annual-header-tabs .annual-tabs{justify-content:safe center}
+@media(max-width:640px){
+  .admin-header-center .annual-header-tabs .annual-tabs{gap:0}
+  .admin-header-center .annual-header-tabs .annual-tabs button{flex:1 0 auto;justify-content:center}
+  .admin-header-center .annual-header-tabs .annual-tabs button[aria-current]{color:var(--admin-primary-text);background:var(--admin-primary-soft);font-weight:700}
+}
 @media(max-width:374px){
   .admin-header-center .annual-header-tabs .annual-tabs:lang(en){gap:6px}
   .admin-header-center .annual-header-tabs .annual-tabs:lang(en) button{font-size:.875rem}
