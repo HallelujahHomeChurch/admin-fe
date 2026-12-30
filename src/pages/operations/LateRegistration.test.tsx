@@ -1,5 +1,5 @@
 import {createRegistrationWindowsClient} from '@hallelujahhomechurch/operations-client'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { LateRegistration } from './LateRegistration'
 
@@ -48,6 +48,7 @@ it('clears private results on loss of access',async()=>{
  fireEvent.click(button('撤回'))
  fireEvent.click(button('確認撤回'))
  await screen.findByRole('alert')
+ await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('heading')))
  expect(screen.queryByText('測試會員')).toBeNull()
 })
 

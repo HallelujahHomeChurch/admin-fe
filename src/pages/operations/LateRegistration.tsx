@@ -43,7 +43,16 @@ export function LateRegistration({api,event,discard,jump}:Props) {
   const [error,fail]=useState('')
   const [busy,working]=useState(false)
   const pending=useRef<AbortController|null>(null)
+  const heading=useRef<HTMLHeadingElement>(null)
   useSettingsRequest(busy)
+  useEffect(()=>{
+    if(!open||busy)return
+    // The drawer releases its inert state after the request finishes.
+    const frame=requestAnimationFrame(()=>{
+      if(document.activeElement===document.body&&!document.hidden)heading.current?.focus()
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[open,busy,mode,rows,member,error])
   useEffect(()=>()=>pending.current?.abort(),[])
   function edit(next:typeof mode,target?:Candidate) {
     setMode(next);select(target);setEmail('');setDate('');setTime('');fail('');notify('')
@@ -121,7 +130,7 @@ export function LateRegistration({api,event,discard,jump}:Props) {
   return <div className="sentry-block annual-late-registration" data-sentry-block="">
     <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run(list())}>{open?tr('收起補報名'):tr('指定會員補報名')}</Button>
     {open&&<section className="annual-edit-deadline" aria-busy={busy} aria-label={tr('指定會員補報名')}>
-      <h4>{event.title} · {tr('指定會員補報名')}</h4>
+      <h4 ref={heading} tabIndex={-1}>{event.title} · {tr('指定會員補報名')}</h4>
       <p>{tr('可依一般規則攜帶家屬。其他期限不變，不保留名額。')}</p>
       {error&&<p role="alert">{error}</p>}
       {message&&<p role="status">{message}</p>}
