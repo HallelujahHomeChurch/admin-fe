@@ -1,13 +1,10 @@
 import {carriers} from './flight-options'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PlaneLanding, PlaneTakeoff, Plus, Plane, Ellipsis } from 'lucide-react'
-import { changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
+import { itinerary,flightBasis,flightFields,changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
 import { Button, Input, Menu } from '@hallelujahhomechurch/ui'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState } from 'react'
-
-const flightFields={outRoute:'去程航線',outDate:'去程日期',outTime:'去程時間',outZone:'去程時區',outFlight:'去程航班',backRoute:'回程航線',backDate:'回程日期',backTime:'回程時間',backZone:'回程時區',backFlight:'回程航班'}
-
 export function Airline({number,name}:{number?:string;name?:string}){
   const tr=useStaffCopy()
   const code=number?.trim().toUpperCase().match(/^([A-Z0-9]{2})\s*\d/)?.[1]
@@ -32,11 +29,35 @@ export function FlightLegs({flight}:{flight:Record<string,string>}){
   })}</>
 }
 
-export function TicketFlights({groups,rows,preview,panel,busy}:{panel?:boolean;busy?:boolean;groups:GroupFlight[];rows:{flightGroup?:GroupFlight}[];preview:(change:FlightChange)=>void}){
+type FlightRows={flightGroup?:GroupFlight;flightLocked?:boolean}[]
+export function TicketFlights({busy,groups,rows,preview,panel,draft,revision}:{busy?:boolean;revision?:string;panel?:boolean;draft?:FlightChange;groups:GroupFlight[];rows?:FlightRows;preview?:(change:FlightChange)=>void}){
   const tr=useStaffCopy()
-  const [editing,edit]=useState<GroupFlight|null|undefined>(panel&&!groups.length?null:undefined)
-  const used = new Set(rows.map(row=>row.flightGroup?.id))
-  const form=editing!==undefined&&<FlightForm key={editing?.id??'new'} panel={panel} editing={editing} groups={groups} preview={preview} cancel={()=>edit(undefined)}/>
+  const [editing,edit]=useState<GroupFlight|null|undefined>(()=>{
+    if(draft?.kind==='upsert'&&draft.flight&&draft.name){
+      const target=groups.find(g=>g.id===draft.id)
+      if(target||!draft.id)return {id:draft.id??'',version:target?.version??'',default:!!target?.default,name:draft.name,flight:draft.flight}
+    }
+    return panel&&!groups.length?null:undefined
+  })
+  const used=new Set(rows?.map(row=>row.flightGroup?.id))
+  const counts=new Map<string,{group:GroupFlight;people:number;locked:number}>()
+  const key=(g:GroupFlight)=>g.id+'/'+g.version
+  for(const row of rows??[]){
+    const group=row.flightGroup
+    if(!group)continue
+    const item=counts.get(key(group))??{group,people:0,locked:0}
+    item.people++
+    if(row.flightLocked)item.locked++
+    counts.set(key(group),item)
+  }
+  const active=new Set(groups.map(key))
+  const archived=Array.from(counts.values()).filter(({group})=>!active.has(key(group)))
+  function count(group:GroupFlight){
+    if(!rows)return tr('人數待載入')
+    const item=counts.get(key(group))
+    return tr('共 {0} 人，已鎖定 {1} 人',item?.people??0,item?.locked??0)
+  }
+  const form=editing!==undefined&&<FlightForm panel={panel} revision={revision} key={editing?.id??'new'} editing={editing} groups={groups} preview={preview} cancel={()=>edit(undefined)}/>
   if(panel&&form)return <div className="annual-flight-manager">{form}</div>
   const content=<>
     <div className="flight-list-heading">
@@ -55,12 +76,17 @@ export function TicketFlights({groups,rows,preview,panel,busy}:{panel?:boolean;b
           <Button size="sm" variant="ghost" onPress={()=>edit(group)}>{tr('編輯')}</Button>
           {!!items.length&&<Menu label={menuLabel} items={items} onAction={key=>{
             const item=items.find(entry=>entry.id===key)
-            if(item&&!item.isDisabled)preview({kind:item.id,id:group.id})
-          }} trigger={<Button variant="ghost" isDisabled={busy} aria-label={menuLabel}><Ellipsis size={18} aria-hidden/></Button>}/>}
+            if(item&&!item.isDisabled)preview?.({kind:item.id,id:group.id})
+          }} trigger={<Button variant="ghost" isDisabled={busy||!preview} aria-label={menuLabel}><Ellipsis size={18} aria-hidden/></Button>}/>}
         </div>
+        {panel&&<span>{count(group)}</span>}
         <FlightLegs flight={group.flight}/>
       </section>
     })}
+    {archived.length>0&&<details>
+      <summary>{tr('已封存的航班版本')} · {archived.length}</summary>
+      {archived.map(({group})=><p key={key(group)}>{group.name} · v{group.version.slice(0,8)} · {itinerary(group.flight)} · {count(group)}</p>)}
+    </details>}
     {form}
   </>
   if(panel)return <div className="annual-flight-manager">{content}</div>
@@ -79,8 +105,13 @@ function flightName(data:FormData){
 
 function focusTitle(node:HTMLElement|null){node?.focus()}
 
-function FlightForm({editing,groups,preview,cancel,panel}:{panel?:boolean;editing:GroupFlight|null;groups:GroupFlight[];preview:(change:FlightChange)=>void;cancel:()=>void}){
+function FlightForm({editing,groups,preview,cancel,revision,panel}:{panel?:boolean;revision?:string;editing:GroupFlight|null;groups:GroupFlight[];preview?:(change:FlightChange)=>void;cancel:()=>void}){
   const tr=useStaffCopy()
+  const [basis,review]=useState(()=>flightBasis(groups))
+  const [seen,accept]=useState(revision)
+  if(revision&&!seen)accept(revision)
+  const changed=basis!==flightBasis(groups)||!!seen&&seen!==revision
+  const removed=!!editing?.id&&!groups.some(g=>g.id===editing.id)
   const [custom,setCustom]=useState(!!editing)
   const [label,setLabel]=useState('')
   const [error,fail]=useState('')
@@ -89,6 +120,8 @@ function FlightForm({editing,groups,preview,cancel,panel}:{panel?:boolean;editin
       setLabel(flightName(new FormData(e.currentTarget)))
     }} onSubmit={e=>{
       e.preventDefault()
+      if(!preview||removed)return
+      if(changed){review(flightBasis(groups));accept(revision);return}
       const data=new FormData(e.currentTarget)
       const field=(key:string)=>String(data.get(key)??'').trim()
       const name=editing?field('flightGroupLabel'):flightName(data)
@@ -97,7 +130,7 @@ function FlightForm({editing,groups,preview,cancel,panel}:{panel?:boolean;editin
         fail('請填寫未重複的組別名稱，最多 48 字。')
         return
       }
-      preview({kind:'upsert',id:editing?.id,name,flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
+      preview({kind:'upsert',id:editing?.id||undefined,name,flight:Object.fromEntries(Object.keys(flightFields).map(k=>[k,field(k)]))})
     }}>
       <strong tabIndex={-1} ref={focusTitle}>{editing?tr('編輯航班')+' · '+editing.name:tr('新增航班')}</strong>
       <div className="flight-name">
@@ -109,9 +142,10 @@ function FlightForm({editing,groups,preview,cancel,panel}:{panel?:boolean;editin
         <FlightInputs leg={leg} flight={editing?.flight}/>
       </fieldset>)}
       <FlightZones/>
+      {(changed||removed)&&<p role="alert">{tr('航班設定已變更，請核對最新版後重新預覽。')} {groups.map(g=>g.name+' · '+itinerary(g.flight)).join('、')}</p>}
       {error&&<p role="alert">{tr(error)}</p>}
       <footer><Button variant="ghost" type="button" onPress={cancel}>{tr('取消')}</Button>
-      <Button type="submit">{tr(panel&&!editing&&groups.length?'新增航班':'預覽異動')}</Button></footer>
+      <Button type="submit" isDisabled={!preview||removed}>{tr(changed?'返回核對':panel&&!editing&&groups.length?'新增航班':'預覽異動')}</Button></footer>
     </form>
 }
 

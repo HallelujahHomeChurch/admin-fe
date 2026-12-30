@@ -1,3 +1,4 @@
+import {runAnnualRead} from './annual-read'
 import type {useAuth} from '../../auth/auth-context'
 import type {AnnualEvent} from './annual-deadlines'
 import {useLayoutEffect, useEffectEvent, useRef, useState} from 'react'
@@ -8,7 +9,7 @@ import type {AdminApi} from '../../lib/api'
 import {useStaffCopy} from '../../preferences/staff-copy'
 import {registrationId} from './registration-receipts'
 import {onlyPhotoMissing, passportStatus, usePassportRows, type PassportStatus} from './passport-status'
-import {useVisibleOffice} from './office-session'
+import {officeViewLimit,useVisibleOffice} from './office-session'
 import {passportNameParts, type PassportNameParts} from './passport-name'
 
 export function annualPassportAccess(api: ReturnType<typeof useAuth>['api'], event: AnnualEvent) {
@@ -112,7 +113,7 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
   const [generation,advance] = useState(0)
   useLayoutEffect(()=>{
     if(!loaded||!keepVisible)return
-    const timer=setTimeout(()=>show(undefined),Math.min(120000,Date.parse(loaded.table.until)-Date.now()))
+    const timer=setTimeout(()=>show(undefined),Math.min(officeViewLimit,Date.parse(loaded.table.until)-Date.now()))
     return ()=>clearTimeout(timer)
   },[loaded,keepVisible])
   const [notice, tell] = useState('')
@@ -128,10 +129,9 @@ export function useAnnualRoster(access: PassportAccess | undefined, table: Offic
     tell('')
     try {
       const next = summaries(
-        await api.overseas(
-          {Action: 'passportList', Event: event, Version: version, Assignment: assignment},
-          request.signal,
-        ),
+        await runAnnualRead(request.signal,signal=>api.overseas(
+          {Action: 'passportList', Event: event, Version: version, Assignment: assignment},signal,
+        ),{valid:()=>visible()&&Date.parse(table.until)>Date.now()}),
       )
       if (request.signal.aborted || !visible()) return
       if(!(Date.parse(table.until)>Date.now()))return

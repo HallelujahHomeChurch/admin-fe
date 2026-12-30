@@ -686,7 +686,8 @@ assignment never becomes valid when the person is added again. Opening the basic
 desk after a rejected sensitive operation requires a separate request. Only retry deadlines are shared across tabs. Failed proof requests and
 writes require an explicit retry or result check. A visible active roster
 requests a new proof before expiry, without extending the original grant.
-The annual workspace warns after 14 minutes of inactivity and locks at 15.
+The annual workspace warns after 29 minutes of inactivity and locks at 30.
+Roster and ticket views last up to 10 minutes, subject to earlier server deadlines.
 The tab clock includes time in the background and during sleep. On return,
 fresh authority and version checks precede restoration of temporary
 navigation or eligible form fields. No passport or confirmation is saved. The server must bind

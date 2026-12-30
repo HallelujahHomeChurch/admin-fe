@@ -153,11 +153,11 @@ function RegistrationSession(props: Session) {
   }, [memory,feeMemory,draftStore,workbookOAuth])
   if (hidden) return state !== 'locked' && typeof route.current === 'object' && clock.navigation && !feeMemory.location
     ? <OfficeClock.Provider value={clock}><AnnualReturn/></OfficeClock.Provider> : null
-  if(state==='locked')return <AdminSectionCard title={tr('閒置已滿 15 分鐘，已隱藏資料並清除暫存。')}>
+  if(state==='locked')return <AdminSectionCard title={tr('閒置已滿 30 分鐘，已隱藏資料並清除暫存。')}>
     <Button onPress={()=>{clock.restart();setRevision(n=>n+1)}}>{tr('重新確認權限')}</Button>
   </AdminSectionCard>
   return <OfficeClock.Provider value={clock}>
-    {state==='warning' && <p role="alert">{tr('已閒置 14 分鐘，請操作畫面以繼續工作。')}</p>}
+    {state==='warning' && <p role="alert">{tr('已閒置 29 分鐘，請操作畫面以繼續工作。')}</p>}
     <AnnualWorkbookOAuthContext.Provider value={workbookOAuth}><DraftContext.Provider value={draftStore}><OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={!returned && revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider></DraftContext.Provider></AnnualWorkbookOAuthContext.Provider></OfficeClock.Provider>

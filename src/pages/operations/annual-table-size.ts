@@ -11,15 +11,20 @@ export function fitAnnualTable(table:HTMLElement|null, onCompactChange?:(compact
     const top=frame.getBoundingClientRect().top+(workspace?.scrollTop??window.scrollY)
     const footer=frame.offsetHeight-body.offsetHeight
     const bottom=workspace?parseFloat(getComputedStyle(workspace).paddingBottom):16
-    frame.style.setProperty('--annual-offset',Math.ceil(top+footer+bottom+2)+'px')
+    const offset=Math.ceil(top+footer+bottom+2)+'px'
+    if(frame.style.getPropertyValue('--annual-offset')!==offset)frame.style.setProperty('--annual-offset',offset)
   }
-  const observer=new ResizeObserver(fit)
+  let pending=0
+  const observer=new ResizeObserver(()=>{
+    cancelAnimationFrame(pending)
+    pending=requestAnimationFrame(fit)
+  })
   observer.observe(page)
   observer.observe(frame)
   observer.observe(body)
   window.addEventListener('resize',fit)
   fit()
-  return ()=>{observer.disconnect();window.removeEventListener('resize',fit)}
+  return ()=>{observer.disconnect();cancelAnimationFrame(pending);window.removeEventListener('resize',fit)}
 }
 
 export const annualPageSize = 20

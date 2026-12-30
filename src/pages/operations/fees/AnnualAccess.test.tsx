@@ -211,16 +211,17 @@ it('hides an expired name and search without resetting the open editor',async()=
   expect(screen.queryByLabelText(/已核對本場報名名單/)).toBeNull()
   expect(screen.getByLabelText('代墊人代號')).toHaveValue('P-0011')
 })
-it('prevents a second challenge until Retry-After elapses without automatic writes',async()=>{
-  const {challenge}=setup({assigned:true})
-  challenge.mockRejectedValueOnce({status:429,retryAfter:'2'})
-  await screen.findByText(/2 秒後再試/)
-  expect(await button('查詢工作名單')).toBeDisabled()
-  await waitFor(()=>expect(screen.getByRole('button',{name:'查詢工作名單'})).toBeEnabled(),{timeout:3300})
+it('waits for Retry-After and resumes the roster once without manual retries or writes',async()=>{
+  const {challenge,decide}=setup({assigned:true})
+  let retryAt=0
+  challenge.mockImplementationOnce(async()=>{retryAt=Date.now()+2000;throw {status:429,retryAfter:'2'}})
+    .mockImplementationOnce(async()=>{expect(Date.now()).toBeGreaterThanOrEqual(retryAt);return crypto.randomUUID()})
+  await screen.findByText(/秒後自動重試/)
+  expect(screen.queryByRole('button',{name:'查詢工作名單'})).toBeNull()
   expect(challenge).toHaveBeenCalledTimes(1)
-  await click('查詢工作名單')
-  await screen.findByRole('navigation',{name:'報名作業'})
+  await screen.findByRole('navigation',{name:'報名作業'},{timeout:5000})
   expect(challenge).toHaveBeenCalledTimes(2)
+  expect(decide).not.toHaveBeenCalled()
 })
 it('returns to 訂票 from multiple legs and restores draft only on the original ledger',async()=>{
   const {decide,challenge}=setup({assigned:true})
@@ -293,7 +294,7 @@ it.each([true,false])('keeps an independent code-only entry after roster throttl
   const {challenge}=setup({assigned:true})
   if(limited) {
     challenge.mockRejectedValueOnce({status:429,retryAfter:'30'})
-    await screen.findByText(/30 秒後再試/)
+    await screen.findByText(/秒後自動重試/)
   } else {
     await screen.findByRole('navigation',{name:'報名作業'})
     fireEvent.click(screen.getByRole('button',{name:'更多'}))
@@ -776,4 +777,20 @@ it('loads a bound read-only preview for a reversal and refuses a stale result',a
   expect(query.mock.calls.some(([q])=>q.previewVoid==='T-0001'&&q.authorityId===office.authorityId&&q.office===true&&!q.command&&!q.operationId)).toBe(true)
   expect(dlg.getByRole('button',{name:'確認沖銷'})).toBeDisabled()
   expect(decide).not.toHaveBeenCalled()
+})
+
+it('retries just the missing roster balances',async()=>{
+  const {query,officeView,legacy}=setup()
+  const read=query.getMockImplementation()!
+  let failed=false
+  query.mockImplementation(async body=>{
+    if(body.annualSettlement&&body.eventId&&!failed){failed=true;throw Error('unavailable')}
+    return read(body)
+  })
+  const alert=await screen.findByText(/無法載入費用狀態/)
+  const calls=officeView.mock.calls.length
+  fireEvent.click(within(alert).getByRole('button',{name:'重新載入'}))
+  expect(await screen.findByText('待退款')).toBeVisible()
+  expect(officeView).toHaveBeenCalledTimes(calls)
+  expect(legacy).not.toHaveBeenCalled()
 })

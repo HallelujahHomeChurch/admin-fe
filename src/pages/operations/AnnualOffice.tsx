@@ -148,7 +148,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
   const journeys=tickets&&itinerary&&itineraryFilter!=='office'
   const journal=useTicketPurchases(tickets&&!journeys || !!(person?.booked&&!person.issued),table,verify)
   const purchase=tickets?journal:undefined
-  const {statuses:balances,loading:balancesLoading}=useRosterBalancesState(table,overview)
+  const {statuses:balances,loading:balancesLoading,retry:retryBalances}=useRosterBalancesState(table,overview)
   const payment=person && journal?.paymentState(person.code)
   const canRelease=payment!=='unknown' && payment!=='outstanding'
   const list=people.filter(p=>rooms?!p.closed&&p.stay&&['已核准','取消待審'].includes(p.row[2]):tickets?
@@ -452,6 +452,7 @@ function LegacyAnnualOffice({table,itinerary,passports,overseas,ticketDesk,reloa
     {rooms&&<div className="toolbar-actions"><Button variant="secondary" onPress={()=>{remember();reviewRooms()}}>{tr("同房審核")}</Button>{allocation&&<Button onPress={()=>open('allocate')}>{tr("安排房間")}</Button>}</div>}
 </div>}
     {overview&&!person&&!guest&&documentsList.message}
+    {retryBalances&&<p role="alert">{tr('無法載入費用狀態。')} <Button variant="ghost" onPress={retryBalances}>{tr('重新載入')}</Button></p>}
     <AnnualTableToolbar actions={overview&&<>
       {overseas&&<OverseasLinks {...overseas}/>}
       {canExport&&<Button variant="secondary" aria-haspopup="dialog" aria-label={tr('匯出名單')} onPress={()=>open('export')}><Download size={16} aria-hidden/><span className="annual-tool-label">{tr('匯出名單')}</span></Button>}
