@@ -40,7 +40,21 @@
  .annual-shortcuts{gap:.1rem}
  .annual-shortcuts button{padding:.34rem .42rem}
 }
-.annual-settings{display:grid;gap:.5rem;color:var(--color-ink);overflow-wrap:anywhere}
+@media (min-width:641px){
+ .hhc-modal--drawer-right:has(.annual-settings){width:480px;max-width:100%}
+}
+.annual-late-registration .annual-edit-deadline{grid-template-columns:minmax(0,1fr);padding-top:14px}
+.annual-late-registration .toolbar-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;justify-content:flex-start}
+.annual-late-registration .toolbar-actions:has([aria-pressed]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.annual-late-registration .toolbar-actions [aria-pressed]{padding-inline:6px;text-wrap:balance}
+.annual-late-registration .toolbar-actions [aria-pressed=true]{background:var(--color-teal-soft);color:var(--color-teal);border-color:var(--color-teal)}
+.annual-late-registration .toolbar-actions button{white-space:normal;min-width:0;height:auto}
+.annual-late-registration .toolbar-actions .operations-field{width:100%;min-width:0}
+.annual-late-registration .toolbar-actions .operations-field input{width:100%}
+.annual-late-registration h4{font-weight:650}
+.annual-late-registration [role=status]{color:var(--color-teal);font-weight:600}
+.annual-late-registration [role=alert]{color:var(--color-danger)}
+.annual-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;color:var(--color-ink);overflow-wrap:anywhere}
 .annual-settings h3{font-weight:650;margin-top:1rem;padding-block:.5rem;border-bottom:1px solid var(--admin-border)}
 .annual-settings p{color:var(--color-muted)}
 .annual-settings>button,.annual-settings>.sentry-block>button,.annual-settings>details>summary{width:100%;min-height:44px;justify-content:flex-start;text-align:left}

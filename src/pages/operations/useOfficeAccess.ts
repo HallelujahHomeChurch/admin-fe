@@ -47,8 +47,9 @@ export function useOfficeAccess(api: WindowProps['api'], table: RosterScope | un
 // Basic review and room requests also contain names. They have no
 // office proof or table expiry, and remain usable without a bound office.
 export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
-  denied: (hidden: boolean, limited?:boolean) => void) {
+  denied: (hidden: boolean, limited?:boolean) => void, requireLate=false) {
   const access = useSummaryAccess(api, event, row => !!event &&
+    (!requireLate || "canManageLateRegistration" in row && row.canManageLateRegistration===true) &&
     retained(event,row) && row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
     (!('canExportTickets' in event && event.canExportTickets===true) || ('canExportTickets' in row && row.canExportTickets===true)) &&
