@@ -596,7 +596,14 @@ export function WindowOfficeTables({ modern, annual = !!modern, workbookOnly, ev
   }}>{tr('匯出名單')}</Button>
   const exportDialog=fallbackExportOpen&&rosterWorkbook&&<AnnualWorkbookDialog workbook={rosterWorkbook} close={()=>setFallbackExportOpen(false)}/>
   if(workbookOnly)return <><div className="toolbar-actions">{exportButton}</div>{exportDialog}</>
-  if(modern && !table && (opening||busy) && !entry && !selected && !booking)return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
+  if(modern && !table && (opening||busy) && !entry && !selected && !booking){
+    const seconds=waiting('roster')
+    if(seconds && busy && !expired)return <AdminSectionCard>
+      <p role="status">{tr('名單將於{0} 秒後自動重試。',String(seconds))}</p>
+      {fees&&<Button onPress={()=>fees()}>{tr('費用')}</Button>}
+    </AdminSectionCard>
+    return position.people || position.place ? <AnnualReturn/> : <AnnualLoading/>
+  }
   if(modern&&!table&&expired)return <AdminSectionCard title={tr('檢視已到期')}>
     {cooldown}
     <Button isDisabled={disabled||!!waiting('roster')} onPress={()=>run('roster')}>{tr('重新整理')}</Button>

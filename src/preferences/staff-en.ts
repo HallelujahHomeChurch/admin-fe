@@ -2372,6 +2372,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "已補件": "Documents submitted",
   "未核對": "Not verified",
   "候選，待驗證": "Candidates awaiting verification",
+  "名單將於{0} 秒後自動重試。": "The roster will retry automatically in {0} seconds.",
   "查詢次數較多，請{0} 秒後再試。": "Too many requests. Try again in {0} seconds.",
   "查詢次數較多，請稍後再試。": "Too many requests. Try again later.",
   "提醒未確認者": "Remind unconfirmed recipients",
