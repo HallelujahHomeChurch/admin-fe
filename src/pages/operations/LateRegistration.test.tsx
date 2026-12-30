@@ -1,0 +1,45 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { LateRegistration } from './LateRegistration'
+import type { WindowProps } from './RegistrationWindows'
+
+const scope={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),authorityId:crypto.randomUUID(),assignmentId:crypto.randomUUID()}
+const event={...scope,title:'合成年會',boundAnnualOffice:true as const,eventAdmin:true as const,canManageLateRegistration:true,phase:'closed' as const,paused:false,opensAt:'2020-01-01',closesAt:'2021-01-01',endsAt:'2099-05-01',trialCount:0,liveCount:0}
+const member={accountId:crypto.randomUUID(),name:'測試會員',state:'eligible'}
+const active={...member,state:'active',revision:crypto.randomUUID(),until:'2099-01-05T16:00:00.000Z'}
+const button=(name:string)=>screen.getByRole('button',{name})
+function setup(request:ReturnType<typeof vi.fn>,allowed=true){
+ const api={lateRegistration:request,query:async()=>({rows:[event]})} as unknown as WindowProps['api']
+ return render(<LateRegistration api={api} event={{...event,canManageLateRegistration:allowed}} discard={vi.fn()}/>)
+}
+it('hides the action without independent authority',()=>{
+ const request=vi.fn()
+ setup(request,false)
+ expect(screen.queryByText('指定會員補報名')).toBeNull()
+ expect(request).not.toHaveBeenCalled()
+})
+it('searches an exact address and opens once through the final Taiwan day',async()=>{
+ const request=vi.fn().mockResolvedValueOnce({lateRows:[]}).mockResolvedValueOnce({lateRows:[member]}).mockResolvedValue({lateRows:[active]})
+ setup(request)
+ fireEvent.click(button('指定會員補報名'))
+ fireEvent.click(await screen.findByRole('button',{name:'開放補報名'}))
+ fireEvent.change(screen.getByLabelText('會員電子郵件'),{target:{value:'sample@example.test'}})
+ fireEvent.click(button('查找會員'))
+ await screen.findByText('測試會員')
+ expect(screen.queryByDisplayValue('sample@example.test')).toBeNull()
+ fireEvent.change(screen.getByLabelText('最後可報名日'),{target:{value:'2099-01-05'}})
+ const confirm=button('確認開放')
+ fireEvent.click(confirm);fireEvent.click(confirm)
+ await screen.findByText('已開放，請通知會員登入原報名頁。')
+ expect(request.mock.calls.filter(([q])=>q.action==='lateOpen').map(([q])=>q)).toEqual([{...scope,action:'lateOpen',accountId:member.accountId,email:'sample@example.test',until:active.until}])
+})
+it('clears private results on loss of access',async()=>{
+ const request=vi.fn().mockResolvedValueOnce({lateRows:[active]}).mockRejectedValue(new Error())
+ setup(request)
+ fireEvent.click(button('指定會員補報名'))
+ await screen.findByText('測試會員')
+ fireEvent.click(button('撤回'))
+ fireEvent.click(button('確認撤回'))
+ await screen.findByRole('alert')
+ expect(screen.queryByText('測試會員')).toBeNull()
+})

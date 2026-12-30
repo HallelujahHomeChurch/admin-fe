@@ -31,6 +31,7 @@ import type { RegistrationWindowDeskRow as Row } from '@hallelujahhomechurch/ope
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
+import { LateRegistration } from './LateRegistration'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
 import { eventDates, phaseLabel, windowTimes, taipei } from './registration-time'
@@ -305,6 +306,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </>}
       {modern&&<h3>{tr("報名設定")}</h3>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
+      {modern && annual && !error && "canManageLateRegistration" in event && event.canManageLateRegistration===true && <LateRegistration key={[eventId,eventVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} discard={discard}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
         </details>}
