@@ -65,7 +65,7 @@ export type View = {
   mail?:Mail
   status:'draft'|'published'|'closed'|'stale'; publication?:string; publishedAt?:string
   rows:Row[]; totals:Totals; blockers:string[]; entries:Command[]
-  version:string; expiresAt:string; operationIds:string[]; canExport?:boolean
+  version:string; expiresAt:string; operationIds:string[]; canExport?:boolean; memberOnly?:boolean
 }
 
 // Legacy events are readable in the audit history only.
@@ -120,6 +120,7 @@ function checkedView(raw:unknown, scope:Scope):View {
       Date.parse(value.expiresAt)!==Date.parse(scope.expiresAt) ||
       !['draft','published','closed','stale'].includes(value.status) ||
       (value.publication!==undefined && !registrationId(value.publication)) ||
+      (value.memberOnly!==undefined && typeof value.memberOnly!=='boolean') ||
       (value.publishedAt!==undefined && !Number.isFinite(Date.parse(value.publishedAt))) ||
       !Array.isArray(rows) || !rows.every(validRow) || new Set(rows.map(row=>row.code)).size!==rows.length ||
       (value.mail!==undefined && !validMail(value.mail,rows,value.status==='published')) ||

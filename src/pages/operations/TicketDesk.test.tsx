@@ -1279,7 +1279,7 @@ it('aborts the ticket read from fee details on overseas access loss',async()=>{
   const panel=(canViewOverseas:boolean)=><FeePanel windows={windows as never}
     deskEvent={{...event,...scope,canViewOverseas,ticketDeskEnabled:true} as never}
     tickets={vi.fn()} memory={{}} capture={{current:null}} view={view} grants={registrationGrants([])}
-    busy={false} blocked={false} reviewed={false} check={vi.fn()} post={vi.fn()}/>
+    busy={false} blocked={false} check={vi.fn()} post={vi.fn()}/>
   const {rerender}=render(panel(true))
   fireEvent.click(await screen.findByRole('button',{name:/ABCD1234-01/}))
   fireEvent.click(await screen.findByRole('button',{name:'同工備註'}))

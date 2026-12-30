@@ -8,7 +8,6 @@ export type AnnualEvent = RegistrationWindowSummary & {
   emergencyDetailEnabled?: boolean
   itineraryEnabled?: boolean
   ticketRegistrationEnabled?: boolean
-  canViewOverseas?: boolean
   canExportTickets?: boolean
   workingRosterEnabled?: boolean
 }
