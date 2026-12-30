@@ -53,10 +53,11 @@ const filters=['全部','待處理','待設定團費','票款待核對','應補'
 export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,restrictedTickets,deskEvent,windows,memory,capture,tickets,locate,view,names,grants,busy,blocked,check,post}:Props) {
   const tr=useStaffCopy()
   const unified=restrictedTickets||deskEvent?.ticketDeskEnabled===true
-  const [note,setNote]=useState<string>()
+  const [note,setNote]=useState<{code:string;event:typeof deskEvent}>()
+  const allowed=(action:Action,code?:string)=>!view.memberOnly||(code!=='all'&&action!=='close'&&action!=='reopen')
   const [restored,reset]=useState(()=>{
     const draft=memory.draft
-    return draft && !(unified&&ticketPosting(draft.input.action)) && draft.version===view.version && draft.expires>Date.now() && !blocked &&
+    return draft && allowed(draft.input.action,draft.input.code) && !(unified&&ticketPosting(draft.input.action)) && draft.version===view.version && draft.expires>Date.now() && !blocked &&
       mayWrite(draft.input.action,grants) ? draft.input : undefined
   })
   const [editor,edit]=useState<(Editor & {version:string; next?:string})|undefined>(restored?
@@ -145,7 +146,7 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
   }
   const list=sort?sortTableRows(matches,row=>sort.key==='person'?who(row.code):value(row,sort.key),sort.direction,tr.locale):matches
   function openEditor(request:Editor) {
-    if (busy || blocked || !mayWrite(request.action,grants)) return
+    if (busy || blocked || !allowed(request.action,request.code) || !mayWrite(request.action,grants)) return
     if(unified&&ticketPosting(request.action)){if(request.action==='buy')tickets?.();return}
     reset(undefined)
     if(toolbar){setExpanded(false);expand('');setNote(undefined)}
@@ -168,7 +169,7 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
   const ticketTotals=useMemo(()=>focused&&status!=='stale'?ticketHistory(view.entries).totals.get(focused):undefined,[focused,status,view])
   const history={allowTicketPosting:!unified,view,person:who,grants,disabled:busy||blocked,edit:openEditor}
   const deposits=useMemo(()=>draft&&mayWrite('withdraw',grants)?originals(view.entries,'withdraw'):[],[draft,grants,view])
-  const button=(action:Action, code?:string, primary=false)=>mayWrite(action,grants)&&
+  const button=(action:Action, code?:string, primary=false)=>allowed(action,code)&&mayWrite(action,grants)&&
     <Button key={action} variant={primary?'primary':'secondary'} isDisabled={busy||blocked}
       onPress={async()=>{
         if(action==='close'&&!await check()){setExpanded(false);return}
@@ -237,10 +238,10 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
   }
   const postings=compact&&draft?(['fee','deposit'] as const).filter(k=>mayWrite(k,grants)):[]
   const moreActions=compact&&draft&&!blocked?(['payer','void'] as const).filter(k=>mayWrite(k,grants)):[]
-  const setFee=()=>openEditor({action:'fee',code:missing.size?'all':undefined})
+  const setFee=()=>openEditor({action:'fee',code:missing.size&&!view.memberOnly?'all':undefined})
   const primary=draft&&missing.size&&mayWrite('fee',grants)?
     <Button isDisabled={busy||blocked} onPress={setFee}>
-      {compact?tr('設定團費'):tr('一次設定 {0} 人團費',missing.size)}</Button>:
+      {compact||view.memberOnly?tr('設定團費'):tr('一次設定 {0} 人團費',missing.size)}</Button>:
     canClose?button('close',undefined,true):
     payable&&outstanding.length>0?<Button variant="secondary" onPress={()=>show('未結清')}>{tr('查看未結清')} · {outstanding.length}</Button>:null
   const resetFilters=()=>{search('');select('全部');order(null);expand('');go(1)}
@@ -278,7 +279,7 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
       {draft&&<div className={compact?'fee-allocation':'fee-tools'}>
         {([['團費與收退',['fee','deposit']],['代墊與票款',['payer','change','return']],['更正',['void']]] as const).map(([label,keys])=>
           !compact&&keys.some(key=>(!unified||!ticketPosting(key))&&mayWrite(key,grants))&&<details key={label}><summary>{tr(label)}</summary>
-            <div className="fee-actions">{keys.map(key=>unified&&ticketPosting(key)?null:button(key))}</div>
+            <div className="fee-actions">{keys.map(key=>(unified&&ticketPosting(key))||(view.memberOnly&&key==='fee'&&missing.size)?null:button(key))}</div>
           </details>)}
         {compact&&!unified&&(['change','return'] as const).map(key=>button(key))}
         <details><summary>{tr('分攤方式')}</summary><p className="fee-hint">{tr('團費與其他費按人計。代訂機票淨額按航段均攤，來回算 2 段，單程算 1 段，自理航段不計。')}</p></details>
@@ -403,10 +404,10 @@ export function FeePanel({previewVoid,resume,rememberPosition,toolbar,tools,rest
               </Button>}
               {draft&&!unified&&bookable(row)&&button('buy',row.code)}
               {!toolbar&&payable&&row.balance!==0&&button(row.balance>0?'collect':'refund',row.code,true)}
-              {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note!==row.code&&
-                <Button variant="secondary" onPress={()=>setNote(row.code)}>{tr('同工備註')}</Button>}
+              {tickets&&deskEvent&&windows&&row.mode!=='payer'&&(note?.event!==deskEvent||note?.code!==row.code)&&
+                <Button variant="secondary" onPress={()=>setNote({code:row.code,event:deskEvent})}>{tr('同工備註')}</Button>}
             </div>
-            {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note===row.code&&
+            {tickets&&deskEvent&&windows&&row.mode!=='payer'&&note?.event===deskEvent&&note?.code===row.code&&
               <TicketDesk api={windows} event={deskEvent} person={row.code} back={()=>setNote(undefined)}/>}
             <FeeHistory key={String(named)} {...history} code={row.code}/>
           </>)}

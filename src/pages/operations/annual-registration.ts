@@ -98,7 +98,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       const result=await api.officeView(body,signal)
       signal.throwIfAborted()
       if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
-      const next=travelers(result,table,guests,person)
+      const next=travelers(result,table,event.canViewOverseas===true?guests:[],person)
       for(const row of next.rows as Registration[]){
         if(!Object.hasOwn(progressLabels,row.progress)||typeof row.canRegister!=='boolean'||typeof row.canEdit!=='boolean'||row.canCompleteMissingLeg!=null&&typeof row.canCompleteMissingLeg!=='boolean'||row.canCorrectLeg!=null&&typeof row.canCorrectLeg!=='boolean'||row.canAddLeg!=null&&typeof row.canAddLeg!=='boolean'||!Array.isArray(row.legs))throw Error()
       }
@@ -160,11 +160,11 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
         active.current=null
       }
     }
-  },[ready,revision,table,event.authorityId,event.assignmentId])
+  },[ready,revision,table,event.authorityId,event.assignmentId,event.canViewOverseas])
   useLayoutEffect(()=>{
     show(undefined)
     return ()=>{deferred.current=false;active.current?.abort();active.current=null;batchRetry.current=undefined}
-  },[eventId,eventVersion,event.authorityId,event.assignmentId])
+  },[eventId,eventVersion,event.authorityId,event.assignmentId,event.canViewOverseas])
   // Only a shorter trip grant needs its own renewal. Longer grants follow the new roster and verified identities.
   useEffect(()=>{
     if(!ready||!data)return

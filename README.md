@@ -741,6 +741,16 @@ special travel. Wait for 草稿已儲存 before leaving; retry a failed save in 
 dialog. Drafts are stored by Operations and can be resumed by another
 authorized manager.
 
+總覽 defaults to 已報名. Use 報名狀態 or 待處理 for other applications.
+機票 starts with all booking methods and progress states. 家園 lists distinct
+home groups, falling back to families only when a person has no home group.
+Selecting any listed home matches that person.
+
+Only an explicit `canViewOverseas: true` in the event summary enables overseas
+group records and shared workbook management, subject to existing grants.
+Members who fly from overseas remain visible under the 海外 booking method.
+Excel exports include the authorized active roster regardless of filters.
+
 Overseas travelers enter flights directly without a group preset or payment.
 When Operations returns `canChooseArrangement`, select 辦公室代訂 or 自行安排
 for each new direction in the individual form. A mixed round trip posts only

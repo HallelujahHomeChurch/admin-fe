@@ -22,6 +22,7 @@ export function stillReadable(row: RegistrationWindowSummary, table: RosterScope
 }
 
 function retained(event:AnnualEvent|undefined,row:AnnualEvent){
+  if(event&&(event.canViewOverseas===true)!==(row.canViewOverseas===true))return false
   if(event?.workingRosterEnabled===true&&row.workingRosterEnabled!==true)return false
   if(!event?.boundAnnualOffice)return true
   const flags=['boundAnnualOffice','ticketDeskEnabled','itineraryEnabled','ticketRegistrationEnabled',

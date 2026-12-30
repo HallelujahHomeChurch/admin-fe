@@ -381,3 +381,16 @@ it('keeps history filtering local and preserves passenger picks when clearing th
   expect(screen.getByRole('button',{name:/ABCD1234-01 .*全程/,pressed:true})).toBeVisible()
   expect(save).not.toHaveBeenCalled()
 })
+
+it('offers only individual fee targets for a member-only statement',async()=>{
+  const {view}=fixture()
+  view.memberOnly=true
+  view.rows[1].fee=null
+  const grants=registrationGrants(['operations:registrations:manage','operations:registrations:finance','operations:registrations:collect'])
+  render(<FeePanel memory={{}} capture={{current:null}} view={view} grants={grants}
+    busy={false} blocked={false} check={vi.fn()} post={vi.fn()}/>)
+  await click('設定團費')
+  const select=within(await screen.findByRole('dialog')).getByLabelText('適用對象')
+  expect(within(select).queryByRole('option',{name:/全部尚未核費/})).toBeNull()
+  expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)
+})

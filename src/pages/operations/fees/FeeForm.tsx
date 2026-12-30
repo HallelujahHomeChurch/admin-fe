@@ -110,7 +110,7 @@ export function FeeForm({view,previewVoid,editor,person,busy,post,close,memory,r
     <small>{tr(action==='buy'?'每筆實際扣款只登記一次。多人共用一筆扣款時，請在同一筆分攤。':'建議交易碼可修改，每筆實際收付使用不同交易碼。')}</small>
     {amountField}
   </>
-  const bulk=action==='fee'?unassessed(view):[]
+  const bulk=action==='fee'&&!view.memberOnly?unassessed(view):[]
   const included=new Set(bulk.map(row=>row.code))
   const skipped=code==='all'?view.rows.filter(row=>!included.has(row.code)):[]
   const submit=async (event:FormEvent<HTMLFormElement>)=>{

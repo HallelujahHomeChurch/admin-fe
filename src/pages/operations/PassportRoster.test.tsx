@@ -40,7 +40,7 @@ function mount(rows: unknown[] = [ready, missing, overdue, unavailable], assigne
   render(
     <AnnualOffice
       table={table}
-      passports={{
+      passports={{canViewOverseas:true,
         api: {overseas},
         event,
         version,

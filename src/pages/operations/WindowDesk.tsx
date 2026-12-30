@@ -73,7 +73,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     destination.authorityId===event.authorityId && destination.assignmentId===event.assignmentId
   const bound=event.boundAnnualOffice===true
   const session=useAnnualSession(!!event.officeTables||bound)
-  const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin])
+  const navigationKey=JSON.stringify([event.eventId,event.eventVersion,event.authorityId,event.assignmentId,!!event.globalAdmin,!!event.eventAdmin,event.canViewOverseas===true])
   const [restored]=useState(()=>session?.navigation?.key===navigationKey ? session.navigation.position : undefined)
   const initial=sameDesk ? destination.tab : restored?.tab??'名單'
   const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'||(!annualRoomManagement&&initial==='住宿')?'名單':initial)
@@ -248,7 +248,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </tr>)}</tbody>
     </AnnualTable>
     {bound&&expanded&&<Sheet title={deskTitle(expanded)} busy={busy} close={()=>expand(undefined)}>
-      <WindowApplication table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded} fullReview={fullReview}
+      <WindowApplication canViewOverseas={event.canViewOverseas} table={reviewTable} binding={binding} api={api} entryId={expanded.entryId} review={expanded} fullReview={fullReview}
         onBusy={setBusy} close={()=>expand(undefined)} failed={reason=>{resetRows();fail(reason)}}
         done={()=>{resetRows();refresh(v=>v+1);notify(tr('已處理，請核對最新名單。'))}}/>
     </Sheet>}
@@ -352,7 +352,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {message && <p role="status">{tr(message)}</p>}
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
         {(office||emptyWorkbook) && event.authorityId &&
-          <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export, emptyWorkbook, rosterVisit].join('/')}
+          <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[navigationKey, grants.documents, grants.export, emptyWorkbook, rosterVisit].join('/')}
             fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={!emptyWorkbook&&(modern || openRoster && page === 1 && !version)} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {!bound&&basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {modern && !basicOnly && !event.paused && grants.logistics && data.total===0 &&

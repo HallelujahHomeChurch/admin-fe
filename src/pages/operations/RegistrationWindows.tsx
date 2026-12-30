@@ -1,6 +1,7 @@
 import { annualPage } from './annual-table-size'
 import { AnnualTable, AnnualTableToolbar } from './AnnualTable'
 import { AnnualPagination } from './AnnualPagination'
+import {AnnualWorkbookOAuthContext} from './annual-workbook-oauth-session'
 import { AnnualLoading, AnnualMore, AnnualReturn } from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
 import {pauseRead} from './office-summary'
@@ -29,9 +30,9 @@ import { registrationFailureStatus, registrationId } from './registration-receip
 
 // Keep only navigation in the identity-keyed session, never a summary or a proof.
 export type WindowRoute = 'overview' | 'list' | { desk: string } | undefined
-function deskKey(item: Summary) {
+function deskKey(item: import('./annual-deadlines').AnnualEvent) {
   return JSON.stringify([item.eventId, item.eventVersion, item.authorityId, item.assignmentId,
-    !!item.globalAdmin, !!item.eventAdmin, !!item.officeTables])
+    !!item.globalAdmin, !!item.eventAdmin, item.canViewOverseas===true, !!item.officeTables])
 }
 
 export type WindowProps = {
@@ -69,6 +70,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   const tr = useStaffCopy()
 
   const fees = useContext(FeeEntry)
+  const workbookOAuth=useContext(AnnualWorkbookOAuthContext)
   const {waiting,stop}=useOfficeCooldown()
   const visible=useVisibleOffice()
   const delay=waiting('summary')
@@ -179,7 +181,10 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
       const previous = route?.current
       if (typeof previous === 'object') {
         const matches = result.rows.filter(row => deskKey(row) === previous.desk)
-        if (matches.length !== 1) show('場次或管理權限已變更，請重新確認排程。')
+        if (matches.length !== 1) {
+          workbookOAuth?.cancel()
+          show('場次或管理權限已變更，請重新確認排程。')
+        }
         visit(matches.length === 1 ? matches[0] : undefined)
       } else if (previous !== 'list' && !revision && !memory?.pending.size && result.rows.length === 1 &&
         (assigned || result.rows[0].globalAdmin || result.rows[0].eventAdmin)) visit(result.rows[0])
@@ -187,6 +192,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     }
     loadSchedule().catch(reason => {
       if (c.signal.aborted) return
+      if (typeof route?.current==='object') workbookOAuth?.cancel()
       if (reason instanceof SourceChanged || reason instanceof DirectoryDenied || denied(reason) ||
         [400, 404, 409, 410, 422].includes(registrationFailureStatus(reason))) {
         if (!pending) memory?.clearDraft()
@@ -196,7 +202,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
       } else fail("無法核對最新排程，請重新載入。")
     })
     return () => c.abort()
-  }, [api, client, memory, directory, directoryAllowed, verify, revision, target, assigned, route, visit, pending, visible])
+  }, [api, client, memory, directory, directoryAllowed, verify, revision, target, assigned, route, visit, pending, visible, workbookOAuth])
 
   // Aggregate-only link. Never mount the desk or fetch its roster here.
   if(props.countsOnly){

@@ -32,7 +32,7 @@ type Command={action:'rooms'} | ({action:'roomAdd'} & Room) |
 type RoomProps={event:AnnualEvent;api:WindowProps['api'];table:OfficeTable;reload:()=>void;onBusy?:(value:boolean)=>void}
 export function AnnualRooms(props:RoomProps){
   const {eventId,eventVersion,authorityId,assignmentId}=props.event
-  return <NightlyRooms key={[eventId,eventVersion,authorityId,assignmentId].join('/')} {...props}/>
+  return <NightlyRooms key={[eventId,eventVersion,authorityId,assignmentId,props.event.canViewOverseas===true].join('/')} {...props}/>
 }
 function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
   const tr = useStaffCopy()
@@ -98,7 +98,7 @@ function NightlyRooms({event,api,table,reload,onBusy}:RoomProps) {
       !Array.isArray(next.rooms)||new Set(next.rooms.map(r=>r.name)).size!==next.rooms.length||
       next.rooms.some(r=>typeof r.name!=='string'||!r.name.trim()||!Number.isSafeInteger(r.capacity)||r.capacity<1||typeof r.accessible!=='boolean')||
       !Array.isArray(next.people)||new Set(next.people.map(p=>p.code)).size!==next.people.length||
-      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||!validSource(p,byCode.has(p.code))))throw Error()
+      next.people.some(p=>typeof p.groupId!=='string'||!p.groupId.trim()||typeof p.eligible!=='boolean'||typeof p.vacancy!=='boolean'||(p.source==='overseas'&&event.canViewOverseas!==true)||!validSource(p,byCode.has(p.code))))throw Error()
     const names=new Set(next.rooms.map(r=>r.name))
     for(const p of next.people)if((p.room&&!names.has(p.room))||(p.draftRoom&&!names.has(p.draftRoom)))throw Error()
   }
