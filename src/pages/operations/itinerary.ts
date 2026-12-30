@@ -81,6 +81,13 @@ export function arrangement(p: Traveler) {
 }
 export const keyOf=(r:Target)=>r.entryId+r.subjectId
 export type TripData={rows:Traveler[];until:string;flightGroups?:GroupFlight[];partial?:boolean}
+export function mergeTrips(previous:TripData,next:TripData,selected:Target[]):TripData{
+  const updates=new Map(next.rows.map(row=>[keyOf(row),row]))
+  if(!(Date.parse(previous.until)>Date.now())||updates.size!==selected.length||selected.some(id=>!updates.has(keyOf(id))))throw Error()
+  const until=Date.parse(previous.until)<Date.parse(next.until)?previous.until:next.until
+  return {...previous,until,partial:previous.partial||next.partial,rows:previous.rows.map(row=>updates.get(keyOf(row))??row)}
+}
+
 export function identify(table:OfficeTable,guests:GuestIdentity[]){
   const names=new Map<string,Pick<Traveler,'name'|'code'|'group'>>()
   for(const [code,name] of table.rows){

@@ -1,6 +1,6 @@
 import {useContext,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
-import {keyOf,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
+import {keyOf,mergeTrips,travelers,type Leg,type Traveler,type GuestIdentity,type Change} from './itinerary'
 import type {ItineraryAccess} from './ItineraryDesk'
 import type {OfficeTable} from './office-rows'
 import {OfficeClock,useVisibleOffice} from './office-session'
@@ -91,7 +91,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
       const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
-      const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form}}
+      const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form,selectedOnly:action==='batch'||undefined}}
       cooldown='ticketDesk'
       const result=await api.officeView(body,signal)
       signal.throwIfAborted()
@@ -187,7 +187,9 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
   async function registerBatch(people:Change[]){
     const payload=JSON.stringify(people)
     if(batchRetry.current?.payload!==payload)batchRetry.current={payload,id:crypto.randomUUID()}
-    show(await request('batch',undefined,undefined,batchRetry.current.id,people))
+    if(!data)throw Error()
+    const next=await request('batch',undefined,undefined,batchRetry.current.id,people)
+    show(mergeTrips(data,next,people))
     batchRetry.current=undefined
   }
   function exportSelected(rows:Registration[]){

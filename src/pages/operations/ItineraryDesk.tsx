@@ -5,7 +5,7 @@ import {useStaffCopy} from '../../preferences/staff-copy'
 import {AnnualGrid,Sheet} from './AnnualGrid'
 import {AnnualSearch} from './AnnualSearch'
 import {ItineraryForm} from './ItineraryForm'
-import {arrangement,exportTrips,keyOf,legText,travelers,travelModes,type Change,type Target,type Traveler,type TripData} from './itinerary'
+import {arrangement,exportTrips,keyOf,legText,mergeTrips,travelers,travelModes,type Change,type Target,type Traveler,type TripData} from './itinerary'
 import {registrationId} from './registration-receipts'
 import type {WindowProps} from './RegistrationWindows'
 import type {AnnualEvent} from './annual-deadlines'
@@ -59,7 +59,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
       const proofId=await issuer.challenge({...binding,action:'roster'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||!visible()||write&&until<=Date.now())throw Error()
-      const body={...binding,proofId,view:'tickets' as const,itinerary:{...command,operationId:crypto.randomUUID()}}
+      const body={...binding,proofId,view:'tickets' as const,itinerary:{...command,selectedOnly:write||undefined,operationId:crypto.randomUUID()}}
       const result=await api.officeView(body,signal)
       signal.throwIfAborted()
       if(!visible())throw Error()
@@ -69,7 +69,7 @@ export function ItineraryDesk({api,event,table,guests,filter,target,loading}:Pro
       if(single){inspect(next);return}
       startEdit(undefined);inspect(undefined);select([])
       if(target)show(false)
-      else setData(next)
+      else setData(write&&data?mergeTrips(data,next,command.people!):next)
       if(write)tell('已儲存')
     }catch(error){
       if(controller.signal.aborted)return
