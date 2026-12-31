@@ -245,3 +245,53 @@
 .ticket-ref .ref-input:lang(en) input:not([type=checkbox]){padding-inline-start:72px}
 @media(max-width:480px){.ticket-ref>div:has(.ref-input:lang(en)){display:grid}}
 .registration-modal .hhc-dialog__body:has(.ticket-batch-form){padding-block-end:0}
+
+.registration-modal :is(.ticket-purchase-grid,.ticket-leg-fields) {
+  align-items:start;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.registration-modal :is(.ticket-purchase-grid,.ticket-leg-fields,.ticket-batch-ref-row,.receipt-details) :is(input:not([type=checkbox],[type=radio]),.hhc-select__trigger) {
+  box-sizing:border-box;
+  min-width:0;
+  width:100%;
+  height:44px;
+  min-height:44px;
+  margin-block:0;
+}
+.registration-modal :is(.ticket-purchase-grid,.ticket-leg-fields,.ticket-batch-ref-row) :is(.hhc-field,.ticket-native-field,.ticket-picker,.ticket-ref) {
+  gap:6px;
+  align-content:start;
+}
+.registration-modal :is(.ticket-purchase-grid,.ticket-leg-fields,.ticket-batch-ref-row) :is(.hhc-field>.react-aria-Label,.hhc-select> :first-child,.ticket-native-field>span,.ticket-ref>div:first-child) {
+  font-size:.875rem;
+  line-height:24px;
+  min-height:24px;
+  margin:0;
+}
+.receipt-details,.receipt-links {display:grid;gap:10px;min-width:0;padding:0;border:0}
+.receipt-links{gap:4px;justify-items:start}
+.receipt-links button{font:inherit;color:var(--admin-primary-text);cursor:pointer;background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.receipt-tools,.registration-modal .ticket-batch-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ticket-batch-footer strong{margin-inline-end:auto;font-variant-numeric:tabular-nums}
+.ticket-batch-ref-row>.ticket-native-field{flex:1 1 125px}
+.ticket-batch-ref-row>.ticket-split-summary{flex:3 1 240px;align-self:center;overflow-wrap:anywhere}
+@media(max-width:640px){
+  .registration-modal :is(.ticket-purchase-grid,.ticket-leg-fields){grid-template-columns:minmax(0,1fr)}
+  .ticket-batch-footer strong{flex-basis:100%}
+}
+.ticket-batch-ref-row>.ticket-purchase-grid{flex:1 1 100%}
+.ticket-batch-footer>:is(strong,p){min-width:0;overflow-wrap:anywhere}
+.ticket-batch-footer>p{flex-basis:100%;margin:0}
+.receipt-details:has(.ticket-payer-modes>:last-child:nth-child(3)) .ticket-payer-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:640px){
+  .receipt-details:has(.ticket-payer-modes>:last-child:nth-child(3)) .ticket-payer-modes{grid-template-columns:1fr}
+  .receipt-details .ticket-payer-modes label{min-height:44px}
+}
+.registration-modal .hhc-dialog__body:has(.ticket-batch-form){scroll-padding-block-end:8rem}
+.ticket-batch-form :is(input,button){scroll-margin-block:12px}
+.ticket-batch-form .ticket-batch-people summary{cursor:pointer}
+@media(max-width:640px){
+  .registration-modal .ticket-ref>div:has(.ref-input){display:grid;grid-template-columns:minmax(0,1fr)}
+  .registration-modal .ticket-batch-form input:not([type=checkbox],[type=radio]){font-size:16px}
+  .ticket-batch-form .batch-direction{grid-template-columns:minmax(0,1fr)}
+}

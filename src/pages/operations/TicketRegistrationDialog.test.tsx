@@ -272,14 +272,14 @@ describe('TicketRegistrationDialog', () => {
     )
 
     expect(screen.getByRole('button', { name: '複製護照英文姓名' })).toBeVisible()
-    expect(screen.getByRole('radio', { name: /他人代墊/ })).toBeChecked()
-    expect(screen.getByRole('button', { name: /代墊人/ })).toHaveTextContent('王大明 · BBBB2222-01')
+    expect(screen.getByRole('radio', { name: /由其他人付款/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: /實際付款人/ })).toHaveTextContent('王大明 · BBBB2222-01')
 
     await user.click(screen.getByRole('radio', { name: /僅登記行程（不計費）/ }))
-    await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
+    await user.click(screen.getByRole('radio', { name: /由其他人付款/ }))
     await user.click(screen.getByRole('button', { name: '完成登記' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人或改選付款方式。')
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇實際付款人或改選付款方式。')
     expect(save).not.toHaveBeenCalledWith('finish', expect.anything(), expect.anything(), expect.anything())
   })
 
@@ -333,15 +333,15 @@ describe('TicketRegistrationDialog', () => {
     render(<TicketRegistrationDialog person={person} groups={[]} title="測試" english=""
       save={save} close={close} reload={vi.fn()} />)
     expect(screen.queryByText('草稿已儲存')).toBeNull()
-    await user.click(screen.getByRole('radio', { name: /他人代墊/ }))
-    const picker = screen.getByRole('button', { name: /代墊人/ })
+    await user.click(screen.getByRole('radio', { name: /由其他人付款/ }))
+    const picker = screen.getByRole('button', { name: /實際付款人/ })
     await user.keyboard('{Escape}')
     expect(picker).toHaveFocus()
     await user.click(screen.getByRole('button', { name: '關閉' }))
     expect(picker).toHaveFocus()
     expect(save).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent('請選擇代墊人或改選付款方式。')
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇實際付款人或改選付款方式。')
     expect(screen.getByRole('button', { name: '去程' })).toBeDisabled()
     await user.click(screen.getByRole('radio', { name: /僅登記行程/ }))
     await user.keyboard('{Escape}')

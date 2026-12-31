@@ -667,7 +667,7 @@ export function TicketRegistrationDialog({
                         {tr('您已變更票款或付款人，儲存前將再次確認，原始交易與稽核歷程會完整保留。')}
                       </p>
                     )}
-                    {compactPurchase&&!purchaseMismatch?<Button type="button" variant="secondary" onPress={()=>expandPurchase(true)}>
+                    {person.sharedRefs?.[purchase.direction]?<p className="ticket-split-summary">{[purchase.purchaseDate,purchase.platform,form.order,formatPayerLabel(form.payer,payers,tr),form.amount&&'NT$ '+form.amount.toLocaleString(),tr('請從名單的票款欄編輯共同交易。')].filter(Boolean).join(' · ')}</p>:compactPurchase&&!purchaseMismatch?<Button type="button" variant="secondary" onPress={()=>expandPurchase(true)}>
                       {[purchase.purchaseDate,purchase.platform,form.order,formatPayerLabel(form.payer,payers,tr),form.amount&&'NT$ '+form.amount.toLocaleString(),tr('編輯購票資訊')].filter(Boolean).join(' · ')}
                     </Button>:<>
                     {person.mode === 'office' &&
@@ -760,7 +760,7 @@ export function TicketRegistrationDialog({
                 ) : invalidAmount ? (
                   <span role="alert">{tr('票款須為 1 至 999999999 的整數。')}</span>
                 ) : missingPayer ? (
-                  <span role="alert">{tr('請選擇代墊人或改選付款方式。')}</span>
+                  <span role="alert">{tr('請選擇實際付款人或改選付款方式。')}</span>
                 ) : adding && !mustReload && !validationError ? (
                   tr('補登尚未儲存')
                 ) : status === 'error' && !adding ? (

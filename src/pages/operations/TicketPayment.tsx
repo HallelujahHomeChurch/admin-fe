@@ -24,7 +24,7 @@ export function TicketPayment({ codes, names, manager, payerPanel, locked, mode,
   return <fieldset className="ticket-payment">
     <legend>{tr('付款方式')}</legend>
     <div className="annual-query">
-      {[[single?codes[0]:'passenger',single?'本人刷卡':'乘客付款'],['office','辦公室付款'],['external','他人代墊']].map(([id,text])=>
+      {[[single?codes[0]:'passenger',single?'本人刷卡':'乘客付款'],['office','辦公室付款'],['external','由其他人付款']].map(([id,text])=>
         <label key={id}><Radio name={group} value={id} checked={mode===id} onChange={()=>select(id)}/>{tr(text)}</label>)}
     </div>
     {!single&&mode==='passenger'&&<Select label={tr('付款人')} placeholder={tr('請選擇乘客')}
