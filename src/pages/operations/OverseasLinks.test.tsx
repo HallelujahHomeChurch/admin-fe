@@ -189,3 +189,64 @@ it('toggles password visibility for new links without submitting or retaining vi
   expect(screen.getByLabelText('密碼')).toHaveValue('')
   expect(overseas).toHaveBeenCalledOnce()
 })
+
+it('filters mixed group states, handles empty search matches, and toggles empty participant rosters', async () => {
+  const user = userEvent.setup()
+  const activeId = crypto.randomUUID()
+  const pausedId = crypto.randomUUID()
+  const overseas = vi
+    .fn()
+    .mockResolvedValueOnce([
+      {ID: activeId, Generation: crypto.randomUUID(), Label: 'Vancouver', Pending: false, Paused: false, Expires: '2090-01-01T00:00:00Z'},
+      {ID: pausedId, Generation: crypto.randomUUID(), Label: 'Tokyo', Pending: false, Paused: true, Expires: '2090-01-01T00:00:00Z'},
+    ])
+    .mockResolvedValueOnce([])
+  render(<OverseasLinks api={{overseas}} event={id} version={id} />)
+  await user.click(screen.getByText('海外連結'))
+  expect(await screen.findByText('Vancouver')).toBeVisible()
+  expect(screen.getByText('Tokyo')).toBeVisible()
+
+  await user.click(screen.getByRole('button', {name: /已停用/}))
+  expect(screen.queryByText('Vancouver')).toBeNull()
+  expect(screen.getByText('Tokyo')).toBeVisible()
+
+  const searchbox = screen.getByRole('searchbox', {name: '搜尋團體'})
+  await user.type(searchbox, 'Sydney')
+  expect(screen.getByText('沒有符合條件的海外團體')).toBeVisible()
+  await user.click(screen.getByRole('button', {name: '清除篩選'}))
+  expect(screen.getByText('Vancouver')).toBeVisible()
+  expect(screen.getByText('Tokyo')).toBeVisible()
+
+  const viewButtons = screen.getAllByRole('button', {name: '查看團員'})
+  await user.click(viewButtons[0]!)
+  expect(await screen.findByText('目前尚無團員報名。')).toBeVisible()
+  const collapseBtn = screen.getByRole('button', {name: '收合團員'})
+  expect(collapseBtn).toHaveAttribute('aria-expanded', 'true')
+  await user.click(collapseBtn)
+  expect(screen.queryByText('目前尚無團員報名。')).toBeNull()
+  expect(overseas).toHaveBeenCalledTimes(2)
+})
+
+it('generates a compliant secure password and masks it automatically when hidden', async () => {
+  const user = userEvent.setup()
+  const visibility = vi.spyOn(document, 'hidden', 'get')
+  visibility.mockReturnValue(false)
+  const overseas = vi.fn().mockResolvedValue([])
+  try {
+    render(<OverseasLinks api={{overseas}} event={id} version={id} />)
+    await user.click(screen.getByText('海外連結'))
+    expect(await screen.findByText('尚未建立海外團體連結')).toBeVisible()
+    await user.click(screen.getByRole('button', {name: '建立連結'}))
+    const password = screen.getByLabelText('密碼') as HTMLInputElement
+    await user.click(screen.getByRole('button', {name: '產生安全密碼'}))
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password.value).toMatch(/^[!-~]{12,72}$/)
+    expect(password.value).not.toContain(' ')
+
+    visibility.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(password).toHaveAttribute('type', 'password')
+  } finally {
+    visibility.mockRestore()
+  }
+})
