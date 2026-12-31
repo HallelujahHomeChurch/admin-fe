@@ -99,6 +99,15 @@ function Office(){
 }
 function Subject(){
  const mode=location.search
+ if(mode.startsWith('?late')){
+   const empty=mode==='?late-empty'
+   const current={...event,liveCount:empty?0:n,boundAnnualOffice:true,canManageLateRegistration:mode!=='?late-denied',
+     opensAt:'2019-01-01T00:00:00Z',closesAt:'2020-01-01T00:00:00Z',endsAt:'2099-04-09T00:00:00Z',supplementUntil:'2099-02-01T00:00:00Z'}
+   const lateApi={...api,query:async()=>({rows:[current]}),desk:async()=>({total:0,rows:[]}),
+     officeView:async q=>q.view==='roster'?table:api.officeView(q),
+     agent:async()=>({lateRows:[]})}
+   return <WindowDesk event={current} grants={{logistics:true,documents:true}} back={noop} api={lateApi}/>
+ }
  if(mode==='?review'){
    const records=rows.map(()=>({entryId:uid(),entryVersion:uid(),submittedAt:'2026-12-21T02:00:00Z',state:'pending',mode:'live',answers:[]}))
    const desk=async({page,size})=>({total:n,rows:records.slice((page-1)*size,page*size)})

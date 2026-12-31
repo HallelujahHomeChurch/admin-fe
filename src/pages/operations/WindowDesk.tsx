@@ -23,7 +23,7 @@ import { WindowApplication } from './WindowApplication'
 import { Sheet } from './AnnualGrid'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, Modal, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
-import { AnnualLoading } from './AnnualControls'
+import { AnnualLoading, AnnualMore } from './AnnualControls'
 import { annualRoomManagement } from './annual-room-feature'
 import { FeeEntry, FeeReturn, type DeskTab } from './fees/entry'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -65,7 +65,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     if(studioGuard.current)studioGuard.current.leave(next)
     else next()
   }
-  const [settings,setSettings]=useState(false)
+  const [drawer,setDrawer]=useState<'settings'|'late'>()
   const [tabs,setTabs]=useState<HTMLDivElement|null>(null)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const destination=useContext(FeeReturn)
@@ -110,7 +110,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   },[session,modern,navigationKey,position,editing,tab])
   const [rosterVisit,visit]=useState(0)
   function showApplicant(code:string){
-    setSettings(false)
+    setDrawer(undefined)
     choose('名單')
     setPosition({jump:{code,expires:Date.now()+300000}})
     visit(n=>n+1)
@@ -140,6 +140,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     event.workingRosterEnabled===true && !event.paused && !stay && !basicOnly &&
     (!bound||fullReview) && registrationId(event.authorityId) && grants.logistics && grants.export && typeof api.officeDownload==='function'
   function discard(hidden: boolean) {
+    setDrawer(undefined)
     allowRetry(false)
     request.current?.abort()
     load(undefined); confirm(undefined); expand(undefined); setBusy(false)
@@ -270,9 +271,12 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const studio=editing && !!edit && !action && !error
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
-          <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
+          <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setDrawer(undefined);confirm(key)}}>{tr(controls[key][0])}</Button>)
   const backButton = <Button variant="ghost" aria-label={tr("返回排程")} isDisabled={busy} onPress={()=>leaveStudio(()=>back())}><ArrowLeft size={20} aria-hidden/></Button>
-  const settingsButton = modern&&!action&&!error&&!studio&&<Button variant="secondary" aria-label={tr("設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
+  const openLateRegistration=modern && annual && bound && fullReview && !action && !error && !studio && !event.paused &&
+    !event.intakePaused && 'canManageLateRegistration' in event && event.canManageLateRegistration===true
+    ? ()=>setDrawer('late') : undefined
+  const settingsButton = modern&&!action&&!error&&!studio&&<Button variant="secondary" aria-label={tr("設定")} isDisabled={busy} onPress={()=>setDrawer('settings')}>
     <Settings size={17} aria-hidden/><span className="annual-settings-label">{tr("設定")}</span>
   </Button>
   const useGlobalHeader = !!(modern && header?.leading)
@@ -298,22 +302,21 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target,tabs,edit,openSettings:modern&&!action&&!error&&!studio?()=>setSettings(true):undefined,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
+      <AnnualWorkspace.Provider value={{target,tabs,edit,openLateRegistration,openSettings:modern&&!action&&!error&&!studio?()=>setDrawer('settings'):undefined,initialTab:tab,onTab:choose,position,billingEvent:annualFees && modern ? event : undefined,fees:modern && showFees ? table=>showFees(event,table,annualFees) : undefined}}>
       {!modern && studio ? <>
         <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>leaveStudio(()=>setEditing(false))}>返回名單</Button><strong>報名表單</strong></nav>
         <Studio guard={studioGuard} api={api} event={event}/>
       </> : <>
-      <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
+      <DeskSettings modern={modern} open={drawer==='settings'} close={()=>setDrawer(undefined)}>
       {event.authorityId && <p>{[event.globalAdmin && tr('全域管理員'),event.eventAdmin && tr('單場管理員')].filter(Boolean).join(' · ')}</p>}
       {modern && edit && !action && !error && <>
         <h3>{tr("報名表單")}</h3>
-        <Button variant="secondary" onPress={()=>{setSettings(false);edit()}}>
+        <Button variant="secondary" onPress={()=>{setDrawer(undefined);edit()}}>
           <FileText size={16} aria-hidden/>{tr("報名表單")}
         </Button>
       </>}
       {modern&&<h3>{tr("報名設定")}</h3>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} done={back}/>}
-      {modern && annual && !error && "canManageLateRegistration" in event && event.canManageLateRegistration===true && <LateRegistration jump={office?showApplicant:undefined} key={[eventId,eventVersion,event.authorityId,event.assignmentId].join('/')} event={event} api={api} discard={discard}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
         </details>}
@@ -328,6 +331,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
           {controlButtons[2]&&<><h3>{event.paused?tr("恢復作業"):tr("危險操作")}</h3>{controlButtons[2]}</>}
         </>}
       </DeskSettings>
+      {openLateRegistration && drawer==='late' && <DeskSettings modern late open close={()=>setDrawer(undefined)}>
+        <LateRegistration jump={office?showApplicant:undefined} key={navigationKey} event={event} api={api} discard={discard}/>
+      </DeskSettings>}
       {modern && studio && <Modal isOpen onOpenChange={open=>{if(!open)leaveStudio(()=>setEditing(false))}}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="studio-modal sentry-block">
           <Modal.Dialog>
@@ -351,6 +357,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       </div>}
       {message && <p role="status">{tr(message)}</p>}
       {stay&&roomEnabled?<WindowStayDesk annual={annual} binding={binding} api={api} eventId={eventId}/>:!data ? modern?<AnnualLoading/>:<p role="status">{tr("讀取名單中…")}</p> : <>
+        {!office && openLateRegistration && <AnnualMore disabled={busy} items={[{id:'late',label:tr('補報名'),run:openLateRegistration}]}/>}
         {(office||emptyWorkbook) && event.authorityId &&
           <WindowOfficeTables annual={annual||bound} modern={modern} workbookOnly={emptyWorkbook} event={event} reviewRooms={()=>{if(!roomEnabled)return;resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[navigationKey, grants.documents, grants.export, emptyWorkbook, rosterVisit].join('/')}
             fallback={!bound&&<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={!emptyWorkbook&&(modern || openRoster && page === 1 && !version)} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
