@@ -308,23 +308,36 @@
 .annual-sheet .ticket-footer{padding-inline:0;gap:8px;flex-wrap:wrap}
 .annual-edit-deadline input[type=datetime-local]{box-sizing:border-box;width:100%}
 
-
-.overseas-links fieldset,.overseas-links article,.overseas-links form {
-  display: grid;
-  gap: .75rem;
-  padding: 1rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.overseas-links label { display: grid; gap: .35rem; max-width: 32rem; }
-.overseas-links input:where(:not(.hhc-search-input input)) { font: inherit; color: inherit; background: transparent; padding: .65rem; border: 1px solid currentColor; border-radius: .5rem; min-width: 0; }
-.overseas-password-edit { position: relative; max-width: 32rem; }
-.overseas-links .overseas-password-edit input { min-height: 44px; padding-inline-end: 3rem; }
-.overseas-password-edit .overseas-password-eye { position: absolute; inset-inline-end: 0; bottom: 0; width: 44px; height: 44px; min-width: 44px; padding: 0; }
-@media(min-width: 48rem) {
-  .overseas-links article { display:flex; flex-wrap:wrap; align-items:center; }
-  .overseas-links article > div { flex-basis:100%; }
-}
+.hhc-modal--drawer-right:has(.annual-sheet .overseas-links){width:min(36rem,100%)}
+.annual-sheet .overseas-links{display:grid;gap:12px;margin:0;font-size:.875rem;line-height:1.55}
+.annual-sheet .overseas-links fieldset{display:grid;gap:12px;border:0;margin:0;padding:0;min-width:0}
+.annual-sheet .overseas-links .admin-section-card{display:grid;gap:12px;margin:0;padding:16px}
+.annual-sheet .overseas-links .admin-section-card__header{flex-wrap:nowrap}
+.annual-sheet .overseas-links .operations-field{display:grid;gap:6px;margin:0}
+.overseas-head,.overseas-cred-row,.overseas-card-foot,.overseas-field-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.overseas-count{padding:1px 8px;border:1px solid var(--admin-border);border-radius:var(--admin-radius-pill);background:var(--admin-surface-well);color:var(--hhc-text-muted);font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+.overseas-credentials{border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-surface-well)}
+.overseas-cred-row{padding:10px 12px}
+.overseas-cred-row+.overseas-cred-row,.overseas-card-foot{border-top:1px solid var(--admin-border-subtle)}
+.overseas-card-foot{padding-top:10px}
+.overseas-cred-meta{display:grid;gap:1px;min-width:0;flex:1 1 11rem}
+.overseas-cred-meta small{color:var(--hhc-text-muted);font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overseas-cred-meta small[data-mono]{font-family:var(--admin-font-mono)}
+.overseas-cred-meta small[data-warn]{color:var(--admin-primary-text);white-space:normal;font-weight:500}
+.overseas-cred-reveal{flex-basis:100%}
+.overseas-password-edit{position:relative}
+.annual-sheet .overseas-password-edit input{padding-inline-end:2.75rem;font-family:var(--admin-font-mono)}
+.overseas-password-edit .overseas-password-eye{position:absolute;inset-inline-end:2px;bottom:2px;width:40px;height:40px;min-width:40px;min-height:40px;padding:0}
+.overseas-roster{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-border);border-radius:var(--admin-radius-md);background:var(--admin-workspace-bg);font-variant-numeric:tabular-nums}
+.overseas-roster-stats{display:flex;flex-wrap:wrap;gap:6px;margin:0;font-size:.75rem;font-weight:600}
+.overseas-roster-stats span{padding:2px 8px;border-radius:var(--admin-radius-pill);background:var(--admin-surface-well);color:var(--hhc-text-muted)}
+.overseas-roster-stats [data-total]{background:var(--admin-surface);border:1px solid var(--admin-border);color:var(--color-ink);font-weight:700}
+.overseas-roster-stats [data-status=provided]{background:var(--admin-teal-soft);color:var(--color-ink)}
+.overseas-roster-stats [data-status=overdue]{background:var(--admin-danger-surface);border:1px solid var(--admin-border-danger);color:var(--hhc-danger)}
+.overseas-roster-stats :is([data-status=missing],[data-status=photoPending]){background:var(--admin-primary-soft);color:var(--admin-primary-text)}
+.overseas-roster-row{margin:0;padding:8px 10px;border:1px solid var(--admin-border-subtle);border-radius:var(--admin-radius-sm);background:var(--admin-surface);font-size:.8125rem}
+.overseas-roster-row[data-care]{border-inline-start:3px solid var(--admin-primary-text)}
+.overseas-notice[data-tone=success]{background:var(--admin-teal-soft);border-inline-start-color:var(--color-teal,var(--admin-primary-text))}
 
 .passport-detail { padding: .75rem; background: var(--admin-workspace-bg); border-radius: var(--admin-radius-md); }
 .annual-nav .resource-workspace-nav{margin:0;border:0;flex-wrap:nowrap}
