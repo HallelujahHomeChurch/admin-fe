@@ -122,6 +122,7 @@ export function resolvePayerMode(payer: string | undefined, personCode: string):
 }
 
 export function TicketPayerField({
+  batch,
   personCode,
   personName,
   payer,
@@ -132,10 +133,11 @@ export function TicketPayerField({
   onModeChange,
   onPayerChange,
 }: {
+  batch?: "purchase"|"fill"|"replace"
   personCode: string
   personName: string
   payer?: string
-  mode: PayerMode
+  mode: PayerMode | undefined
   payers?: Map<string, string>
   disabled?: boolean
   payerPanel?: (use: (code: string) => void) => ReactNode
@@ -158,16 +160,16 @@ export function TicketPayerField({
 
   const options: { id: PayerMode; label: string; hint: string }[] = [
     { id: 'office', label: tr('辦公室付款'), hint: tr('票款自動計入均攤') },
-    { id: 'self_paid', label: tr('本人刷卡'), hint: tr('自動抵扣 {0} 的代墊款', personName) },
-    { id: 'other', label: tr('他人代墊'), hint: tr('自動抵扣實際付款人的代墊款') },
-    { id: 'none', label: tr('僅登記行程（不計費）'), hint: tr('待補付款人與票款') },
+    { id: 'self_paid', label: tr(batch?'各自付款':'本人刷卡'), hint: batch?tr('每人一筆付款'):tr('自動抵扣 {0} 的代墊款', personName) },
+    { id: 'other', label: tr(batch?'一人代付':'由其他人付款'), hint: tr('自動抵扣實際付款人的代墊款') },
+    { id: 'none', label: tr(batch?'稍後補款':'僅登記行程（不計費）'), hint: tr('待補付款人與票款') },
   ]
 
   return (
     <fieldset className="ticket-payer-field" disabled={disabled}>
       <legend>{tr('付款方式')}</legend>
       <div className="ticket-payer-modes">
-        {options.map((item) => (
+        {options.filter(item=>!batch||batch==='purchase'||item.id!=='none').map((item) => (
           <label
             key={item.id}
             className="ticket-payer-option"
@@ -190,7 +192,7 @@ export function TicketPayerField({
       {mode === 'other' && (
         <div className="ticket-payer-other">
           <TicketPicker
-            label={tr('代墊人')}
+            label={tr('實際付款人')}
             placeholder={tr('搜尋姓名或編號（含外部代墊人）')}
             disabled={disabled}
             value={payer && payer !== 'office' && payer !== personCode ? payer : undefined}
@@ -355,7 +357,7 @@ export function TicketLegFields({
   )
 }
 
-export function RoundTripRefs({legs,change}:{legs:Leg[];change:(legs:Leg[])=>void}){
+export function RoundTripRefs({legs,change,index=''}:{index?:string;legs:Leg[];change:(legs:Leg[])=>void}){
   const tr=useStaffCopy()
   const out=legs.find(l=>l.direction==='out')!
   const back=legs.find(l=>l.direction==='back')!
@@ -377,7 +379,7 @@ export function RoundTripRefs({legs,change}:{legs:Leg[];change:(legs:Leg[])=>voi
         </div>
         <div>{(same?[out]:[out,back]).map(l=>{
           const d=tr(same?'來回':l.direction==='out'?'去程':'回程')
-          return <label key={l.direction} className="ref-input"><span>{d}</span><input aria-label={d+' · '+label} name={l.direction+(key==='bookingCode'?'booking':'ticket')}
+          return <label key={l.direction} className="ref-input"><span>{d}</span><input aria-label={d+' · '+label} name={l.direction+(key==='bookingCode'?'booking':'ticket')+index}
             value={l[key]??''} maxLength={64} onChange={e=>change(legs.map(v=>same||v===l?{...v,[key]:e.target.value}:v))}/></label>
         })}</div>
       </div>

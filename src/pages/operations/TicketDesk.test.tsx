@@ -554,7 +554,7 @@ it('offers only selected passengers, office and valid external payers to operato
   expect(screen.getByLabelText("本人刷卡")).toBeChecked()
   expect(screen.getByLabelText("辦公室付款")).not.toBeChecked()
   expect(screen.queryByText("搜尋其他報名者")).toBeNull()
-  fireEvent.click(screen.getByLabelText("他人代墊"))
+  fireEvent.click(screen.getByLabelText("由其他人付款"))
   const payer=screen.getByLabelText('代墊人代號')
   fireEvent.change(payer,{target:{value:other}})
   expect(payer).toBeInvalid()

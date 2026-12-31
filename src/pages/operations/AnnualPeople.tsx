@@ -1,3 +1,5 @@
+import {registrationFailureStatus} from './registration-receipts'
+import {missingFares,receiptLeg,type Direction} from './ticket-receipt'
 import {Airline} from './TicketFlights'
 import {annualPage} from './annual-table-size'
 import {AnnualTable,AnnualTableToolbar,AnnualActionHeader,AnnualActionCell} from './AnnualTable'
@@ -130,7 +132,18 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const [page,setPage]=useState(1)
   const [selection,setSelection]=useState(new Map<string,string|undefined>())
   const [batch,group]=useState<Registration[]>()
-  const [batchError,report]=useState(false)
+  const [bill,setBill]=useState<{targets:Direction[];original?:string}>()
+  function openBatch(rows:Registration[],targets?:Direction[],original?:string){
+    report('');setPosted('');tell('')
+    setBill(targets?{targets,original}:undefined)
+    group(rows)
+  }
+  function openReceipt(ref:string){
+    const rows=[...trips.values()].filter(p=>receiptLeg(p,ref))
+    if(rows.length<2||rows.some(p=>p.hasDraft&&!p.emptyDraft||p.paymentRestricted||p.restriction)){tell('共同交易尚有草稿或資料待核對。');return}
+    openBatch(rows,rows.map(p=>receiptLeg(p,ref)!),ref)
+  }
+  const [batchError,report]=useState('')
   const [focus,inspect]=useState('')
   const [section,choose]=useState<Section>('個人')
   const [startDirection,setStartDirection]=useState<'out'|'back'>()
@@ -146,6 +159,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const [exportOpen,setExportOpen]=useState(false)
   const canExport=!!(workbook?.download||workbook?.getStatus)
   const [notice,tell]=useState('')
+  const [posted,setPosted]=useState('')
   const [notes,target]=useState<HTMLDivElement|null>(null)
   const [discard,askDiscard]=useState<{trip?:Registration}>()
   const dirty=useRef(false)
@@ -210,7 +224,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     if(filters.訂票方式&&p.cells.訂票方式!==filters.訂票方式)return false
     return [p.code,p.english,p.doc?.GroupLabel??'',...Object.values(p.cells)].some(s=>s.normalize('NFKC').toLowerCase().includes(term))
   })
-  const ticketMatches=matches.filter(p=>!filters.護照||p.cells.護照===filters.護照)
+  const ticketMatches=matches.filter(p=>(!filters.護照||p.cells.護照===filters.護照)&&(!filters.待補票款||missingFares(p.trip).length))
   const results=ticketMatches.filter(p=>!filters.機票||p.cells.機票===filters.機票)
   if(sort.field)results.sort((a,b)=>(sort.asc?1:-1)*a.cells[sort.field].localeCompare(b.cells[sort.field],'zh-TW',{numeric:true}))
   const {pages,current,rows}=annualPage(results,page)
@@ -392,10 +406,13 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const actionable=person&&waiting(person)
   const reviewStay=pendingStay&&person?.row&&person.row[2]==='已核准'
   const allowStay=reviewStay&&person.row&&canRejectStay(pendingStay)&&!classify(table,person.row).restricted
-  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p&&canRegisterInOffice(p)&&!p.hasDraft?[p]:[]})
+  const targets=checked.map(id=>trips.get(id)).filter((p):p is Registration=>!!p)
+  const fillable:Direction[]=!targets.length?[]:(['both','out','back'] as const).filter(d=>targets.length===checked.length&&targets.every(p=>missingFares(p).includes(d)))
+  const bookable=(p:Registration)=>canRegisterInOffice(p)||!!p.canCompleteMissingLeg||!!p.canAddLeg
+  const candidates=checked.flatMap(id=>{const p=trips.get(id);return p&&bookable(p)&&(!p.hasDraft||p.emptyDraft)?[p]:[]})
   const batchChanged=batch?.some(p=>{
     const current=trips.get(keyOf(p))
-    return !current||!canRegisterInOffice(current)||current.hasDraft||current.revision!==p.revision
+    return !current||(!bill&&!bookable(current))||current.hasDraft&&!current.emptyDraft||current.revision!==p.revision
   })
   const noDirection=checked.length>1 && candidates.length===checked.length && !commonDirections(candidates).length
   async function exportSelected(){
@@ -451,6 +468,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   </div>
   const appliedItems:[string,()=>void][]=[
     [!tickets&&!filters.待處理&&status!=='已報名'?tr(status):'',()=>apply('報名','')],
+    [filters.待補票款?tr('待補票款'):'',()=>apply('待補票款','')],
     [filters.待處理?tr('待處理'):'',()=>apply('待處理','')],
     [filters['家園']?`${tr('家園')}：${filters['家園']}`:'',()=>apply('家園','')],
     [filters['訂票方式']?`${tr('訂票方式')}：${tr(filters['訂票方式'])}`:'',()=>apply('訂票方式','')],
@@ -489,6 +507,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         })}
         <Button variant="ghost" onPress={()=>{filter({});go(1)}}>{tr('清除篩選')}</Button>
       </AnnualSearch>
+      {tickets&&<Button variant={filters.待補票款?'primary':'secondary'} onPress={()=>apply('待補票款',filters.待補票款?'':'1')}>{tr('待補票款')} ({people.filter(p=>missingFares(p.trip).length).length})</Button>}
       {!tickets&&<Button variant={filters.待處理?'primary':'secondary'} isDisabled={busy} onPress={()=>{
         filter(filters.待處理?{}:{待處理:'1'});search('');go(1)
       }}>{compact?tr('待處理 ({0})',pending.size):tr('待處理')+' ('+pending.size+')'}</Button>}
@@ -510,17 +529,19 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         </div>)}
       </details>
       {stale.length>0&&<span role="alert">{tr('資料已異動，請重新選取。')} {selectedPeople.filter(p=>stale.includes(p.id)).map(p=>p.code).join('、')}</span>}
-      {candidates.length!==checked.length&&checked.length>1&&<span>{tr('部分人員無法批次登記，請查看已選名單。')}</span>}
+      {fillable.map(d=><Button key={d} isDisabled={busy||incomplete||!!stale.length||checked.length>50} onPress={()=>openBatch(targets,targets.map(()=>d))}>{tr(d==='both'?'補登來回票款':d==='out'?'補登去程票款':'補登回程票款')}</Button>)}
+      {!fillable.length&&candidates.length!==checked.length&&checked.length>1&&<span>{tr('部分人員無法批次登記，請查看已選名單。')}</span>}
       {noDirection&&<span>{tr('沒有共同缺少的航段，請將缺去程與缺回程的人分批登記。')}</span>}
-      {checked.length>1&&<Button variant="secondary" size="sm" isDisabled={busy||incomplete||!!stale.length||noDirection||checked.length>50||candidates.length!==checked.length}
-        onPress={()=>{report(false);group(candidates)}}>{tr('批次登記行程')}</Button>}
-      {checked.length>1&&checked.some(id=>{const p=trips.get(id);return p?.group===undefined&&p?.hasDraft})&&<span role="status" className="annual-bulk-hint">{tr('已有草稿，請逐人繼續登記。')}</span>}
+      {checked.length>1&&(!fillable.length||candidates.length===checked.length)&&<Button variant="secondary" size="sm" isDisabled={busy||incomplete||!!stale.length||noDirection||checked.length>50||candidates.length!==checked.length}
+        onPress={()=>openBatch(candidates)}>{tr(candidates.length===checked.length&&candidates.some(p=>p.legs.length)?'批次補登航段':'批次登記機票')}</Button>}
+      {checked.length>1&&checked.some(id=>{const p=trips.get(id);return p?.group===undefined&&p?.hasDraft&&!p.emptyDraft})&&<span role="status" className="annual-bulk-hint">{tr('已有草稿，請逐人繼續登記。')}</span>}
       {checked.length>50&&<span>{tr('一次最多 50 人，請分批選取。')}</span>}
       {itinerary.event.canExportTickets&&<Button variant="secondary" size="sm" isDisabled={busy||incomplete||!!stale.length||checked.length>50} onPress={()=>void exportSelected()}>{tr('匯出所選行程')} ({checked.length})</Button>}
       <Button variant="ghost" size="sm" isDisabled={busy} onPress={()=>select([])}>{tr('清除選取')}</Button>
     </div>}
     {docs.message}
     {retryBalances&&<p role="alert">{tr('無法載入費用狀態。')} <Button variant="ghost" onPress={retryBalances}>{tr('重新載入')}</Button></p>}
+    {tickets&&posted&&<p role="status">{posted}</p>}
     {(service.error||notice)&&<p role="alert">{tr(service.error||notice)} <Button variant="ghost" onPress={()=>{tell('');void service.reload()}}>{tr('重新載入')}</Button></p>}
     {loadingTable?<AnnualLoading/>:<AnnualTable empty={!incomplete&&!rows.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>} grid={grid} tabIndex={-1} aria-label={tr(tickets?'機票':'總覽')} frameClass={'person-grid'+(tickets?' annual-ticket-grid':'')} footer={<AnnualPagination page={current} totalPages={pages} countLabel={docs.loading||pendingTrips||ticketDeskLoading||balancesLoading?<AnnualUpdating/>:!docs.complete?'—':`${results.length} ${tr('人')}`} onPageChange={go}/>}>
         <thead><tr>{tickets&&<th scope="col" data-sort-excluded="action"><Checkbox disabled={busy||incomplete} aria-label={tr('全選本頁')} checked={!!rows.length&&rows.every(p=>checked.includes(p.id))} onChange={e=>select(e.target.checked?[...new Set([...checked,...rows.map(p=>p.id)])]:checked.filter(id=>!rows.some(p=>p.id===id)))}/></th>}
@@ -542,6 +563,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
               ((k.startsWith('護照')&&docs.loading&&!p.doc)||(k==='費用'&&balancesLoading)||(!p.trip&&pendingTrips&&columns.includes(k)&&!k.startsWith('護照')))?<AnnualCellLoading/>:
               k==='機票'||k==='護照'?badge(p.cells[k]):
               k==='護照英文姓名'?<span className="annual-copy-cell">{p.english||'—'}{p.english&&<CopyField value={p.english} label="複製護照英文姓名"/>}</span>:
+              tickets&&k==='票款（NT$）'&&p.trip?<div className="receipt-links">
+                {p.cells[k]!=='—'&&p.cells[k]}
+                {missingFares(p.trip).map(d=><button disabled={busy} key={d} onClick={()=>openBatch([p.trip!],[d])}>{tr(d==='both'?'待補票款':d==='out'?'待補去程票款':'待補回程票款')}</button>)}
+                {[...new Set(Object.values(p.trip.sharedRefs??{}))].map(ref=>ref&&<button disabled={busy} key={ref} onClick={()=>openReceipt(ref)}>{tr(receiptLeg(p.trip!,ref)==='both'?'編輯共同交易':receiptLeg(p.trip!,ref)==='out'?'去程共同交易':'回程共同交易')}</button>)}
+                {!p.cells[k]?.replace('—','')&&!missingFares(p.trip).length&&(p.trip.legs.length&&p.trip.legs.every(l=>l.selfArranged)?tr('自理'):'—')}
+              </div>:
               tickets&&k==='付款人'?renderPayerCell(p):
               (k==='航班'||tickets&&(k==='訂位代號（PNR）'||k==='電子機票號碼'))?renderLegCell(p,k):
               p.cells[k]||'—'}
@@ -555,13 +582,32 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     {exportOpen&&canExport&&<AnnualWorkbookDialog workbook={workbook} close={()=>setExportOpen(false)}/>}
     {batch&&service.data&&<Modal isOpen onOpenChange={open=>{if(!open&&!busy)group(undefined)}}>
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="registration-modal sentry-block">
-        <Modal.Dialog><Modal.Header><Modal.Heading>{tr('批次登記行程')}</Modal.Heading></Modal.Header>
-          <Modal.Body><p>{tr('批次僅登記行程，不入帳。需要代墊或分段選擇訂票方式時，請逐人登記。')}</p>
-            {batchError&&<p role="alert">{tr('無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。')}</p>}
+        <Modal.Dialog><Modal.Header><Modal.Heading>{tr(bill?.original?'編輯共同交易':bill?'補登票款':batch.some(p=>p.legs.length)?'批次補登航段':'批次登記機票')}</Modal.Heading></Modal.Header>
+          <Modal.Body>
+            {batchError&&<p role="alert">{tr(batchError)}</p>}
             {batchChanged&&<p role="alert">{tr('名單已變更，請取消後重新選取。')}</p>}
-            <ItineraryForm stale={batchChanged} samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={changes=>{
+            {batch.some(p=>p.mode!=='office'||p.paymentRestricted)&&<p role="note">{tr('本次選取含自理或無法入帳的旅客，僅儲存行程。')}</p>}
+          <ItineraryForm billing={batch.every(p=>p.mode==='office'&&!p.paymentRestricted)?{
+              rows:batch,kind:bill?.original?'replace':bill?'fill':'purchase',targets:bill?.targets,original:bill?.original,
+              payers,payerPanel:journal?.showPayer?journal.payerPanel:undefined
+            }:undefined} stale={batchChanged} samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={(changes,receipt)=>{
               working(true)
-              void service.registerBatch(changes).then(()=>{group(undefined);select([]);void docs.reload()}).catch(()=>report(true)).finally(()=>working(false))
+              report('')
+              void service.registerBatch(changes,receipt).then(()=>{
+                group(undefined)
+                select([])
+                if(receipt){
+                  journal?.retry()
+                  setPosted(tr('已入帳 {0} 人',batch.length)+' · NT$ '+receipt.amount.toLocaleString())
+                  void service.reload()
+                }
+                void docs.reload()
+              }).catch(error=>{
+                const status=registrationFailureStatus(error)
+                report(status===409?'資料有異動或已入帳，請重新載入名單後核對。':
+                  status===400||status===422?'未儲存，請核對航段、票號、付款人及票款。':
+                  '無法確認儲存結果，請重查名單及最新紀錄，勿重複送出。')
+              }).finally(()=>working(false))
             }}/>
           </Modal.Body>
         </Modal.Dialog>

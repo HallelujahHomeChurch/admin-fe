@@ -763,8 +763,11 @@ travelers, not legs. A missing charge for an office direction still needs
 review before settlement.
 
 Use 登記此航段 for the first half of a split purchase, or 只需要單程 for a
-one-way trip. 批次登記行程 records travel without posting payments. For
-office payments, use the individual form and choose the payer. Open a
+one-way trip. 批次登記機票 records a shared payment, one payment per traveler, or just
+the itinerary with 稍後補款. Filter 待補票款 to select matching unpaid
+directions. Edit a shared receipt from the fare column, including all its
+travelers. The Operations bill command is required before enabling this UI.
+A quoted amount alone does not prove payment. Open a
 purchased passenger with 編輯機票 even if externally issued flights are still
 blank. For separate purchases, enter one direction at a time. Use 編輯航段
 to switch between the remaining direction and the existing flight. Confirm

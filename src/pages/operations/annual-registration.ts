@@ -1,3 +1,4 @@
+import type {Receipt} from './ticket-receipt'
 import {annualRenewalLead,runAnnualRead} from './annual-read'
 import {useContext,useEffect,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
@@ -15,7 +16,7 @@ export const methods={office:'辦公室',overseas:'海外',special:'特殊',revi
 export type TicketForm={legs:Leg[];oneWay?:boolean;amount?:number;order?:string;payer?:string;confirmCost?:boolean;confirmOriginal?:boolean}
 export type RecordedLeg=Leg&Pick<TicketForm,'order'|'payer'|'amount'>
 export type Registration=Omit<Traveler,'legs'>&{
-  canChooseArrangement?:boolean;hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
+  emptyDraft?:boolean;sharedRefs?:Partial<Record<Leg['direction'],string>>;canChooseArrangement?:boolean;hasDraft?:boolean;paymentRestricted?:boolean;restriction?:'change'|'payment'|'mode'|'booking'|'missingJourney'
   progress:keyof typeof progressLabels;canRegister:boolean;canEdit:boolean;canCompleteMissingLeg?:boolean;canCorrectLeg?:boolean;canAddLeg?:boolean;canAbandon?:boolean;sharedPurchase?:boolean;draft?:TicketForm;legs:RecordedLeg[]
 }
 type TargetRevision=Pick<Registration,'entryId'|'subjectId'|'revision'>
@@ -74,7 +75,7 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     fail('查閱已結束，請重新載入。')
   }
   useDeskAccess(api,event,clear)
-  async function request(action:Write|'tickets'|'exportSelected'|'batch',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[]){
+  async function request(action:Write|'tickets'|'exportSelected'|'batch'|'bill',person?:Registration,form?:TicketForm,operationId:string=crypto.randomUUID(),batch?:(TargetRevision|Change)[],receipt?:Receipt){
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     const {authorityId,eventId,eventVersion,assignmentId}=event
     if(action!=='tickets'&&cooldownMs())throw Error()
@@ -101,9 +102,13 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
         signal.throwIfAborted()
         if(!registrationId(proofId)||!visible()||Date.parse(table.until)<=Date.now())throw Error()
         const people=person?[{entryId:person.entryId,subjectId:person.subjectId,revision:person.revision}]:batch
-        const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form,selectedOnly:action==='batch'||undefined}}
+        const body={...binding,proofId,view:'tickets' as const,itinerary:{action,operationId,people,form,receipt,selectedOnly:action==='batch'||action==='bill'||undefined}}
         cooldown='ticketDesk'
-        const result=await view(body,signal)
+        // The installed client forwards the full body but its action union predates bill.
+        type OfficeRequest=Parameters<typeof view>[0]
+        type ReceiptRequest=Omit<OfficeRequest,'itinerary'>&{itinerary:typeof body.itinerary}
+        const officeView=view as (request:OfficeRequest|ReceiptRequest,signal:AbortSignal)=>ReturnType<typeof view>
+        const result=await officeView(body,signal)
         signal.throwIfAborted()
         if(!visible()||Date.parse(table.until)<=Date.now())throw Error()
         const next=travelers(result,table,event.canViewOverseas===true?guests:[],person)
@@ -207,11 +212,11 @@ export function useRegistrations({api,event}:ItineraryAccess,table:OfficeTable,g
     show(old=>old&&{...old,rows:old.rows.map(r=>keyOf(r)===keyOf(row)?{...row,draft:undefined}:r)})
     return row
   }
-  async function registerBatch(people:Change[]){
-    const payload=JSON.stringify(people)
+  async function registerBatch(people:Change[],receipt?:Receipt){
+    const payload=JSON.stringify({people,receipt})
     if(batchRetry.current?.payload!==payload)batchRetry.current={payload,id:crypto.randomUUID()}
     if(!data)throw Error()
-    const next=await request('batch',undefined,undefined,batchRetry.current.id,people)
+    const next=await request(receipt?'bill':'batch',undefined,undefined,batchRetry.current.id,receipt&&receipt.kind!=='purchase'?people.map(({entryId,subjectId,revision})=>({entryId,subjectId,revision})):people,receipt)
     show(mergeTrips(data,next,people))
     batchRetry.current=undefined
   }
