@@ -244,6 +244,33 @@ try {
     }
     console.log(width,'passed')
   }
+  for(const [width,mode] of [[1280,'late'],[320,'late'],[390,'late-empty'],[390,'late-denied']]){
+    await page.setViewportSize({width,height:width===320?640:844})
+    await page.goto(origin+'?'+mode)
+    await button('更多').click()
+    const item=page.getByRole('menuitem',{name:'補報名',exact:true})
+    await page.getByRole('menu').waitFor()
+    if(mode==='late-denied'){
+      assert.equal(await item.count(),0)
+      continue
+    }
+    await item.click()
+    const drawer=page.getByRole('dialog',{name:'補報名',exact:true})
+    await drawer.getByText('此狀態目前沒有紀錄。').waitFor()
+    assert.equal(await page.locator('.hhc-modal--drawer-right').evaluate(el=>el.offsetWidth),Math.min(width,480))
+    await button('開放補報名').click()
+    await drawer.getByLabel('會員電子郵件').fill('example@example.test')
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({state:'hidden'})
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='更多')
+    if(mode==='late'){
+      await button('更多').click()
+      await page.getByRole('menuitem',{name:'設定',exact:true}).click()
+      const settings=page.getByRole('dialog',{name:'設定',exact:true})
+      await settings.waitFor()
+      assert.equal(await settings.getByText(/補報名/).count(),0)
+    }
+  }
   assert.deepEqual(errors,[])
 }finally{
   await browser.close()

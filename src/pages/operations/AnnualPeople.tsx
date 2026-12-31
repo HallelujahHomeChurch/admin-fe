@@ -94,7 +94,7 @@ function editScope(p:Registration){
 const emptyNote={text:'',correction:'new'}
 export function AnnualPeople({documents,readContact,revoked,position,table,passports,overseas,itinerary,ticketDesk,verify,workbook,hide,original,application,reviewRooms,allocation,finishAllocation}:Props){
   const tr=useStaffCopy()
-  const {initialTab,onTab,fees,openSettings}=useContext(AnnualWorkspace)
+  const {initialTab,onTab,fees,openSettings,openLateRegistration}=useContext(AnnualWorkspace)
   const enabled=!!(ticketDesk&&documents&&itinerary.event.ticketRegistrationEnabled&&(!itinerary.event.boundAnnualOffice||itinerary.event.itineraryEnabled))
   const [tab,setTab]=useState<'名單'|'訂票'>(enabled&&initialTab==='訂票'?'訂票':'名單')
   const capture=useRef<() => TicketWork | undefined>(null)
@@ -485,6 +485,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
         <AnnualMore items={[
           {id:'columns',label:tr('欄位'),run:()=>configure(true)},
           ...(tickets?ticketActions:[]),
+          ...(openLateRegistration?[{id:'late',label:tr('補報名'),run:openLateRegistration}]:[]),
           ...(openSettings?[{id:'settings',label:tr('設定'),run:openSettings}]:[]),{id:'hide',label:tr('隱藏名單'),run:hide}]} disabled={busy}/>
       </>}>
       <AnnualSearch sharedSearch label={tr('搜尋名單')} placeholder={tr('姓名、編號或訂位代號')} value={query} onValueChange={v=>{search(v);go(1)}} filtered={appliedItems.some(([label])=>!!label)}>

@@ -16,17 +16,17 @@ export function RosterExport({open}:{open:()=>void}) {
   </Button>,target) : <button aria-haspopup="dialog" onClick={open}>{tr("匯出名單")}</button>
 }
 
-export function DeskSettings({modern,children,open,close}:{
-  modern:boolean;children:ReactNode;open:boolean;close:()=>void
+export function DeskSettings({modern,children,open,close,late=false}:{
+  modern:boolean;late?:boolean;children:ReactNode;open:boolean;close:()=>void
 }) {
   const tr = useStaffCopy()
 
   const [requests, count] = useState(0)
   if (!modern) return <>{children}</>
   if (!open) return null
-  return <Drawer fullScreenOnMobile placement="right" title={tr("設定")} closeLabel={tr("關閉設定")}
+  return <Drawer fullScreenOnMobile placement="right" title={late?tr("補報名"):tr("設定")} closeLabel={late?tr("關閉補報名"):tr("關閉設定")}
     isOpen isDismissable={!requests} onOpenChange={value=>{if(!value && !requests)close()}}>
-    {requests > 0 && <p role="status">{tr("正在處理設定，完成後即可關閉。")}</p>}
+    {requests > 0 && <p role="status">{late?tr("正在處理補報名，完成後即可關閉。"):tr("正在處理設定，完成後即可關閉。")}</p>}
     <SettingsRequests.Provider value={count}>
       <div className="annual-settings" inert={requests > 0}>{children}</div>
     </SettingsRequests.Provider>
