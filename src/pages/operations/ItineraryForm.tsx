@@ -91,7 +91,7 @@ export function ItineraryForm({ stale, people, groups, samePurchase, billing, sa
         onChange={()=>fail('')}
         onSubmit={(e) => {
           e.preventDefault()
-          if (stale || (!bill.existing&&!active.length) || busy || bill.unchanged) return
+          if (stale || (!bill.existing&&!active.length) || busy || bill.incompatible || bill.unchanged) return
           if(bill.error)return fail(bill.error)
           const receipt=bill.receipt(active.length===2?'both':active[0])
           if(bill.existing){
@@ -232,7 +232,7 @@ export function ItineraryForm({ stale, people, groups, samePurchase, billing, sa
           <Button type="button" variant="ghost" isDisabled={busy} onPress={cancel}>
             {tr('取消')}
           </Button>
-          <Button type="submit" isDisabled={stale || busy || bill.unchanged || (!bill.existing&&!active.length)}>
+          <Button type="submit" isDisabled={stale || busy || bill.incompatible || bill.unchanged || (!bill.existing&&!active.length)}>
             {tr(billing?.kind==='replace'?'儲存整筆更正':bill.existing?'補登並入帳':bill.paid?'登記並入帳':billing?'儲存行程':'儲存')}
           </Button>
         </footer>

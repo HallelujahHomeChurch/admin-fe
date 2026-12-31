@@ -2618,7 +2618,7 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "辦公室付款": "Paid by the office",
   "已入帳 {0} 人": "Posted for {0} travelers",
   "本次選取含自理或無法入帳的旅客，僅儲存行程。": "This selection includes travelers ineligible for posting. Only the itinerary will be saved.",
-  "訂單不同，請分批補款。": "Record different orders separately.",
+  "購票日期、平台或訂單不符，請依原交易分批補款。": "Purchase dates, platforms or orders differ. Record each transaction separately.",
   "不同乘客的電子票號重複，請核對。": "Different travelers have the same ticket number. Check the numbers.",
   "資料有異動或已入帳，請重新載入名單後核對。": "The roster changed or the purchase was already posted. Refresh and check.",
   "未儲存，請核對航段、票號、付款人及票款。": "Not saved. Check the flights, ticket numbers, payer and amounts.",

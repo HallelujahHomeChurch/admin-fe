@@ -35,11 +35,11 @@ export function useBatchReceipt(config?: Billing) {
   const [platform, setPlatform] = useState(() => common('platform'))
   const [order, setOrder] = useState(() => common('order'))
   const [total, setTotal] = useState(false)
-  const [value, setValue] = useState(prior[0]?.amount?.toString() ?? '')
+  // A single passenger's memo must never seed another traveler's fare.
+  const baseFare = prior.every((l) => l?.amount) ? prior[0]?.amount : undefined
+  const [value, setValue] = useState(baseFare?.toString() ?? '')
   const [fixed, override] = useState<Record<number, number>>(() =>
-    Object.fromEntries(
-      prior.flatMap((l, i) => (l?.amount && l.amount !== prior[0]?.amount ? [[i, l.amount]] : [])),
-    ),
+    Object.fromEntries(prior.flatMap((l, i) => (l?.amount && l.amount !== baseFare ? [[i, l.amount]] : []))),
   )
   const { amounts, amount, valid } = allocateFare(rows.length, Number(value), total, fixed)
   const payer =
@@ -55,9 +55,17 @@ export function useBatchReceipt(config?: Billing) {
         (l?.platform ?? '') === platform &&
         (l?.order ?? '') === order.trim(),
     )
+  const incompatible =
+    kind === 'fill' &&
+    prior.some(
+      (l) =>
+        (l?.order && l.order !== order.trim()) ||
+        (l?.purchaseDate && l.purchaseDate !== date) ||
+        (l?.platform && l.platform !== platform),
+    )
   function validate() {
     if (!config) return ''
-    if (kind === 'fill' && prior.some(l=>l?.order && l.order!==order.trim())) return tr('訂單不同，請分批補款。')
+    if (incompatible) return tr('購票日期、平台或訂單不符，請依原交易分批補款。')
     if (!mode) return tr('請選擇付款方式。')
     if (platform && !platformName.test(platform)) return tr('請核對購票平台。')
     if (!paid) return ''
@@ -93,6 +101,7 @@ export function useBatchReceipt(config?: Billing) {
   }
   const details = config && (
     <>
+      {incompatible && <p role="alert">{error}</p>}
       <TicketPayerField
         batch={kind}
         personCode=""
@@ -109,14 +118,27 @@ export function useBatchReceipt(config?: Billing) {
           <span>{tr('購票日期')}</span>
           <Input
             type="date"
+            readOnly={kind === 'fill' && !!common('purchaseDate')}
             required={paid}
             max={today()}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
         </label>
-        <TicketPlatform value={platform} change={setPlatform} />
-        {paid && <Field label={tr('訂單編號')} value={order} maxLength={64} onChange={setOrder} />}
+        <TicketPlatform
+          value={platform}
+          disabled={kind === 'fill' && !!common('platform')}
+          change={setPlatform}
+        />
+        {paid && (
+          <Field
+            isDisabled={kind === 'fill' && !!common('order')}
+            label={tr('訂單編號')}
+            value={order}
+            maxLength={64}
+            onChange={setOrder}
+          />
+        )}
         {paid && (
           <label className="ticket-native-field">
             <span>{tr(total ? '交易總額（NT$）' : '每人票價（NT$）')}</span>
@@ -180,6 +202,11 @@ export function useBatchReceipt(config?: Billing) {
               .join(' ／ ')}
           </span>
         )}
+        {incompatible && (
+          <small>
+            {[prior[i]?.purchaseDate, prior[i]?.platform, prior[i]?.order].filter(Boolean).join(' · ')}
+          </small>
+        )}
         {paid && rows.length > 1 && (
           <label className="ticket-native-field">
             <span>
@@ -219,5 +246,5 @@ export function useBatchReceipt(config?: Billing) {
       )}
     </strong>
   )
-  return { receipt, details, line, summary, unchanged, error, existing, date, platform, paid }
+  return { receipt, details, line, summary, incompatible, unchanged, error, existing, date, platform, paid }
 }

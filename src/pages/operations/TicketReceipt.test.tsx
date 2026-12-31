@@ -16,7 +16,7 @@ it('keeps an exact integer total after overrides and rejects underfunded splits'
   expect(allocateFare(2, 99999999, false, {}).valid).toBe(false)
 })
 
-function fixture(kind: Receipt['kind']) {
+function fixture(kind: Receipt['kind'], setup?: (rows: Registration[]) => void) {
   const rows: Registration[] = ['甲', '乙'].map((name, i) => ({
     name,
     code: 'AAAA1111-0' + (i + 1),
@@ -46,6 +46,7 @@ function fixture(kind: Receipt['kind']) {
       },
     ],
   }))
+  setup?.(rows)
   const save = vi.fn()
   render(
     <ItineraryForm
@@ -121,4 +122,27 @@ it('records only the missing return flight and links the amount to each payer', 
     payer: 'each',
     lines: [{ leg: 'back' }, { leg: 'back' }],
   })
+})
+
+it('never applies one recorded memo to the rest of an unpaid selection', () => {
+  const { save } = fixture('fill', (rows) => {
+    rows[0].legs[0].amount = 3300
+  })
+  fireEvent.click(screen.getByRole('radio', { name: /辦公室付款/ }))
+  expect(screen.getByLabelText('甲 · 票款')).toHaveValue(3300)
+  expect(screen.getByLabelText('乙 · 票款')).toHaveValue(null)
+  fireEvent.click(screen.getByText('補登並入帳'))
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText(/每人票價/), { target: { value: '4100' } })
+  fireEvent.click(screen.getByText('補登並入帳'))
+  expect(save.mock.calls[0][1].amount).toBe(7400)
+})
+
+it('separates different purchase dates before allowing a shared posting', () => {
+  const { save } = fixture('fill', (rows) => {
+    rows[1].legs[0].purchaseDate = '2026-01-03'
+  })
+  expect(screen.getByRole('alert')).toHaveTextContent('分批補款')
+  expect(screen.getByRole('button', { name: '補登並入帳' })).toBeDisabled()
+  expect(save).not.toHaveBeenCalled()
 })
