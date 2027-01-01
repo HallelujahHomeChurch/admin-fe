@@ -4,7 +4,7 @@ import {flightDesignator} from './flight-designator';
 it.each([
   ['STARLUX Airlines JX725', 'JX725'], ['星宇航空ＪＸ ７２５', 'JX725'],
   ['AirAsia AK122', 'AK122'], ['Batik Air OD699', 'OD699'], ['br 015', 'BR015'],
-  ['JX725 / AK122', undefined], ['JX725/726', undefined], ['AK122 and ZZ999', undefined],
+  ['JX725 / AK122', undefined], ['JX725/726', undefined], ['JX725、726', undefined], ['JX725 或 726', undefined], ['JX725 or 726', undefined], ['AK122 and ZZ999', undefined],
   ['NOTJX725', undefined], ['OD', undefined], ['CI721234', undefined],
 ])('recognizes only one unambiguous designator in %s', (value, expected) => {
   expect(flightDesignator(value)).toBe(expected);
