@@ -5,6 +5,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Airline, FlightZones } from './TicketFlights'
 import { carriers } from './flight-options'
+import {flightDesignator} from './flight-designator'
 import type { FlightChange, Segment, SegmentOption } from './ticket-flight'
 import type { Passenger } from './ticket-tools'
 
@@ -120,10 +121,11 @@ function SegmentEditor({direction,option,segments,cancel,save,initial}:{
     fail('')
     const next={...draft,[key]:value}
     if(key==='flight'){
-      next.flight=value.toUpperCase()
-      const carrier=carriers.find(c=>next.flight.startsWith(c.code))
-      if(carrier||carriers.some(c=>c.name===draft.airline))next.airline=carrier?.name??''
-      if(carrier?.[direction].includes(next.flight)){
+      const designator=flightDesignator(value)
+      const carrier=carriers.find(c=>c.code===designator?.slice(0,2))
+      const prior=carriers.find(c=>c.code===flightDesignator(draft.flight)?.slice(0,2))
+      if(!draft.airline||draft.airline===prior?.name)next.airline=carrier?.name??''
+      if(designator&&carrier?.[direction].includes(designator)){
         next.route ||= route
         if(next.route===route)next.zone ||= outbound?'Asia/Taipei':'Asia/Kuala_Lumpur'
       }
@@ -136,7 +138,7 @@ function SegmentEditor({direction,option,segments,cancel,save,initial}:{
       const segment={...draft,airline:draft.airline.trim(),flight:draft.flight.trim(),route:draft.route.trim(),zone:draft.zone.trim()}
       if(!segment.airline||!segment.flight||!segment.route||!segment.zone){fail('請填寫完整的航班資料。');return}
       if(segments.some(s=>s.id!==option?.id&&s.direction===direction&&s.date===segment.date&&
-        s.flight.replace(/\s/g,'').toUpperCase()===segment.flight.replace(/\s/g,''))){fail('同日已有此航班。');return}
+        s.flight.replace(/\s/g,'').toUpperCase()===segment.flight.replace(/\s/g,'').toUpperCase())){fail('同日已有此航班。');return}
       try{new Intl.DateTimeFormat('en',{timeZone:segment.zone})}catch{fail('請確認時區。');return}
       save({kind:'saveSegment',id:option?.id,segment})
     }}>

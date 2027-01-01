@@ -1,4 +1,5 @@
 import {carriers} from './flight-options'
+import {flightDesignator} from './flight-designator'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PlaneLanding, PlaneTakeoff, Plus, Plane, Ellipsis } from 'lucide-react'
 import { itinerary,flightBasis,flightFields,changeLabels,type FlightChange,type GroupFlight } from './ticket-flight'
@@ -7,7 +8,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { useState } from 'react'
 export function Airline({number,name}:{number?:string;name?:string}){
   const tr=useStaffCopy()
-  const code=number?.trim().toUpperCase().match(/^([A-Z0-9]{2})\s*\d/)?.[1]
+  const code=flightDesignator(number??'')?.slice(0,2)
   const carrier=carriers.find(item=>item.code===code)
   if(!carrier)return number?<span className="flight-airline"><Plane size={18} aria-hidden/>{name}</span>:null
   return <span className="flight-airline">
