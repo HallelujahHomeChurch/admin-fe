@@ -43,3 +43,24 @@ it('retains an existing long written number when editing another segment field a
   expect(screen.queryByRole('menuitem',{name:'編輯'})).toBeNull()
   expect(screen.queryByRole('menuitem',{name:'刪除航班'})).toBeNull()
 })
+
+it('leaves fresh route and zone empty for ambiguous alternatives and preserves manual fields',()=>{
+  render(<FlightManager segments={[]} used={[]} rows={[]} save={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'新增去程'}))
+  const number=screen.getByLabelText('航班號碼'), airline=screen.getByLabelText('航空公司')
+  const route=screen.getByLabelText('航線'), zone=screen.getByLabelText('時區')
+  for(const value of ['726 或 JX725','726/JX725','JX725-726','JX725 または 726','JX725 또는 726','JX725/AK122']){
+    fireEvent.change(number,{target:{value}})
+    expect(number).toHaveValue(value)
+    expect(airline).toHaveValue('')
+    expect(route).toHaveValue('')
+    expect(zone).toHaveValue('')
+  }
+  fireEvent.change(airline,{target:{value:'Synthetic manual'}})
+  fireEvent.change(route,{target:{value:'KIX-TPE'}})
+  fireEvent.change(zone,{target:{value:'Asia/Tokyo'}})
+  fireEvent.change(number,{target:{value:'726 或 JX725'}})
+  expect(airline).toHaveValue('Synthetic manual')
+  expect(route).toHaveValue('KIX-TPE')
+  expect(zone).toHaveValue('Asia/Tokyo')
+})
