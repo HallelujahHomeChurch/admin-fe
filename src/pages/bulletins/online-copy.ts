@@ -4,6 +4,8 @@ import {tw2s} from '../../lib/zh-hans'
 const en = {
   systemLayoutFailure:'Layout validation failed without a content location. Support can investigate this job.',layoutAttempts:'Attempts',
   savedAwaitingRead:'Version {n} saved · Checking status',checkSavedDraft:'Draft version {n} was saved. Check the latest draft before continuing.',checkSavedUpdate:'Draft version {n} was saved. Refresh to check publication status.',savedBeforeQueue:'Draft version {n} was saved. Check the publication status before retrying.',
+  extractDraft:'Switch to draft extraction',extractDraftHint:'Stop automatic publication and request a draft from the current PDF. A matching extraction can be reused. The published edition stays online. No notifications will be sent.',
+  reprocessPDF:'Reprocess and update from PDF',reprocessHint:'Process the current PDF again. This may incur AI costs. Publish only after checks pass, without subscriber notifications.',
   confirmMemberUpdate:'Confirm update',cancelMemberUpdate:'Cancel',queueMemberUpdate:'Confirm to queue this online edition. Members will see the new version once publication succeeds.',currentMemberVersion:'Members are currently reading version {n}.',
   prepareMetadataDraft:'Prepare draft with updated details',
   readingEditor:'Edit online bulletin',readerEdition:'Member edition',viewReader:'View member edition',unpublishedVersion:'Unpublished',savedVersion:'Saved',noDraftVersion:'No saved draft',versionNumber:'Version {n}',pendingPublisher:'Awaiting an authorized publisher',memberVersionUpdated:'Member edition updated to version {n}',updateTraditional:'Update Traditional online edition',updateSimplifiedEdition:'Update Simplified online edition',saveUpdateTraditional:'Save and update Traditional online edition',wholeIssue:'Overall bulletin publication',
@@ -111,6 +113,8 @@ const en = {
 const zhHant: typeof en = {
   systemLayoutFailure:'排版驗證失敗，系統未指出稿件位置。工程人員可依下列工作編號追查。',layoutAttempts:'嘗試次數',
   savedAwaitingRead:'第 {n} 版已儲存 · 待確認最新狀態',checkSavedDraft:'草稿第 {n} 版已儲存。請按「更新狀態」取得最新草稿。',checkSavedUpdate:'草稿第 {n} 版已儲存。請更新狀態以確認發布結果。',savedBeforeQueue:'草稿第 {n} 版已儲存。請確認發布狀態後再重試。',
+  extractDraft:'改為擷取草稿',extractDraftHint:'停止自動發布，從目前 PDF 擷取草稿。相同的擷取結果可沿用，會員版維持原狀，不發送通知。',
+  reprocessPDF:'從 PDF 重新擷取並更新',reprocessHint:'重新處理目前 PDF，可能產生 AI 費用。檢查通過後才會發布，不發送訂閱通知。',
   confirmMemberUpdate:'確認更新',cancelMemberUpdate:'取消',queueMemberUpdate:'確認後會排入更新，發布成功後會員才會看到新版。',currentMemberVersion:'目前會員正在閱讀第 {n} 版。',
   prepareMetadataDraft:'以最新基本資料建立草稿',
   readingEditor:'線上閱讀校訂',readerEdition:'會員版',viewReader:'查看會員版',unpublishedVersion:'尚未發布',savedVersion:'已儲存',noDraftVersion:'尚無草稿',versionNumber:'第 {n} 版',pendingPublisher:'待有權限者發布',memberVersionUpdated:'會員版已更新至第 {n} 版',updateTraditional:'更新繁中線上版',updateSimplifiedEdition:'更新簡中線上版',saveUpdateTraditional:'儲存並更新繁中線上版',wholeIssue:'整期週報發布狀態',

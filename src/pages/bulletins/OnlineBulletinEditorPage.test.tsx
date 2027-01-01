@@ -40,6 +40,19 @@ async function clickReady(name:string,dialog?:'dialog'|'alertdialog'){
 }
 beforeEach(()=>{vi.resetAllMocks();getBulletin.mockResolvedValue({id:'issue',issueNumber:1747,version:5,publicationOutcome:{status:'draft',availability:{pdf:false,traditional:false,simplified:false},current:{pdf:false,traditional:false,simplified:false}}});localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api,getBulletin}} as never)})
 describe('online bulletin editor',()=>{
+  it.each([true,false])('requires explicit confirmation for a pending replacement PDF with automatic publication %s',async autoPublish=>{
+    const source={...structuredClone(state),publishedRevision:1,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1754},automation:{autoPublish,summary:'',changeKind:'',update:null}}
+    api.getOnlineBulletinState.mockResolvedValue(source)
+    renderPage()
+    const more=(await screen.findByText('More actions')).closest('details')!
+    more.open=true;fireEvent(more,new Event('toggle'))
+    fireEvent.click(await within(more).findByRole('button',{name:autoPublish?'Switch to draft extraction':'Reprocess and update from PDF'}))
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:autoPublish?'Switch to draft extraction':'Confirm update'}))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:false,autoPublish:!autoPublish,notifySubscribers:false},expect.any(AbortSignal)))
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+
   it('keeps published historical failures out of the content workspace and offers no duplicate publish',async()=>{
     const published={...structuredClone(state),incomingRevision:null,publishedRevision:1,confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1747},automation:{autoPublish:false,summary:'',changeKind:'',update:null},extraction:{id:'historical-extraction',status:'failed',attempts:1,errorCode:'source_publication_changed'}}
     getBulletin.mockResolvedValue({id:'issue',version:5,publicationOutcome:{status:'published',availability:{pdf:true,traditional:true,simplified:true},current:{pdf:true,traditional:false,simplified:false}}})

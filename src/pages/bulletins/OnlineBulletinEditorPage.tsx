@@ -111,7 +111,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
       toast.add({tone:'success',message:c.memberVersionUpdated.replace('{n}',String(state.publishedRevision))})
     }
   },[state,toast,c.memberVersionUpdated])
-  const [automaticConfirmation,setAutomaticConfirmation]=useState<{documentId:string;canonicalVersion:number;version:number;revision:number;components:Component[]}|null>(null)
+  const [automaticConfirmation,setAutomaticConfirmation]=useState<{reprocess?:'draft'|'publish';documentId:string;canonicalVersion:number;version:number;revision:number;components:Component[]}|null>(null)
   const publicationProof=useRef<{documentId:string;canonicalVersion:number;version:number;revision:number;takeover:boolean}|null>(null)
   const latestPublicationState=useRef<OnlineBulletinState|null>(null)
   const ordinaryGate=(value=latestPublicationState.current)=>derived||(value&&value.canonicalMetadata.issueNumber<1739&&!value.automation?.autoPublish)?null:automaticPublicationGate(value,{issueId,canonicalVersion:value?.canonicalVersion??-1},{refreshError:error==='load'||pollingExpired})
@@ -287,15 +287,19 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     }
     if(receipt.queueRequested)setSavedUpdateNotice(receipt)
   }
-  function requestAutomaticUpdate(){
+  function requestAutomaticUpdate(reprocess?:'draft'|'publish'){
     if(!state?.local)return
-    setAutomaticConfirmation({documentId:state.documentId,canonicalVersion:state.canonicalVersion,version:state.version,revision:state.local.revision,components:content})
+    setAutomaticConfirmation({reprocess,documentId:state.documentId,canonicalVersion:state.canonicalVersion,version:state.version,revision:state.local.revision,components:content})
   }
   async function automaticallyPublish(){
     const proof=automaticConfirmation,current=latestPublicationState.current
     setAutomaticConfirmation(null)
-    if(!proof||!state||!current||current.automation?.autoPublish!==true||!canWrite||!canPublish||derived||needsPolling||busy||historical||localComparison||recovery||comparisonDirty||proof.documentId!==current.documentId||proof.canonicalVersion!==current.canonicalVersion||proof.version!==current.version||proof.revision!==current.local?.revision||proof.components!==content){
+    if(!proof||!state||!current||(proof.reprocess?(!canReprocess||dirty||current.automation?.autoPublish!==(proof.reprocess==='draft')):current.automation?.autoPublish!==true)||!canWrite||!canPublish||derived||needsPolling||busy||historical||localComparison||recovery||comparisonDirty||proof.documentId!==current.documentId||proof.canonicalVersion!==current.canonicalVersion||proof.version!==current.version||proof.revision!==current.local?.revision||proof.components!==content){
       setError('conflict')
+      return
+    }
+    if(proof.reprocess==='draft'){
+      await run(signal=>api.startOnlineBulletinExtraction({...edition,series:'general',contentLocale:'zh-Hant'},proof.version,{canonicalVersion:proof.canonicalVersion,retry:false,autoPublish:false,notifySubscribers:false},signal))
       return
     }
     await saveOrUpdate('publish')
@@ -413,6 +417,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const hasChanges=dirty||Boolean(state?.local&&state.publishedRevision!==state.local.revision)||Boolean(state?.metadataSyncPending)
   const currentExtractionFailed=Boolean(extractionFailure&&(!published||state?.draftStatus==='extractionFailed'||(state?.production?.status==='failed'&&state.production.jobId===state.extraction?.id)))
   const updateNeeded=!published||hasChanges||automaticUi&&(currentExtractionFailed||state?.automation?.update?.status==='failed')
+  const canReprocess=canWrite&&canPublish&&!derived&&state?.automation&&state.canonicalMetadata.issueNumber>=1739&&state.pdfStatus==='published'&&
+    published&&local&&state.publishedRevision===local.revision&&!!state.incomingRevision&&!state.metadataSyncPending&&
+    !needsPolling&&!error&&!pollingExpired&&!extractionResultUnknown&&!activeJob(state.extraction??null)
   const canRebuildPublishedLayout=published&&local&&state?.publishedRevision===local.revision&&state.pdfStatus==='published'&&
     !state.incomingRevision&&!historical&&error!=='conflict'&&/^v(?:[1-9]|1[0-2])$/.test(local.document.layoutManifest.rendererVersion)
   const memberIssueNumber=state?.publishedMetadata?.issueNumber??state?.canonicalMetadata.issueNumber
@@ -456,7 +463,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
         </dl>}
         <div className="online-header-actions">
         {showSave&&saveButton}
-        {automaticUi&&local&&canWrite&&canPublish&&updateNeeded&&!needsPolling&&<Button isDisabled={busy||Boolean(historical)||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles||error==='conflict'} onPress={requestAutomaticUpdate}><Send size={16} aria-hidden="true"/>{dirty?c.saveUpdateTraditional:published?updateLabel:c.publish}</Button>}
+        {automaticUi&&local&&canWrite&&canPublish&&updateNeeded&&!needsPolling&&<Button isDisabled={busy||Boolean(historical)||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles||error==='conflict'} onPress={()=>requestAutomaticUpdate()}><Send size={16} aria-hidden="true"/>{dirty?c.saveUpdateTraditional:published?updateLabel:c.publish}</Button>}
         {!automaticUi&&!advancedPublication&&!dirty&&updateNeeded&&manualPublicationButton}
         <details className="online-header-more" onToggle={event=>setAdvancedOpen(event.currentTarget.open)}><summary>{c.moreActions}</summary><div className="online-toolbar-actions">
           <div className="online-recovery-action" ref={setAdvancedActions}/>
@@ -465,7 +472,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
           {local&&!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}
           {local&&<Button variant="ghost" onPress={()=>setMode('review')}>{c.reviewHistory}{issues.length>0?` · ${issues.length}`:''}</Button>}
           {canPublish&&published&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}
-          {local&&(updateNeeded||canRebuildPublishedLayout)&&extractButton}
+          {canReprocess?<Button variant="outline" isDisabled={busy||dirty||!!historical||!!localComparison||!!recovery||comparisonDirty||invalidStyles} onPress={()=>requestAutomaticUpdate(automaticUi?'draft':'publish')}>{automaticUi?c.extractDraft:c.reprocessPDF}</Button>:local&&(updateNeeded||canRebuildPublishedLayout)&&extractButton}
           {updateNeeded&&(automaticUi||advancedPublication)&&!state?.capabilities?.qualifiedDraftRecovery&&manualPublicationButton}
           {advancedOpen&&state&&!derived&&<SimplifiedDraftControls compact state={state} disabled={!canWrite||dirty||busy||needsPolling||Boolean(recovery)||Boolean(localComparison)||Boolean(historical)||comparisonDirty} onQueue={target=>run(signal=>api.startOnlineBulletinConversion({issueId,series:'general',contentLocale:'zh-Hans'},target?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:state.publishedRevision!,retry:simplifiedDraftRetryKind(target,state)!==null},signal))}/>}
           {local&&!derived&&!historical&&<Button variant="outline" isDisabled={!canWrite||busy||dirty||needsPolling||Boolean(state?.incomingRevision)||Boolean(recovery)||comparisonDirty} onPress={()=>setSourceRepair({page:sourcePageRequest?.page??2})}>{c.sourceRepair}</Button>}
@@ -530,9 +537,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
       </>}
     </>}
     {blocker.state==='blocked'&&<AlertDialog isOpen title={c.unsaved} description={c.unsavedHint} confirmLabel={c.leave} cancelLabel={c.stay} onOpenChange={open=>{if(!open)blocker.reset()}} onConfirm={()=>blocker.proceed()}/>}
-    {automaticConfirmation&&<AlertDialog isOpen title={c.updateTraditional} confirmVariant="primary"
-      description={<>{state?.publishedRevision&&<>{c.currentMemberVersion.replace('{n}',String(state.publishedRevision))} </>}{c.queueMemberUpdate}</>}
-      confirmLabel={c.confirmMemberUpdate} cancelLabel={c.cancelMemberUpdate} onOpenChange={open=>{if(!open)setAutomaticConfirmation(null)}} onConfirm={automaticallyPublish}/>}
+    {automaticConfirmation&&<AlertDialog isOpen title={automaticConfirmation.reprocess==='draft'?c.extractDraft:automaticConfirmation.reprocess?c.reprocessPDF:c.updateTraditional} confirmVariant="primary"
+      description={<>{state?.publishedRevision&&<>{c.currentMemberVersion.replace('{n}',String(state.publishedRevision))} </>}{automaticConfirmation.reprocess==='draft'?c.extractDraftHint:automaticConfirmation.reprocess?c.reprocessHint:c.queueMemberUpdate}</>}
+      confirmLabel={automaticConfirmation.reprocess==='draft'?c.extractDraft:c.confirmMemberUpdate} cancelLabel={c.cancelMemberUpdate} onOpenChange={open=>{if(!open)setAutomaticConfirmation(null)}} onConfirm={automaticallyPublish}/>}
     {publication==='publish'&&state&&local&&<PublicationDialog state={state} edition={edition} api={api} busy={busy} takeover={publicationProof.current?.takeover} error={error?(error==='conflict'?c.conflict:c.error):undefined} onClose={()=>setPublication(null)} onPublish={mappings=>{const proof=publicationProof.current,next=latestPublicationState.current;if(!proof||!next||staleSource||next.documentId!==proof.documentId||next.version!==proof.version||next.canonicalVersion!==proof.canonicalVersion||next.local?.revision!==proof.revision||ordinaryGate()&&!proof.takeover){setPublication(null);return Promise.resolve(undefined)}return run(signal=>api.publishOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion,revision:local.revision,mappings},signal))}}/>}
     {publication==='unpublish'&&state&&<AlertDialog isOpen title={c.unpublish} description={<>{c.unpublishHint}{error&&<span role="alert">{error==='conflict'?c.conflict:c.error}</span>}</>} confirmLabel={c.unpublish} cancelLabel={c.stay} onOpenChange={open=>{if(!open)setPublication(null)}} onConfirm={async()=>{if(!await run(signal=>api.unpublishOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion},signal)))throw new Error('publication_failed')}}/>}
     {history&&state&&<Dialog isOpen title={c.history} closeLabel={c.done} onOpenChange={open=>{if(!open)setHistory(null)}}>{error&&<p role="alert">{error==='conflict'?c.conflict:c.error}</p>}{history.items.map(item=><div className="revision-row" key={item.revision}><span>v{item.revision} · {item.createdAt}</span><Button variant="outline" isDisabled={busy} onPress={()=>void loadRevision(item.revision)}>{c.preview}</Button>{canPublish&&<Button variant="outline" isDisabled={dirty||busy||comparisonDirty} onPress={()=>void run(signal=>api.restoreOnlineBulletinRevision(edition,item.revision,state.version,{canonicalVersion:state.canonicalVersion},signal)).then(ok=>{if(ok)setHistory(null)})}>{c.restore}</Button>}</div>)}{history.nextBefore!==null&&<Button onPress={()=>void loadHistory(history.nextBefore!)}>{c.next}</Button>}</Dialog>}
