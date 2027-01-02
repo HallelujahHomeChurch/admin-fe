@@ -106,6 +106,12 @@ export type HarnessPreview = {
   text: string
   expiresAt: string
 }
+export type HarnessProjectorSettings = { enabled: boolean; revision: string; members: { actor: string; label: string; allowed: boolean }[] }
+export type HarnessProjectorChange = { revision: string; enabled: boolean } | { revision: string; actor: string; allowed: boolean }
+function checkedProjectors(value: HarnessProjectorSettings) {
+  if (!value || typeof value.enabled !== 'boolean' || !/^(0|[1-9][0-9]{0,18})$/.test(value.revision) || !Array.isArray(value.members) || value.members.some(member => !/^U[0-9a-f]{32}$/.test(member.actor) || typeof member.label !== 'string' || !member.label.trim() || typeof member.allowed !== 'boolean')) throw new Error('Invalid projector access settings')
+  return value
+}
 export function createLineHarnessApi(options: {
   getAccessToken: () => string | null
   refreshAccessToken: (rejected: string) => Promise<string | null>
@@ -257,6 +263,8 @@ export function createLineHarnessApi(options: {
         id,
         name,
       }),
+    projectorSettings: (group: string) => request<HarnessProjectorSettings>(`/groups/${id(group)}/projectors`).then(checkedProjectors),
+    configureProjectors: (group: string, input: HarnessProjectorChange) => request<HarnessProjectorSettings>(`/groups/${id(group)}/projectors`, 'PUT', input).then(checkedProjectors),
     readers: (group: string) =>
       request<{
         collectionId?: string
