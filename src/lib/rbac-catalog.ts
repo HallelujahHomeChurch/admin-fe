@@ -1,9 +1,5 @@
 import type { AdminMessages } from '../preferences/locale-context'
 
-export const legacyWebUIAdmin = 'ai:webui:admin'
-export const webUIUse = 'ai:webui:use'
-export const webUIBindings = new Set([webUIUse, legacyWebUIAdmin])
-
 export const canonicalRoleCodes = [
   'admin',
   'recording_investigator',
@@ -51,8 +47,6 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
-  [webUIUse]: 'permissionPrivateChat',
-  [legacyWebUIAdmin]: 'permissionPrivateChatAdmin',
   'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
   'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
@@ -81,7 +75,6 @@ const permissionMessageKeys = {
 } as const
 
 export const capabilityLevels = {
-  webui: { none: [], use: [webUIUse] },
   recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
   servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
   pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },
@@ -106,7 +99,7 @@ export type CapabilityLevel = keyof (typeof capabilityLevels)[CapabilityKey]
 
 export function selectedCapabilityLevel(capability: CapabilityKey, selected: ReadonlySet<string>) {
   const levels = Object.entries(capabilityLevels[capability]) as Array<[string, readonly string[]]>
-  if (selected.has('*') && capability !== 'webui') return levels.at(-1)![0]
+  if (selected.has('*')) return levels.at(-1)![0]
   return [...levels].reverse().find(([, codes]) => codes.every((code) => selected.has(code)))?.[0] ?? 'none'
 }
 
@@ -120,7 +113,7 @@ export function allCapabilityCodes(capability: CapabilityKey) {
 }
 
 export function isCapabilitySelectionValid(capability: CapabilityKey, selected: ReadonlySet<string>) {
-  if (selected.has('*') || capability === 'webui') return true
+  if (selected.has('*')) return true
   const group = allCapabilityCodes(capability)
   const actual = [...selected].filter((code) => group.has(code))
   const levels = Object.values(capabilityLevels[capability]) as readonly (readonly string[])[]

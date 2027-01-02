@@ -3,15 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleDescription, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
-  it('keeps private chat separate from wildcard and assistant access', () => {
-    expect(selectedCapabilityLevel('webui', new Set(['*']))).toBe('none')
-    expect(selectedCapabilityLevel('webui', new Set(['*', 'cms:staff-assistant:use']))).toBe('none')
-    expect(selectedCapabilityLevel('webui', new Set(['ai:webui:use']))).toBe('use')
-    expect(selectedCapabilityLevel('webui', new Set(['ai:webui:admin']))).toBe('none')
-    expect(capabilityCodes('webui', 'manage')).toEqual([])
-    expect(isCapabilitySelectionValid('webui', new Set(['ai:webui:use', 'ai:webui:admin']))).toBe(true)
-    expect(permissionMessageKey('ai:webui:use')).toBe('permissionPrivateChat')
-    expect(permissionMessageKey('ai:webui:admin')).toBe('permissionPrivateChatAdmin')
+  it('does not advertise retired assistant permissions', () => {
+    for (const code of ['ai:webui:admin', 'ai:webui:use', 'cms:staff-assistant:use']) {
+      expect(permissionMessageKey(code)).toBeUndefined()
+    }
   })
 
   it('keeps service-account credential administration distinct from metadata editing', () => {
