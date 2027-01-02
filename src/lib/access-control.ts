@@ -13,7 +13,7 @@ type ScopedCapability = { global: string; grantRoles?: readonly ScopedRole[]; re
 export type AdminCapability = string | ScopedCapability
 
 export const routeCapabilities = {
-  "/line-harness": "role:admin",
+  "/line-groups": "role:admin",
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
   '/content/recordings/analytics': 'cms:recordings:read',
@@ -30,7 +30,6 @@ export const routeCapabilities = {
   '/oauth-clients': 'oauth:read',
   '/assets': 'assets:read',
   '/presenter/cloud': 'presenter:cloud:manage',
-  '/presenter/line': 'presenter:line:manage',
   '/secure': 'operations:secure-transfer:receive',
   '/operations/registrations': 'operations:registrations:manage',
   '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
@@ -61,8 +60,8 @@ export function hasCapability(
   capability: AdminCapability,
   operations: OperationsAccessState = { status: 'unavailable' },
 ) {
-  if (capability === routeCapabilities['/operations/registrations'] && (profile?.annualDesk || hasHarnessAdmin(profile) || profile?.permissions?.includes('operations:registrations:assigned'))) return true
-  if (capability === 'role:admin') return hasHarnessAdmin(profile)
+  if (capability === routeCapabilities['/operations/registrations'] && (profile?.annualDesk || hasGlobalAdmin(profile) || profile?.permissions?.includes('operations:registrations:assigned'))) return true
+  if (capability === 'role:admin') return hasGlobalAdmin(profile)
   if (typeof capability === 'string') return hasPermission(profile, capability)
   if (hasPermission(profile, capability.global)) return true
   return operations.status === 'available'
@@ -78,7 +77,7 @@ export function hasConsoleAccess(profile: Profile | null, operations: Operations
 }
 
 export function hasGlobalConsoleAccess(profile: Profile | null) {
-  return profile?.annualDesk === true || hasHarnessAdmin(profile) || hasPermission(profile, routeCapabilities['/secure'])
+  return profile?.annualDesk === true || hasGlobalAdmin(profile) || hasPermission(profile, routeCapabilities['/secure'])
     || profile !== null && canAccessAdmin((profile.permissions ?? []).filter(code => code !== routeCapabilities['/secure']))
 }
 
@@ -102,7 +101,7 @@ export function firstAuthorizedAdminRoute(
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
     '/operations/registrations', '/operations/meetings', '/operations/resources', '/operations/resources/reservations',
-    '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness', '/secure',
+    '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-groups', '/secure',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => path !== exclude && hasCapability(profile, routeCapabilities[path], operations))
@@ -114,4 +113,4 @@ export function canReviewEmailCorrection(profile: Profile | null) {
   return Boolean(profile?.is_active === true && profile.is_email_verified === true && profile.permissions?.includes('*'))
 }
 
-export function hasHarnessAdmin(profile:Profile|null){return profile?.is_active===true && profile.is_email_verified===true && profile.roles?.includes("admin")===true}
+export function hasGlobalAdmin(profile:Profile|null){return profile?.is_active===true && profile.is_email_verified===true && profile.roles?.includes("admin")===true}

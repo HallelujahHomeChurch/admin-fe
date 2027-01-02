@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
 import { hasCapability, routeCapabilities } from './access-control'
-it('Harness management requires canonical current Admin presentation, never a delegated permission', () => {
+it('Group registration requires canonical current Admin presentation, never a delegated permission', () => {
   const base = {
     id: 'user',
     email: 'test@example.test',
@@ -26,5 +26,5 @@ it('Harness management requires canonical current Admin presentation, never a de
       'role:admin',
     ),
   ).toBe(false)
-  expect(routeCapabilities['/line-harness']).toBe('role:admin')
+  expect(routeCapabilities['/line-groups']).toBe('role:admin')
 })

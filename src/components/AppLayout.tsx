@@ -3,7 +3,7 @@ import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/re
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { Button, Drawer, ExpandableSearchField, ProductAccountMenu, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, Building2, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
+import { BookOpen, Building2, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, MessagesSquare, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -44,7 +44,7 @@ const navGroups = [
     { to: '/operations/registrations', label: 'registrations', icon: ClipboardList, capability: routeCapabilities['/operations/registrations'] },
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
-    { to: '/line-harness', label: 'lineHarness', icon: FolderCog, capability: routeCapabilities['/line-harness'] },
+    { to: '/line-groups', label: 'lineGroups', icon: MessagesSquare, capability: routeCapabilities['/line-groups'] },
     { to: '/donations/sandbox', label: 'donationSandbox', icon: ShieldCheck, capability: routeCapabilities['/donations/sandbox'], feature: 'donationSandbox' },
   ] },
 ] as const

@@ -122,9 +122,9 @@ describe('canonical Admin access control', () => {
 })
 
  it('restricts LINE groups to full administrators, not legacy media managers', () => {
-   expect(hasCapability(profile(['presenter:line:manage']), routeCapabilities['/line-harness'])).toBe(false)
-   expect(hasCapability(profile(['*']), routeCapabilities['/line-harness'])).toBe(false)
-   expect(hasCapability({ ...profile(['*']), roles: ['admin'], is_active: true, is_email_verified: true }, routeCapabilities['/line-harness'])).toBe(true)
+   expect(hasCapability(profile(['presenter:line:manage']), routeCapabilities['/line-groups'])).toBe(false)
+   expect(hasCapability(profile(['*']), routeCapabilities['/line-groups'])).toBe(false)
+   expect(hasCapability({ ...profile(['*']), roles: ['admin'], is_active: true, is_email_verified: true }, routeCapabilities['/line-groups'])).toBe(true)
  })
 
 it('opens registrations independently of meeting or reservation access', () => {

@@ -399,9 +399,6 @@ unknown history is labelled Not recorded. The optional metadata requires
 hhc-web-client 1.0.71 and the corresponding CMS producer. OBS contracts and
 member watch URLs are unchanged. Drafts and active broadcasts remain in Studio.
 
-Media synchronization status and bounded meeting-binding loading are documented in
-[Media sync status](docs/media-sync-status.md), including producer rollout order.
-
 ## Simplified online publication
 
 Published Traditional online content is the source for automatic Simplified
@@ -469,12 +466,6 @@ Ordinary LINE entries load only the branded browser handoff before the normal
 application, router, session or telemetry bootstrap. Cancel/Escape leave that page
 with retry/manual guidance; external links preserve the original URL. Existing
 OAuth callback and one-time-token entry safeguards remain separate.
-
-### Helper public-search settings
-
-Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/operations/helper-search`). The page controls public-search enablement and daily defaults (60 per direct user, 300 shared per group; Asia/Taipei midnight), without changing ordinary conversation or writing. Limits accept 0–10,000; 0 disables that source type. Saves use the current revision, preserve Redis usage, and append a PostgreSQL audit record. Conflicts or uncertain saves require reload before another write.
-
-`GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
 
 ## Annual passport desk
 
@@ -548,20 +539,16 @@ outcome and never proves current online availability. Server qualification and
 current channel status remain authoritative. Synthetic mock progress/receipts are
 local UI evidence, not recognition, production publication or device acceptance.
 
-### LINE file management
+### LINE groups
 
-Full administrators open **LINE groups and files** to search across all folders or filter by the collection
-captured at receipt time. **Files needing attention** also includes retained,
-failed receipts without an Asset item. A supported retry resumes the eligible
-stage, and removing sharing previews the single selected file before submitting
-its revision. Uncertain writes retain the actor-scoped operation ID for explicit
-recovery. Reopening setup still requires the originating group administrator and
-announcement before activation. Downloads use the separate, same-origin Asset
-reader endpoint with a source deadline; metadata access alone cannot read bytes.
+Global administrators open /line-groups. A pending request is a hint only. Confirm
+the group identifier, disclosure and deadline in the same session. Bind privately
+with /bind, then return to the original group for /registry when prompted.
+Never repeat an announcement with an unknown delivery state. Registration does
+not grant cloud access. Emergency disable also works after leaving the group.
 
-Release the Harness managed-file and setup-card producer and matching Gateway
-routes before this consumer. The admin UI reports server publication state;
-device download and offline readiness are verified in Presenter.
+Requires the private registry and the two admin gateway routes. Do not release
+this page before both dependencies are available.
 
 ### Separate registration permissions
 

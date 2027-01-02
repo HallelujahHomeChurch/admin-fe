@@ -10,7 +10,7 @@ import { useAuth } from '../auth/auth-context'
 import { AdminListPageLayout } from '../components/patterns'
 import { hasPermission } from '../lib/access-control'
 import type { Role } from '../lib/api'
-import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { visibleRole, visiblePermission, permissionLabel, roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
@@ -40,21 +40,21 @@ export function AccessPage() {
   const filteredRoles = query
     ? roles.filter((role) =>
         `${roleLabel(messages, role.name)} ${role.permissions
-          ?.filter((permission) => !permission.code.startsWith('oauth:'))
+          ?.filter((permission) => visiblePermission(permission.code) && !permission.code.startsWith('oauth:'))
           .map((permission) => permissionLabel(messages, permission.code))
           .join(' ')}`
           .toLocaleLowerCase()
           .includes(query),
       )
     : roles
-  const visibleRoles = sort ? sortTableRows(filteredRoles, (role) => sort.key === 'name' ? roleLabel(messages, role.name) : role.permissions?.filter(permission => !permission.code.startsWith('oauth:')).length ?? 0, sort.direction, locale) : filteredRoles
+  const visibleRoles = sort ? sortTableRows(filteredRoles, (role) => sort.key === 'name' ? roleLabel(messages, role.name) : role.permissions?.filter(permission => visiblePermission(permission.code) && !permission.code.startsWith('oauth:')).length ?? 0, sort.direction, locale) : filteredRoles
   const canManage = hasPermission(profile, 'rbac:manage')
 
   const load = useCallback(async () => {
     setIsLoading(true)
     setError(null)
     try {
-      setRoles(await api.listRoles())
+      setRoles((await api.listRoles()).filter(visibleRole))
     } catch {
       setError(messages.loadAccessError)
     } finally {
@@ -142,7 +142,7 @@ export function AccessPage() {
                   </td>
                   <td>
                     {role.permissions
-                      ?.filter((permission) => !permission.code.startsWith('oauth:'))
+                      ?.filter((permission) => visiblePermission(permission.code) && !permission.code.startsWith('oauth:'))
                       ?.map((permission) => permissionLabel(messages, permission.code))
                       .join(', ') || messages.noPermissions}
                   </td>

@@ -18,7 +18,7 @@ describe('mobileEditorTitleKey', () => {
     ['/users/user-1', 'users'],
     ['/service-principals/principal-1', 'servicePrincipals'],
     ['/access/roles/role-1', 'rolesPermissions'],
-    ['/line-harness', 'lineHarness'],
+    ['/line-groups', 'lineGroups'],
     ['/operations/resources/new', 'resources'],
     ['/operations/resources/reservations', 'reservations'],
     ['/operations/resources/reservations/request-1', 'reservations'],
