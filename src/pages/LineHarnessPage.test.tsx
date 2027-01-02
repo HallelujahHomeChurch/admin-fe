@@ -1351,3 +1351,27 @@ it('allows adding readers in the first save of a newly created folder', async ()
     addReader: { type: 'user', id: people[6].id },
   }]))
 })
+
+it('enables projector control for a group and grants only a listed LINE colleague', async () => {
+  const member = 'U' + 'a'.repeat(32)
+  const calls: unknown[] = []
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith('/projectors')) {
+      if (init.method === 'PUT') {
+        const body = JSON.parse(String(init.body))
+        calls.push(body)
+        return Response.json({ enabled: true, revision: '3', members: [{ actor: member, label: '影音同工', allowed: true }] })
+      }
+      return Response.json({ enabled: true, revision: '2', members: [{ actor: member, label: '影音同工', allowed: false }] })
+    }
+    if (url.endsWith('/groups')) return Response.json({ groups: [{ id, state: 'active', display_name: '影音測試群', revision: '1', source_count: 0, failed_count: 0 }] })
+    return Response.json({ collections: [], hasMore: false })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  render(<MemoryRouter><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('影音測試群')
+  fireEvent.click(screen.getByRole('button', { name: '投影機操作權限' }))
+  fireEvent.click(await screen.findByRole('button', { name: '授予操作權限' }))
+  expect(await screen.findByText('影音同工 · 已授權')).toBeInTheDocument()
+  expect(calls).toEqual([{ revision: '2', actor: member, allowed: true }])
+})

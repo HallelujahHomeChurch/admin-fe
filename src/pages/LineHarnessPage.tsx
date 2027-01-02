@@ -18,6 +18,8 @@ import {
   type HarnessFolder,
   type HarnessFolderPage,
   type HarnessPreview,
+  type HarnessProjectorSettings,
+  type HarnessProjectorChange,
   type HarnessSetup,
   type HarnessSubject,
 } from '../lib/line-harness-api'
@@ -295,6 +297,34 @@ function mergeFolderChoices(existing: HarnessFolder[], page: HarnessFolderPage) 
   for (const folder of page.collections) choices.set(folder.id, folder)
   if (page.selectedCollection) choices.set(page.selectedCollection.id, page.selectedCollection)
   return [...choices.values()]
+}
+
+function ProjectorAccessPanel({ group, locale, api }: { group: string; locale: string; api: ReturnType<typeof useLineHarnessApi> }) {
+  const [settings, setSettings] = useState<HarnessProjectorSettings | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const zh = locale.startsWith('zh')
+  async function load(change?: HarnessProjectorChange) {
+    setBusy(true); setError(false)
+    try { setSettings(change ? await api.configureProjectors(group, change) : await api.projectorSettings(group)) }
+    catch { setSettings(null); setError(true) }
+    finally { setBusy(false) }
+  }
+  return <div className="line-group-fields">
+    <Button variant="outline" isDisabled={busy} onPress={() => void load()}>{zh ? '投影機操作權限' : 'Projector access'}</Button>
+    {error && <p role="alert">{zh ? '無法核對目前權限。請重新載入後再操作。' : 'Unable to verify current access. Reload before changing permissions.'}</p>}
+    {settings && <>
+      <p>{settings.enabled ? (zh ? '本群組已開放投影機' : 'Projectors enabled for this group') : (zh ? '本群組未開放投影機' : 'Projectors disabled for this group')}</p>
+      <Button variant="outline" isDisabled={busy} onPress={() => void load({ revision: settings.revision, enabled: !settings.enabled })}>{settings.enabled ? (zh ? '停用本群組' : 'Disable for group') : (zh ? '啟用本群組' : 'Enable for group')}</Button>
+      {settings.enabled && <>
+        {!settings.members.length && <p className="line-group-hint">{zh ? '同工在本群組向小哈提出投影機操作後，會出現在此名單。' : 'Colleagues appear here after requesting projector control from the assistant in this group.'}</p>}
+        {settings.members.map(member => <div key={member.actor} className="line-group-heading">
+          <span>{member.label}{settings.members.some(other => other.actor !== member.actor && other.label === member.label) ? ` (${member.actor.slice(-6)})` : ''} · {member.allowed ? (zh ? '已授權' : 'Granted') : (zh ? '未授權' : 'Not granted')}</span>
+          <Button variant="outline" isDisabled={busy} onPress={() => void load({ revision: settings.revision, actor: member.actor, allowed: !member.allowed })}>{member.allowed ? (zh ? '撤銷操作權限' : 'Revoke control') : (zh ? '授予操作權限' : 'Grant control')}</Button>
+        </div>)}
+      </>}
+    </>}
+  </div>
 }
 
 function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendingOnly: boolean; groupId: string | null }) {
@@ -1026,6 +1056,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               <details className="line-group-details">
                 <summary>{t.advanced}</summary>
                 <div className="line-group-fields">
+                  {g.state === 'active' && !g.bookingOnly && <ProjectorAccessPanel group={g.id} locale={locale} api={api} />}
                   {!g.bookingOnly && g.collection_id &&
                   !['deleting', 'deleted'].includes(g.state) ? (
                     <>

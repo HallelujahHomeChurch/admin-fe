@@ -37,6 +37,17 @@ describe('Harness management transport', () => {
   })
 })
 
+describe('Projector access management', () => {
+  it('loads and updates only the selected group with its current revision', async () => {
+    const fetcher = vi.fn(async () => Response.json({ enabled: true, revision: '2', members: [{ actor: 'U' + 'a'.repeat(32), label: 'Fixture', allowed: true }] }))
+    const api = createLineHarnessApi({ getAccessToken: () => 'access', refreshAccessToken: async () => null, fetcher })
+    const group = '11111111-1111-4111-8111-111111111111'
+    const settings = await api.projectorSettings(group)
+    await api.configureProjectors(group, { revision: settings.revision, actor: settings.members[0].actor, allowed: false })
+    expect(fetcher).toHaveBeenLastCalledWith(`/api/line/harness/admin/groups/${group}/projectors`, expect.objectContaining({ method: 'PUT', credentials: 'omit', body: JSON.stringify({ revision: '2', actor: 'U' + 'a'.repeat(32), allowed: false }) }))
+  })
+})
+
 describe('LINE file downloads', () => {
   const file = {
     id: '00000000-0000-4000-8000-000000000000',
