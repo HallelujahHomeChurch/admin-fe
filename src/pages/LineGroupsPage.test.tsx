@@ -44,7 +44,7 @@ it('registers only after the server preview, without implicit analysis or user g
   expect(api).toHaveBeenCalledTimes(2)
   expect(body(1)).toEqual({ v:1, generation:3, expectedRevision:2, action:'preview', intent:'register', collect:['image'], retentionDays:90 })
   await user.click(await button('Confirm Register group'))
-  expect(await screen.findByText(/approving administrator/)).toBeVisible()
+  expect(await screen.findByText(/approving administrator/)).toHaveTextContent('15 seconds')
   expect(body(2)).toEqual({ v:1, action:'confirm', confirmationId })
   const keys = new Set<string>()
   for (const [url, init] of api.mock.calls) {

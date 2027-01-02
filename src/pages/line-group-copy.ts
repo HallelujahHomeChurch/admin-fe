@@ -1,7 +1,7 @@
 export function groupCopy(locale: string) {
   const t = (tw: string, cn: string, en: string) => locale === 'zh-Hant' ? tw : locale === 'zh-Hans' ? cn : en
   return {
-    intro: t('在原群輸入 /registry，再以同一帳號確認。尚未綁定時，請先私訊小哈 /bind，完成後回原群再次輸入 /registry。','在原群输入 /registry，再以同一账号确认。尚未绑定时，请先私信小哈 /bind，完成后回原群再次输入 /registry。','Send /registry in the group and confirm with the same account. To link first, send /bind privately to the assistant, then repeat /registry in the group.'),
+    intro: t('在原群輸入 /registry，再以同一帳號確認。重複指令請間隔至少 15 秒。尚未綁定時，請先私訊小哈 /bind，完成後回原群再次輸入 /registry。','在原群输入 /registry，再以同一账号确认。重复指令请间隔至少 15 秒。尚未绑定时，请先私信小哈 /bind，完成后回原群再次输入 /registry。','Send /registry in the group and confirm with the same account. Wait at least 15 seconds between commands. To link first, send /bind privately to the assistant, then repeat /registry in the group.'),
     cloud: t('所有具教會雲端讀取權的同工都能查看收納媒體。註冊不會授予讀取權，也不會開啟自動分析。','所有具教会云端读取权的同工都能查看收纳媒体。注册不会授予读取权，也不会开启自动分析。','Everyone with church cloud read access can view collected media. Registration grants no read access and starts no analysis.'),
     empty: t('尚未加入任何群組。請先邀請小哈。','尚未加入任何群组。请先邀请小哈。','No groups yet. Invite the assistant first.'),
     unavailable: t('無法核對最新狀態，請重新整理。若剛送出操作，請先核對結果再決定下一步。','无法核对最新状态，请刷新。若刚提交操作，请先核对结果再决定下一步。','Unable to verify the current state. Refresh and check any previous action before continuing.'),
@@ -15,7 +15,7 @@ export function groupCopy(locale: string) {
     reply_expired: t('回覆時間已過','回复时间已过','Reply window expired'),
     unknown: t('告知結果待核對，請勿重送。','告知结果待核对，请勿重发。','Delivery unverified. Do not resend.'),
     waiting: t('已告知，仍在核對來源。','已告知，仍在核对来源。','Awaiting source verification.'),
-    announce: t('請由原確認者回原群輸入 /registry 完成告知。核准前不擴大收件，期間不補抓。','请由原确认者回原群输入 /registry 完成告知。核准前不扩大收件，期间不补抓。','The approving administrator must send /registry in the original group. Expanded collection waits for disclosure. No backfill.'),
+    announce: t('請由原確認者在前次指令至少 15 秒後回原群輸入 /registry 完成告知。核准前不擴大收件，期間不補抓。','请由原确认者在前次指令至少 15 秒后回原群输入 /registry 完成告知。核准前不扩大收件，期间不补抓。','The approving administrator must send /registry in the original group at least 15 seconds after the last command. Expanded collection waits for disclosure. No backfill.'),
     requested: t('我的 /registry 請求','我的 /registry 请求','My /registry request'),
     denied: t('無法驗證本人綁定或在群資格。','无法验证本人绑定或在群资格。','Unable to verify your linked account or group membership.'),
     confirm: t('確認','确认','Confirm'),
