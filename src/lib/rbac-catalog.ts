@@ -10,7 +10,7 @@ export const canonicalRoleCodes = [
   'reservation_viewer', 'reservation_approver', 'operations_manager',
   'membership_viewer', 'membership_manager', 'audit_reader',
   'notification_editor', 'notification_reader', 'iam_editor', 'iam_reader',
-  'media_sync_manager', 'user',
+  'user',
 ] as const
 
 const roleMessageKeys = {
@@ -28,7 +28,6 @@ const roleMessageKeys = {
   iam_editor: 'roleIamEditor',
   iam_reader: 'roleIamReader',
   user: 'roleUser',
-  media_sync_manager: 'roleMediaSyncManager',
 } as const
 
 const roleDescriptionMessageKeys = {
@@ -43,7 +42,6 @@ const roleDescriptionMessageKeys = {
   membership_viewer: 'permissionMembershipsRead', membership_manager: 'permissionMembershipsManage', audit_reader: 'permissionAuditRead',
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
-  media_sync_manager: 'roleMediaSyncManagerDescription',
 } as const
 
 const permissionMessageKeys = {
@@ -66,7 +64,6 @@ const permissionMessageKeys = {
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
   'presenter:cloud:manage': 'permissionPresenterCloudManage',
-  'presenter:line:manage': 'permissionPresenterLineManage',
   'operations:meetings:read': 'permissionMeetingsRead', 'operations:meetings:write': 'permissionMeetingsWrite',
   'operations:resources:read': 'permissionResourcesRead', 'operations:resources:write': 'permissionResourcesWrite',
   'operations:reservations:read': 'permissionReservationsRead', 'operations:reservations:approve': 'permissionReservationsApprove',
@@ -90,7 +87,6 @@ export const capabilityLevels = {
   oauth: { none: [], view: ['oauth:read'], manage: ['oauth:read', 'oauth:manage'] },
   assets: { none: [], view: ['assets:read'], manage: ['assets:read', 'assets:write'] },
   presenterCloud: { none: [], manage: ['presenter:cloud:manage'] },
-  presenterLine: { none: [], manage: ['presenter:line:manage'] },
   auditLog: { none: [], view: ['audit:read'] },
 } as const
 
@@ -166,3 +162,9 @@ export function permissionGroupLabel(messages: AdminMessages, group: PermissionG
     system: 'permissionGroupSystem',
   }[group] as keyof AdminMessages]
 }
+
+export const visibleRole = (role: { name: string }) => role.name !== 'media_sync_manager'
+
+// Exclude decommissioned permission records from both sides of a permission diff.
+const retired = new Set(['presenter:line:manage', 'cms:staff-assistant:use', 'ai:webui:use', 'ai:webui:admin'])
+export const visiblePermission = (code: string) => !retired.has(code)

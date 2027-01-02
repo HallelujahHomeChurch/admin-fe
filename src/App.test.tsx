@@ -454,11 +454,11 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
-    const mediaSyncLink = within(navigation).getByRole('link', { name: /^line groups and files$/i })
-    expect(mediaSyncLink).toHaveAttribute('href', '/line-harness')
+    const lineGroupsLink = within(navigation).getByRole('link', { name: /^line groups$/i })
+    expect(lineGroupsLink).toHaveAttribute('href', '/line-groups')
     expect(within(navigation).queryByRole('link', { name: /LINE media sync|Helper search settings/i })).not.toBeInTheDocument()
-    expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
-    expect(within(mediaSyncLink.closest('details')!).getByRole('link', { name: 'Meetings' })).toHaveAttribute('href', '/operations/meetings')
+    expect(lineGroupsLink.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
+    expect(within(lineGroupsLink.closest('details')!).getByRole('link', { name: 'Meetings' })).toHaveAttribute('href', '/operations/meetings')
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
     expect(screen.queryByText('CMS')).not.toBeInTheDocument()
     expect(screen.queryByText('admin@alive.org.tw')).not.toBeInTheDocument()
@@ -520,12 +520,11 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
   })
 
-  it.each(['/media-sync/collection-1', '/operations/media-sync/collection-1', '/operations/helper-search'])('redirects obsolete LINE bookmark %s to LINE groups', async (path) => {
+  it.each(['/line-harness', '/line-harness/setup','/media-sync/collection-1', '/operations/media-sync/collection-1', '/operations/helper-search'])('rejects retired LINE bookmark %s', async (path) => {
     window.history.pushState({}, '', path)
     render(<App config={{ mockApi: true }} />)
 
-    await waitFor(() => expect(window.location.pathname).toBe('/line-harness'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'LINE groups and files' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
   })
 
   it('shows a shared skeleton while a lazy route is pending', () => {

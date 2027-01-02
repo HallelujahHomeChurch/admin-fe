@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission, hasPresenterCloudAccess } from '../lib/access-control'
 import { ApiError, type AdminUserDetail, type Permission, type Role } from '../lib/api'
-import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
+import { visibleRole, visiblePermission, permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
 import { PresenterCloudApi, type PresenterCloudQuota } from '../lib/presenter-cloud-api'
 import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
@@ -22,10 +22,6 @@ function providerLabel(provider: string) {
   if (provider.toLowerCase() === 'google') return 'Google'
   return provider
 }
-
-// Exclude decommissioned permission records from both sides of a permission diff.
-const retired = new Set(['cms:staff-assistant:use', 'ai:webui:use', 'ai:webui:admin'])
-const visiblePermission = (code: string) => !retired.has(code)
 
 function globalRoleIDs(roles: readonly Role[]) {
   return new Set(roles.filter(role => role.name === 'admin').map(role => role.id))
@@ -73,7 +69,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
 
   const refresh = useCallback(async (signal?: AbortSignal, preserveQuotaDraft = false, preserveAccessDraft = false) => {
     if (!userId) return
-    const [nextDetail, nextRoles, nextPermissions] = await Promise.all([
+    const [nextDetail, allRoles, nextPermissions] = await Promise.all([
       api.getUser(userId, signal),
       api.listRoles(signal),
       api.listPermissions(),
@@ -86,6 +82,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
       }) : null
     signal?.throwIfAborted()
     setDetail(nextDetail)
+    const nextRoles = allRoles.filter(visibleRole)
     setRoles(nextRoles)
     setPermissions(nextPermissions.filter(p => visiblePermission(p.code)))
     const savedPermissions = new Set(nextDetail.direct_permissions?.filter(visiblePermission) ?? [])
@@ -147,7 +144,7 @@ function UserAccessEditor({ userId }: { userId: string }) {
   const canGrantPermission = (code: string) => visiblePermission(code) && hasPermission(profile, code)
   function canChangeRole(role: Role) {
     if (role.name === 'admin') return profile?.roles?.includes('admin') === true && hasPermission(profile, '*')
-    if (!originalRoleIDs.has(role.id) && role.permissions?.some(p => retired.has(p.code))) return false
+    if (!originalRoleIDs.has(role.id) && role.permissions?.some(p => !visiblePermission(p.code))) return false
     return originalRoleIDs.has(role.id) || hasPermission(profile, '*') ||
       (role.permissions !== undefined && role.permissions.every(({ code }) => hasPermission(profile, code)))
   }
