@@ -180,9 +180,9 @@ describe('UserDetailPage', () => {
     const effective = screen.getByRole('region', { name: 'Effective permissions' })
     expect(effective).not.toHaveTextContent('cms:staff-assistant:use')
     expect(effective).not.toHaveTextContent('Legacy AI administrator grant')
-    expect(effective).toHaveTextContent('Global administrators already have AI administration access.')
+    expect(effective).not.toHaveTextContent('Global administrators already have AI administration access.')
     await userEvent.click(screen.getByRole('tab', { name: 'Direct permissions' }))
-    expect(screen.getByRole('checkbox', { name: /Legacy AI administrator/ })).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: /Legacy AI administrator/ })).toBeNull()
   })
 
   it('saves role and direct-permission differences together across tabs', async () => {
@@ -199,41 +199,17 @@ describe('UserDetailPage', () => {
     expect(api.removeDirectPermissionsFromUser).toHaveBeenCalledWith('user-42', ['cms:pages:write'])
   })
 
-  it.each([true, false])('adds only staff access and preserves a previous legacy grant (%s)', async hasLegacy => {
-    api.listPermissions.mockResolvedValue([{ id: 'old', code: 'ai:webui:admin' }, { id: 'use', code: 'ai:webui:use' }])
-    api.getUser.mockResolvedValue({ ...detail, direct_permissions: hasLegacy ? ['ai:webui:admin'] : [] })
+  it('edits ordinary grants without adding or revoking retired direct grants', async () => {
+    const retired = ['ai:webui:admin', 'ai:webui:use', 'cms:staff-assistant:use']
+    api.getUser.mockResolvedValue({ ...detail, direct_permissions: retired })
+    api.listPermissions.mockResolvedValue([{ id: 'pages', code: 'cms:pages:read' }, ...retired.map(code => ({ id: code, code }))])
     renderPage()
     await userEvent.click(await screen.findByRole('tab', { name: 'Direct permissions' }))
-    expect(screen.getByText(/read-only access to approved NAS shares/)).toBeVisible()
-    await userEvent.click(screen.getByRole('checkbox', { name: 'AI user (chat and files)' }))
-    const old = screen.queryByRole('checkbox', { name: /Legacy AI administrator/ })
-    if (hasLegacy) expect(old).toBeChecked()
-    else expect(old).toBeNull()
+    for (const code of retired) expect(screen.queryByText(code)).toBeNull()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'View page settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith(detail.id, ['ai:webui:use'])
+    expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith(detail.id, ['cms:pages:read'])
     expect(api.removeDirectPermissionsFromUser).not.toHaveBeenCalled()
-    expect(api.assignRolesToUser).not.toHaveBeenCalled()
-  })
-
-  it.each(['revoke','assign'])('shows saved direct WebUI grants when downgrade fails at %s', async failure => {
-    const admin='ai:webui:admin', use='ai:webui:use'
-    api.listPermissions.mockResolvedValue([{id:'admin',code:admin},{id:'use',code:use}])
-    api.getUser.mockResolvedValueOnce({...detail,direct_permissions:[admin]}).mockResolvedValue({...detail,direct_permissions:failure==='revoke'?[admin]:[]})
-    if(failure==='revoke') api.removeDirectPermissionsFromUser.mockRejectedValueOnce(new Error('unavailable'))
-    else api.addDirectPermissionsToUser.mockRejectedValueOnce(new Error('unavailable'))
-    renderPage()
-    await userEvent.click(await screen.findByRole('tab',{name:'Direct permissions'}))
-    const grant=()=>screen.getByRole('checkbox',{name:'AI user (chat and files)'})
-    const manage=()=>screen.getByRole('checkbox',{name:/Legacy AI administrator/})
-    await userEvent.click(manage())
-    await userEvent.click(grant())
-    await userEvent.click(screen.getByRole('button',{name:'Save'}))
-    await screen.findByRole('alert')
-    expect(api.removeDirectPermissionsFromUser).toHaveBeenCalledWith(detail.id,[admin])
-    if(failure==='revoke')expect(api.addDirectPermissionsToUser).not.toHaveBeenCalled()
-    if (failure === 'revoke') expect(manage()).toBeChecked()
-    else expect(screen.queryByRole('checkbox', { name: /Legacy AI administrator/ })).toBeNull()
-    expect(grant()).not.toBeChecked()
   })
 
   it('rechecks the saved global role while preserving unrelated drafts after a failed mutation', async () => {
@@ -431,36 +407,11 @@ describe('UserDetailPage', () => {
     expect(api.removeRolesFromUser).not.toHaveBeenCalled()
   })
 
-  it.each(['revoke', 'assign', 'success'])('revokes only AI roles before their replacements on %s', async outcome => {
-    api.getUser.mockResolvedValue({ ...detail, roles: ['page_settings_editor', 'chat_manager'] })
-    api.listRoles.mockResolvedValue([
-      { id: 'role-editor', name: 'page_settings_editor', permissions: [{ code: 'cms:pages:write' }] },
-      { id: 'role-manager', name: 'chat_manager', permissions: [{ code: 'ai:webui:admin' }] },
-      { id: 'role-reader', name: 'chat_reader', permissions: [{ code: 'ai:webui:use' }] },
-    ])
-    if (outcome === 'revoke') api.removeRolesFromUser.mockRejectedValueOnce(new Error('unavailable'))
-    if (outcome === 'assign') api.assignRolesToUser.mockRejectedValueOnce(new Error('unavailable'))
+  it('cannot grant a retired permission indirectly via a custom role', async () => {
+    api.listRoles.mockResolvedValue([{ id: 'role-reader', name: 'chat_reader', permissions: [{ code: 'ai:webui:use' }] }])
     renderPage()
-
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Chat Manager/ }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /Chat Reader/ }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-
-    await waitFor(() => expect(api.getUser).toHaveBeenCalledTimes(2))
-    expect(api.removeRolesFromUser).toHaveBeenNthCalledWith(1, 'user-42', ['role-manager'])
-    expect(api.removeRolesFromUser).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1)
-    if (outcome === 'revoke') {
-      expect(api.assignRolesToUser).not.toHaveBeenCalled()
-    } else {
-      expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-reader'])
-      const assigned = api.assignRolesToUser.mock.invocationCallOrder[0]
-      expect(api.removeRolesFromUser.mock.invocationCallOrder[0]).toBeLessThan(assigned)
-      if (outcome === 'success') {
-        expect(api.removeRolesFromUser).toHaveBeenNthCalledWith(2, 'user-42', ['role-editor'])
-        expect(api.removeRolesFromUser.mock.invocationCallOrder[1]).toBeGreaterThan(assigned)
-      }
-    }
+    expect(await screen.findByRole('checkbox', { name: /Chat Reader/ })).toBeDisabled()
+    expect(api.assignRolesToUser).not.toHaveBeenCalled()
   })
 
   it('starts force deletion for an active account and refreshes durable state', async () => {
