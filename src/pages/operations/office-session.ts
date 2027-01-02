@@ -9,6 +9,8 @@ const inputEvents = ['pointerdown','click','keydown','touchstart','wheel','input
 // One clock and at most one suspended navigation per authenticated tab.
 // Neither a fresh proof nor switching tabs is evidence of user activity.
 export class OfficeSession {
+  recoverAccess?:()=>boolean
+  capturePeople?:()=>void
   private last?: number
   private reads:number[]=[]
   nextAutomaticRead=()=>{

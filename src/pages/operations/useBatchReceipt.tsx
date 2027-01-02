@@ -15,7 +15,11 @@ export type Billing = {
   payers: Map<string, string>
   payerPanel?: (use: (code: string) => void) => ReactNode
 }
-export function useBatchReceipt(config?: Billing) {
+export type FareDraft={
+  mode?:PayerMode;other?:string;date:string;platform:string;order:string
+  total:boolean;value:string;fixed:Record<number,number>
+}
+export function useBatchReceipt(config?: Billing, draft?:FareDraft) {
   const tr = useStaffCopy()
   const { rows = [], kind = 'purchase', targets = [], original, payers, payerPanel } = config ?? {}
   const existing = kind !== 'purchase'
@@ -28,18 +32,18 @@ export function useBatchReceipt(config?: Billing) {
   }
   const old = prior[0]?.payer
   const [mode, setMode] = useState<PayerMode | undefined>(
-    old ? (old === 'office' ? 'office' : 'other') : undefined,
+    draft ? draft.mode : old ? (old === 'office' ? 'office' : 'other') : undefined,
   )
-  const [other, choose] = useState(old === 'office' ? undefined : old)
-  const [date, setDate] = useState(() => common('purchaseDate'))
-  const [platform, setPlatform] = useState(() => common('platform'))
-  const [order, setOrder] = useState(() => common('order'))
-  const [total, setTotal] = useState(false)
+  const [other, choose] = useState(draft ? draft.other : old === 'office' ? undefined : old)
+  const [date, setDate] = useState(() => draft?.date ?? common('purchaseDate'))
+  const [platform, setPlatform] = useState(() => draft?.platform ?? common('platform'))
+  const [order, setOrder] = useState(() => draft?.order ?? common('order'))
+  const [total, setTotal] = useState(draft?.total ?? false)
   // A single passenger's memo must never seed another traveler's fare.
   const baseFare = prior.every((l) => l?.amount) ? prior[0]?.amount : undefined
-  const [value, setValue] = useState(baseFare?.toString() ?? '')
+  const [value, setValue] = useState(draft?.value ?? baseFare?.toString() ?? '')
   const [fixed, override] = useState<Record<number, number>>(() =>
-    Object.fromEntries(prior.flatMap((l, i) => (l?.amount && l.amount !== baseFare ? [[i, l.amount]] : []))),
+    draft?.fixed ?? Object.fromEntries(prior.flatMap((l, i) => (l?.amount && l.amount !== baseFare ? [[i, l.amount]] : []))),
   )
   const { amounts, amount, valid } = allocateFare(rows.length, Number(value), total, fixed)
   const payer =
@@ -246,5 +250,5 @@ export function useBatchReceipt(config?: Billing) {
       )}
     </strong>
   )
-  return { receipt, details, line, summary, incompatible, unchanged, error, existing, date, platform, paid }
+  return { draft:{mode,other,date,platform,order,total,value,fixed}, receipt, details, line, summary, incompatible, unchanged, error, existing, date, platform, paid }
 }

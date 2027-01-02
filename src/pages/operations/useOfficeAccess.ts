@@ -1,10 +1,9 @@
 import {useTicketDraft} from './ticket-draft'
-import {registrationRefresh} from '@hallelujahhomechurch/operations-client'
 import {temporaryReadFailure} from './annual-read'
-import {monitorSummary,pauseRead} from './office-summary'
+import {monitorSummary,permissionTimeout,watchPermissions} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
-import {useVisibleOffice} from './office-session'
-import { useEffect, useEffectEvent, useRef } from 'react'
+import {OfficeClock,useVisibleOffice} from './office-session'
+import { useContext,useEffect, useEffectEvent, useRef } from 'react'
 import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 import type { AnnualEvent } from './annual-deadlines'
 import type { WindowProps } from './RegistrationWindows'
@@ -78,11 +77,12 @@ export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindow
 
 function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | undefined,
   allowed: (row: RegistrationWindowSummary) => boolean, denied: (limited?:boolean) => void) {
+  const clock=useContext(OfficeClock)
   const visible=useVisibleOffice()
   const {waiting,stop}=useOfficeCooldown()
   const monitor = useRef<AbortController | null>(null)
   const interaction = useRef<AbortController | null>(null)
-  // A new interaction can supersede a read, but cannot buy another five
+  // A new interaction can supersede a read, but cannot buy another ten
   // seconds for unverified data. Reset only on success or scope teardown.
   const watchdog=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   function clearWatchdog(){
@@ -105,6 +105,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
 
   function rejectAccess(limited=false) {
     cancel()
+    if(limited&&visible()&&clock?.recoverAccess?.())return
     denied(limited)
   }
   async function check(apply?: () => void) {
@@ -114,16 +115,9 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     const request = new AbortController()
     if (apply) interaction.current = request
     else monitor.current = request
-    watchdog.current??=setTimeout(rejectAccess,registrationRefresh.monitorMs)
+    watchdog.current??=setTimeout(()=>rejectAccess(true),permissionTimeout)
     try {
-      const read=()=>apply ? api.query({}, request.signal) : monitorSummary(api,request.signal)
-      // A single retry shares the original five-second permission deadline.
-      const {rows}=await read().catch(async error=>{
-        if(!temporaryReadFailure(error)||error.retryAfter||error.retryAfterSeconds)throw error
-        await pauseRead(300,request.signal)
-        if(!visible()||waiting('summary'))throw error
-        return read()
-      })
+      const {rows}=await monitorSummary(api,request.signal,!!apply)
       if (request.signal.aborted) return
       const matched = rows.filter(row => row.eventId === scope.eventId)
       if (!visible() || matched.length !== 1 || !allowed(matched[0])) {
@@ -133,7 +127,7 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
       clearWatchdog()
       apply?.()
     } catch(error) {
-      if (!request.signal.aborted){rejectAccess(stop('summary',error))}
+      if (!request.signal.aborted){rejectAccess(stop('summary',error)||temporaryReadFailure(error))}
     } finally {
       if (monitor.current === request) monitor.current = null
       if (interaction.current === request) interaction.current = null
@@ -147,9 +141,9 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
   const scopeId=scope?.eventId
   useEffect(() => {
     if (!scopeId) return
-    const timer = setInterval(poll, registrationRefresh.monitorMs)
+    const stopWatching=watchPermissions(api,()=>poll())
     return () => {
-      clearInterval(timer)
+      stopWatching()
       cancel()
     }
   }, [scopeId, api])

@@ -4,7 +4,7 @@ import { AnnualPagination } from './AnnualPagination'
 import {AnnualWorkbookOAuthContext} from './annual-workbook-oauth-session'
 import { AnnualLoading, AnnualMore, AnnualReturn } from './AnnualControls'
 import {AnnualSearch} from './AnnualSearch'
-import {pauseRead} from './office-summary'
+import {pauseRead,permissionTimeout,checkPermission} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
 import {useEffectEvent} from 'react'
@@ -141,16 +141,15 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
       }
       async function read() {
         let retriedLimit=false
-        let network=0
         for(;;){
           const seconds=remaining()
           if(seconds)await pauseRead(seconds*1000,c.signal)
           if(remaining() || !visible())throw Error()
           // A server-directed cooldown is not time spent waiting on the API.
           // Unmount still cancels both the pause and the request.
-          const attempt=AbortSignal.any([c.signal,AbortSignal.timeout(30000)])
+          const attempt=AbortSignal.any([c.signal,AbortSignal.timeout(permissionTimeout)])
           try{
-            const response=await api.query(pending ? { eventId: pending } : {}, attempt)
+            const response=await checkPermission(attempt,()=>api.query(pending ? { eventId: pending } : {}, attempt),()=>visible()&&!remaining())
             attempt.throwIfAborted()
             return response
           }
@@ -159,8 +158,6 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
             if(limited(error)){
               if(retriedLimit)throw error
               retriedLimit=true
-            } else if(error instanceof TypeError && network<2){
-              await pauseRead(500 * 2**network++,c.signal)
             } else throw error
           }
         }

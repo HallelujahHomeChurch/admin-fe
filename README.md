@@ -700,7 +700,7 @@ from search, ticket lists and downloads. An older roster response may omit
 them.
 
 While a protected table, basic review, room list or manager directory
-is visible, the console rechecks the event summary every five seconds. Cached
+is visible, the console rechecks the event summary every thirty seconds on a shared schedule. Cached
 rows, answers and special needs require a fresh check before expansion.
 Switching back from rooms requests a fresh list.
 
@@ -713,8 +713,8 @@ not an access policy; existing original-entry reviews and legacy desks are
 unchanged.
 
 This check does not request another sensitive proof. An authority change,
-an unavailable summary or a five-second timeout clears the view and aborts
-pending operations. Search input is debounced locally and never sent as part
+an unavailable summary after bounded transient retries or a ten-second timeout clears the view and aborts
+pending operations. Temporary interruptions can restore in-memory drafts after fresh authorization and revision checks. Search input is debounced locally and never sent as part
 of this check. Hiding the page discards the result immediately. The server
 remains responsible for authorizing each new read, decision and download.
 Only annual events expose the manager list. Supplement deadlines also require

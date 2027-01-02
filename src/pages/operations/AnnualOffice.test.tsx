@@ -1,8 +1,9 @@
+import {AnnualWorkspace} from './annual-context'
 import { ticketColumns } from './passport-name'
 import userEvent from '@testing-library/user-event'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { createRegistrationWindowsClient, registrationRefresh } from '@hallelujahhomechurch/operations-client'
+import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
 import { TicketDesk } from './TicketDesk'
@@ -2224,7 +2225,7 @@ it('revokes the connected workbook after hiding a nonempty roster',async()=>{
     await click('匯出名單')
     expect(await screen.findByRole('link',{name:'開啟試算表'})).toBeVisible()
     query.mockResolvedValue({rows:[{...active,canViewOverseas:false}]})
-    await act(()=>vi.advanceTimersByTimeAsync(registrationRefresh.monitorMs))
+    await act(()=>vi.advanceTimersByTimeAsync(30_000))
     expect(onRevoked).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByText('下載 Excel')).toBeNull()
@@ -2238,22 +2239,29 @@ it('posts the two selected unpaid fares together from the annual roster and open
   data.participantRefs=Object.fromEntries(codes.map((c,i)=>[c,ids[i]]))
   const active={...event,ticketRegistrationEnabled:true}
   vi.mocked(useAuth).mockReturnValue({api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
+  const revisions=ids.map(()=>crypto.randomUUID())
+  const position:{people?:import('./AnnualPeople').PeoplePosition}={}
   let paid=false
   const officeView=vi.fn(async({itinerary:q})=>{
     if(q.action==='bill')paid=true
-    return {...event,until:data.until,rows:ids.map((id,i)=>({...id,code:codes[i],mode:'office',editable:false,revision:crypto.randomUUID(),out:true,back:true,
+    return {...event,until:data.until,rows:ids.map((id,i)=>({...id,code:codes[i],mode:'office',editable:false,revision:revisions[i],out:true,back:true,
       progress:'purchased',canRegister:false,canEdit:true,sharedPurchase:true,sharedRefs:paid?{out:'T-0001',back:'T-0001'}:undefined,
       legs:['out','back'].map(direction=>({direction,office:true,flight:'CI123',date:direction==='out'?'2027-03-01':'2027-03-02',time:'12:30',zone:'Asia/Taipei',route:'TPE-KUL',purchaseDate:'2026-01-01',payer:paid?'office':undefined,amount:paid?4200:undefined}))}))}
   })
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[active]})} as unknown as WindowProps['api']
-  render(<AnnualOffice table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
-    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/>)
+  const mount=()=>render(<AnnualWorkspace.Provider value={{target:null,initialTab:position.people?.tab}}><AnnualOffice position={position} table={data} documents globalAdmin itinerary={{api,event:active}} ticketDesk={()=>null}
+    verify={fn=>fn()} original={vi.fn()} resolve={vi.fn()} reviewRooms={vi.fn()} hide={vi.fn()}/></AnnualWorkspace.Provider>)
+  const page=mount()
   await screen.findAllByText('已完成登記')
   fireEvent.click(within(screen.getByRole('navigation',{name:'報名作業'})).getByText('機票'))
   fireEvent.click(await screen.findByLabelText('全選本頁'))
   fireEvent.click(await screen.findByText('補登來回票款'))
   fireEvent.click(screen.getByRole('radio',{name:/辦公室付款/}))
   fireEvent.change(screen.getByLabelText(/每人票價/),{target:{value:'4200'}})
+  fireEvent(window,new Event('pagehide'))
+  page.unmount()
+  mount()
+  expect(await screen.findByLabelText(/每人票價/)).toHaveDisplayValue('4200')
   fireEvent.click(screen.getByText('補登並入帳'))
   fireEvent.click((await screen.findAllByText('編輯共同交易'))[0])
   expect(screen.getByText('儲存整筆更正').closest('button')).toBeDisabled()

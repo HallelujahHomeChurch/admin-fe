@@ -1,6 +1,6 @@
-import {useBatchReceipt,type Billing} from './useBatchReceipt'
+import {useBatchReceipt,type Billing,type FareDraft} from './useBatchReceipt'
 import type {Receipt} from './ticket-receipt'
-import { useState } from 'react'
+import { useState,useImperativeHandle,type Ref } from 'react'
 import { Button, Checkbox, Field, Input } from '@hallelujahhomechurch/ui'
 import { PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -9,7 +9,13 @@ import { cleanLeg, commonDirections, journeyIssue, legIssue, type Change, type L
 import { today } from './fees/statement'
 import { RoundTripRefs, TicketLegFields, TicketPlatform } from './TicketSelectors'
 
+export type BatchDraft={
+  selected:Leg['direction'][];legs:Record<Leg['direction'],Leg>
+  refs:Record<string,{bookingCode?:string;ticketNumber:string}>;commonCode:string;fare:FareDraft
+}
 type Props = {
+  capture?:Ref<BatchDraft>
+  resume?:BatchDraft
   stale?: boolean
   people: Traveler[]
   groups: GroupFlight[]
@@ -35,20 +41,21 @@ function initialLeg(direction: Leg['direction'], old?: Leg): Leg {
   }
 }
 
-export function ItineraryForm({ stale, people, groups, samePurchase, billing, save, cancel, busy }: Props) {
+export function ItineraryForm({ capture,resume,stale, people, groups, samePurchase, billing, save, cancel, busy }: Props) {
   const tr = useStaffCopy()
   const [error, fail] = useState('')
-  const bill=useBatchReceipt(billing)
+  const bill=useBatchReceipt(billing,resume?.fare)
   const batch = people.length > 1
   const presets = people.some(p => p.mode === 'overseas') ? [] : groups
   const allowed = batch ? commonDirections(people) : directions
-  const [selected, setSelected] = useState<Leg['direction'][]>(() => billing?[...allowed]:allowed.slice(0, 1))
-  const [legs, setLegs] = useState<Record<Leg['direction'], Leg>>(() => ({
+  const [selected, setSelected] = useState<Leg['direction'][]>(() => resume?.selected ?? (billing?[...allowed]:allowed.slice(0, 1)))
+  const [legs, setLegs] = useState<Record<Leg['direction'], Leg>>(() => resume?.legs ?? ({
     out: initialLeg('out', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'out')) ?? presetLeg('out',presets,people)),
     back: initialLeg('back', (batch ? undefined : people[0].legs?.find((l) => l.direction === 'back')) ?? presetLeg('back',presets,people)),
   }))
   const [refs, setRefs] = useState<Record<string, { bookingCode?: string; ticketNumber: string }>>(
     () => {
+      if(resume)return resume.refs
       const map: Record<string, { bookingCode?: string; ticketNumber: string }> = {}
       for (const d of directions) {
         people.forEach((p, i) => {
@@ -63,7 +70,8 @@ export function ItineraryForm({ stale, people, groups, samePurchase, billing, sa
     },
   )
 
-  const [commonCode,setCommonCode]=useState('')
+  const [commonCode,setCommonCode]=useState(resume?.commonCode??'')
+  useImperativeHandle(capture,()=>({selected,legs,refs,commonCode,fare:bill.draft}))
   const active = allowed.filter((d) => selected.includes(d))
 
   function updateLeg(d: Leg['direction'], patch: Partial<Leg>) {
