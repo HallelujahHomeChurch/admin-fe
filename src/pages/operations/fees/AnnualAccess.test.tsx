@@ -261,11 +261,14 @@ it('clears a suspended draft when the authenticated account changes',async()=>{
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 it.each([429,403])('removes visible details on a failed monitor, restoring only after a temporary cooldown, status %s',async status=>{
+  const intervals=vi.spyOn(globalThis,'setInterval')
   const {query,decide}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
   await enterExternalPayer('P-0011')
   query.mockRejectedValueOnce({name:'OperationsApiError',status,retryAfter:1})
+  const tick=[...intervals.mock.calls].reverse().find(([,ms])=>ms===30_000)?.[0] as ()=>void
+  await act(async()=>tick())
   await screen.findByText(/費用已隱藏/,{},{timeout:6300})
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByText(/合成同工/)).toBeNull()
@@ -333,11 +336,14 @@ it('discards a suspended purchase after a ticket changed the ledger source',asyn
   expect(decide).not.toHaveBeenCalled()
 })
 it('drops roster names and checks both finance authority and source when the event ends during editing',async()=>{
+  const intervals=vi.spyOn(globalThis,'setInterval')
   const {query,decide}=setup({assigned:true})
   await screen.findByRole('navigation',{name:'報名作業'})
   await click('費用')
   await enterExternalPayer('P-0011')
   query.mockResolvedValueOnce({rows:[],annualFees:true})
+  const tick=[...intervals.mock.calls].reverse().find(([,ms])=>ms===30_000)?.[0] as ()=>void
+  await act(async()=>tick())
   await screen.findByText(/恢復未送出/,{},{timeout:7000})
   expect(screen.getByLabelText('代墊人代號')).toHaveValue('P-0011')
   expect(screen.queryByText(/合成同工/)).toBeNull()

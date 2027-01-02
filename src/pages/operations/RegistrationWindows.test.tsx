@@ -764,6 +764,7 @@ it.each([
 })
 
 it('revokes a visible inactive roster and aborts a late office download', async () => {
+  const intervals=vi.spyOn(globalThis,'setInterval')
   const api = await assignedRoster(true)
   let finish!: (value: Blob) => void
   api.officeDownload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -771,7 +772,10 @@ it('revokes a visible inactive roster and aborts a late office download', async 
   await click('下載 Excel')
   await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledTimes(1))
   api.query.mockRejectedValueOnce(new Error('revoked'))
-  await screen.findByText(/無法確認本場最新權限/,{}, {timeout:8000})
+  const tick=[...intervals.mock.calls].reverse().find(([,ms])=>ms===30_000)?.[0] as ()=>void
+  intervals.mockRestore()
+  await act(async()=>tick())
+  await screen.findByText(/無法確認本場最新權限/)
   expect(api.officeDownload.mock.calls[0][1].aborted).toBe(true)
   await act(async()=>finish(new Blob(['synthetic'])))
   expect(screen.queryByText(/已送出下載/)).toBeNull()
@@ -863,7 +867,7 @@ it('aborts a stalled permission check and clears the previous page', async () =>
   try {
     fireEvent.click(next)
     expect(screen.queryByText('受保護人員21')).toBeNull()
-    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(10000) })
     expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
@@ -911,7 +915,7 @@ it.each(['basic','stay'])('removes an idle %s desk after revocation', async view
       await screen.findByText(new RegExp('核准'+annualReceipt))
     }
     api.query.mockResolvedValueOnce({rows:[]})
-    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(30000) })
     expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
     expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
     expect(document.body.textContent).not.toContain(row.entryId.slice(0,8).toUpperCase())
@@ -1796,7 +1800,7 @@ it('does not open the retired ticket-only assignment returned by an older server
   expect(api.desk).not.toHaveBeenCalled()
 })
 
-it('refreshes a visible roster with a new proof and never challenges for five-second summaries',async()=>{
+it('refreshes a visible roster with a new proof and never challenges for background summaries',async()=>{
   const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:false}
   const api=await setup(['logistics','documents','export'],true,summary)
   const result=()=>({...event,view:'roster',until:new Date(Date.now()+120000).toISOString(),
@@ -1805,22 +1809,22 @@ it('refreshes a visible roster with a new proof and never challenges for five-se
   vi.useFakeTimers()
   try{
     await act(async()=>{await vi.advanceTimersByTimeAsync(1)})
-    await act(async()=>{await vi.advanceTimersByTimeAsync(5000)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
     expect(api.challenge).toHaveBeenCalledTimes(1)
-    await act(async()=>{await vi.advanceTimersByTimeAsync(101000)})
+    await act(async()=>{await vi.advanceTimersByTimeAsync(76000)})
     expect(api.challenge).toHaveBeenCalledTimes(2)
     expect(api.officeView).toHaveBeenCalledTimes(2)
     expect(screen.getByText('續驗會員')).toBeVisible()
   }finally{vi.useRealTimers()}
 })
 
-it('keeps the initial five-second access deadline across repeated stalled interactions',async()=>{
+it('keeps the initial ten-second access deadline across repeated stalled interactions',async()=>{
   const api=await assignedRoster()
   api.query.mockImplementation(()=>new Promise(()=>{}))
   const next=screen.getByRole('button',{name:/下一頁/})
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
   try{
-    for(let i=0;i<5;i++){
+    for(let i=0;i<10;i++){
       fireEvent.click(next)
       await act(async()=>{await vi.advanceTimersByTimeAsync(1000)})
     }
@@ -2142,4 +2146,34 @@ it('pages the schedule table after filtering and sorting and returns to the firs
   expect(screen.queryByLabelText('跳至頁碼')).toBeNull()
   await click('清除條件')
   expect(screen.getByLabelText('跳至頁碼')).toHaveValue('1')
+})
+
+it('hides a stuck annual check at ten seconds and restores input only after fresh access',async()=>{
+  const intervals=vi.spyOn(globalThis,'setInterval')
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:true,
+    itineraryEnabled:true,ticketDeskEnabled:true,ticketRegistrationEnabled:true}
+  const api=await setup(['logistics','documents'],false,summary)
+  const until=new Date(Date.now()+60000).toISOString()
+  const code=row.entryId.slice(0,8).toUpperCase()+'-01'
+  const ref={entryId:row.entryId,subjectId:crypto.randomUUID()}
+  api.officeView.mockImplementation(async({view})=>view==='tickets'?{...summary,until,rows:[]}:{
+    ...summary,view:'roster',until,headers:Array(14).fill('欄位'),participantRefs:{[code]:ref},
+    rows:[[code,'測試同工','已核准','自行安排','不適用','無',...Array(8).fill('-')]]})
+  await screen.findByText(code)
+  const input=await screen.findByLabelText('搜尋名單')
+  fireEvent.change(input,{target:{value:'測試'}})
+  const tick=[...intervals.mock.calls].reverse().find(([,ms])=>ms===30_000)?.[0] as ()=>void
+  intervals.mockRestore()
+  api.query.mockClear().mockImplementationOnce(()=>new Promise(()=>{})).mockRejectedValueOnce({status:503})
+  const timers=vi.spyOn(globalThis,'setTimeout')
+  await act(async()=>tick())
+  const expire=timers.mock.calls.find(([,ms])=>ms===10_000)?.[0] as ()=>void
+  timers.mockRestore()
+  expect(api.query).toHaveBeenCalledOnce()
+  expect(input).toHaveValue('測試')
+  await act(async()=>expire())
+  expect(input).not.toBeInTheDocument()
+  expect(await screen.findByDisplayValue('測試')).toBeVisible()
+  expect(api.query).toHaveBeenCalledTimes(3)
+  expect(api.decide).not.toHaveBeenCalled()
 })

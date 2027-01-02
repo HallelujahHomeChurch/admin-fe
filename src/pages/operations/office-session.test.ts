@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest'
 import {idleLimit,OfficeSession} from './office-session'
-import {monitorSummary} from './office-summary'
+import {monitorSummary,watchPermissions} from './office-summary'
 import {retryTime} from './useOfficeCooldown'
 import type {WindowProps} from './RegistrationWindows'
 
@@ -119,4 +119,43 @@ it('coalesces concurrent monitors but drops the result before a subsequent check
   expect(query).toHaveBeenCalledTimes(1)
   await monitorSummary(api,b.signal)
   expect(query).toHaveBeenCalledTimes(2)
+})
+
+it('shares one 30s schedule across staggered desks and unregisters the final subscription',async()=>{
+  vi.useFakeTimers()
+  const query=vi.fn().mockResolvedValue({rows:[]})
+  const api={query} as unknown as WindowProps['api']
+  const tick=()=>void monitorSummary(api,new AbortController().signal)
+  const first=watchPermissions(api,()=>tick())
+  await vi.advanceTimersByTimeAsync(14000)
+  const second=watchPermissions(api,()=>tick())
+  await vi.advanceTimersByTimeAsync(15999)
+  expect(query).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(query).toHaveBeenCalledOnce()
+  first()
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(query).toHaveBeenCalledTimes(2)
+  second()
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(query).toHaveBeenCalledTimes(2)
+})
+
+it('requires a new read for disclosure and lets a subsequent monitor join it',async()=>{
+  const query=vi.fn().mockResolvedValue({rows:[]})
+  const api={query} as unknown as WindowProps['api']
+  const read=(fresh=false)=>monitorSummary(api,new AbortController().signal,fresh)
+  await Promise.all([read(),read(true),read()])
+  expect(query).toHaveBeenCalledTimes(2)
+})
+
+it('retries temporary reads together and stops immediately on denial',async()=>{
+  vi.useFakeTimers()
+  const query=vi.fn().mockRejectedValueOnce({status:503}).mockRejectedValue({status:403})
+  const api={query} as unknown as WindowProps['api']
+  const read=()=>monitorSummary(api,new AbortController().signal)
+  const result=Promise.allSettled([read(),read()])
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(query).toHaveBeenCalledTimes(2)
+  expect((await result).map(r=>r.status)).toEqual(['rejected','rejected'])
 })

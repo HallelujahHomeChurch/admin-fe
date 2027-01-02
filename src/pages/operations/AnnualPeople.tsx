@@ -1,5 +1,7 @@
+import {OfficeClock} from './office-session'
 import {registrationFailureStatus} from './registration-receipts'
 import {missingFares,receiptLeg,type Direction} from './ticket-receipt'
+import {flightLabel} from './flight-designator'
 import {Airline} from './TicketFlights'
 import {annualPage} from './annual-table-size'
 import {AnnualTable,AnnualTableToolbar,AnnualActionHeader,AnnualActionCell} from './AnnualTable'
@@ -8,7 +10,7 @@ import {uniqueAnnualNames} from './annual-names'
 import {useContext,useEffectEvent,useLayoutEffect,useRef,useState} from 'react'
 import {AlertDialog,Button,Checkbox,Modal,Select,SortableColumnHeader} from '@hallelujahhomechurch/ui'
 import {Download} from 'lucide-react'
-import {ItineraryForm} from './ItineraryForm'
+import {ItineraryForm,type BatchDraft} from './ItineraryForm'
 import {useTicketPurchases} from './fees/useTicketPurchases'
 import {passportDisplay, passportLabels} from './passport-status'
 import {StatusBadge} from '../../components/StatusBadge'
@@ -79,7 +81,9 @@ function ticketCells(p:Registration|undefined,payers:Map<string,string>,tr:(s:st
     電子機票號碼:lines.map(l=>l.ticketNumber||'—').join('\n'),
   }
 }
+type BatchBill={targets:Direction[];original?:string}
 export type PeoplePosition={
+  batch?:{keys:string[];bill?:BatchBill;work:BatchDraft}
   selection:Map<string,string|undefined>
   cursor?:{start:number;end:number}
   expires:number; query:string; filters:Record<string,string>; sort:{field:string;asc:boolean}; page:number
@@ -87,6 +91,9 @@ export type PeoplePosition={
   top:number; left:number; gridTop:number; panelTop:number; editor?:{id:string;scope:string;work?:TicketWork}
 }
 
+function batchKey(p:Registration){
+  return JSON.stringify([keyOf(p),p.revision,editScope(p),p.sharedRefs,p.restriction,p.hasDraft,p.emptyDraft])
+}
 function editScope(p:Registration){
   return JSON.stringify([p.mode,p.canChooseArrangement,p.paymentRestricted,p.canEdit,p.canCompleteMissingLeg,p.canCorrectLeg,p.canAddLeg,p.canRegister,p.sharedPurchase,p.legs.map(l=>[l.direction,l.selfArranged])])
 }
@@ -132,9 +139,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const [page,setPage]=useState(1)
   const [selection,setSelection]=useState(new Map<string,string|undefined>())
   const [batch,group]=useState<Registration[]>()
-  const [bill,setBill]=useState<{targets:Direction[];original?:string}>()
+  const [bill,setBill]=useState<BatchBill>()
+  const batchCapture=useRef<BatchDraft>(null)
+  const [batchResume,resumeBatch]=useState<BatchDraft>()
   function openBatch(rows:Registration[],targets?:Direction[],original?:string){
     report('');setPosted('');tell('')
+    resumeBatch(undefined)
     setBill(targets?{targets,original}:undefined)
     group(rows)
   }
@@ -233,6 +243,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   const editing=dialog&&people.find(p=>p.id===keyOf(dialog))
   const action=actionLabel(person?.trip)
   // The session owns only this short-lived position. Rehydrate from newly authorized rows.
+  const session=useContext(OfficeClock)
   const suspend=useEffectEvent(()=>{
     if(!position || position.people||rooms||application)return
     const expires=Math.min(Date.parse(table.until),service.data?Date.parse(service.data.until):Infinity,Date.now()+300000)
@@ -244,6 +255,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     const saved:PeoplePosition={expires,tab,query,filters,sort,page,focus,section,cursor,selection,
       top:window.scrollY,left:scroll?.scrollLeft??0,gridTop:scroll?.scrollTop??0,panelTop:panel.current?.scrollTop??0,
       note:!busy&&draft.text.trim()?draft:undefined,revision:person?.trip?.revision,
+      batch:!busy&&batch&&batchCapture.current?{keys:batch.map(batchKey),bill,work:batchCapture.current}:undefined,
       editor:dialog?{id:keyOf(dialog),scope:editScope(dialog),work:capture.current?.()}:undefined}
     position.people=saved
     setTimeout(()=>{if(position.people?.expires===expires)delete position.people},expires-Date.now())
@@ -251,13 +263,15 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
   useLayoutEffect(()=>{
     const hide=()=>{if(document.hidden)suspend()}
     const leave=()=>suspend()
+    if(session)session.capturePeople=leave
     window.addEventListener('visibilitychange',hide,true)
     window.addEventListener('pagehide',leave,true)
     return ()=>{
       window.removeEventListener('visibilitychange',hide,true)
       window.removeEventListener('pagehide',leave,true)
+      if(session?.capturePeople===leave)session.capturePeople=undefined
     }
-  },[])
+  },[session])
   const recover=useEffectEvent(()=>{
     if(!docs.complete)return
     if(position?.jump&&!document.hidden){
@@ -295,6 +309,16 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     if(saved.note){
       if(row?.trip && row.trip.revision===saved.revision)change(saved.note)
       else tell('資料已變更，未還原尚未儲存的備註。')
+    }
+    if(saved.batch){
+      // Ticket numbers and split fares are indexed by the original passenger order.
+      const current=new Map([...trips.values()].map(p=>[batchKey(p),p]))
+      const rows=saved.batch.keys.flatMap(key=>current.get(key)??[])
+      if(rows.length===saved.batch.keys.length){
+        setBill(saved.batch.bill)
+        resumeBatch(saved.batch.work)
+        group(rows)
+      }else tell('名單或票款已變更，請重新核對批次資料。')
     }
     if(saved.editor){
       const {id,scope,work}=saved.editor
@@ -449,7 +473,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       const val=k==='航班'?l.flight:k==='訂位代號（PNR）'?l.bookingCode:l.ticketNumber
       return <span key={l.direction} className="ticket-cell-leg">
         <span className="leg-tag">{tr(l.direction==='out'?'去':'回')}</span>
-        <span>{k==='航班'&&val&&<span className="ticket-table-icon" aria-hidden><Airline number={val}/></span>}{val||'—'}</span>
+        <span>{k==='航班'&&val&&<span className="ticket-table-icon" aria-hidden><Airline number={val}/></span>}{k==='航班'&&val?flightLabel(val):val||'—'}</span>
       </span>
     })}</div>
   }
@@ -517,7 +541,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     <RegistrationTools.Provider value={{flightsSaved:()=>void service.reload(),setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
-          {(tickets||person?.row&&section==='個人')&&ticketDesk?.(hide)}
+          {(tickets||person?.row&&section==='個人')&&ticketDesk?.(revoked ?? hide)}
         </PersonPanel.Provider>
       </TicketRoster.Provider>
     </RegistrationTools.Provider>
@@ -588,7 +612,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
             {batchError&&<p role="alert">{tr(batchError)}</p>}
             {batchChanged&&<p role="alert">{tr('名單已變更，請取消後重新選取。')}</p>}
             {batch.some(p=>p.mode!=='office'||p.paymentRestricted)&&<p role="note">{tr('本次選取含自理或無法入帳的旅客，僅儲存行程。')}</p>}
-          <ItineraryForm billing={batch.every(p=>p.mode==='office'&&!p.paymentRestricted)?{
+          <ItineraryForm capture={batchCapture} resume={batchResume} billing={batch.every(p=>p.mode==='office'&&!p.paymentRestricted)?{
               rows:batch,kind:bill?.original?'replace':bill?'fill':'purchase',targets:bill?.targets,original:bill?.original,
               payers,payerPanel:journal?.showPayer?journal.payerPanel:undefined
             }:undefined} stale={batchChanged} samePurchase people={batch} groups={service.data.flightGroups??[]} busy={busy} cancel={()=>group(undefined)} save={(changes,receipt)=>{
@@ -663,10 +687,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
             {!action&&service.data&&restriction(person.trip)}
             <h3>{tr('航班資訊')}</h3>
             {person.trip?.legs.map((l,index)=><section key={l.direction} className="person-leg">
-              <header>{tr(l.direction==='out'?'去程':'回程')} · {person.trip?.mode==='office'&&tr(l.selfArranged?'自行安排':'辦公室代訂')} <Airline number={l.flight}/> {l.flight}<time>{l.date} {l.time}</time></header>
-              <strong>{l.route}</strong> <small>{l.zone}</small>
+              <header><span>{tr(l.direction==='out'?'去程':'回程')}{person.trip?.mode==='office'&&<> · {tr(l.selfArranged?'自行安排':'辦公室代訂')}</>}</span>
+                <time>{l.date} {l.time} · {l.zone}</time></header>
+              <div className="person-flight"><Airline number={l.flight}/> <b>{flightLabel(l.flight)}</b></div>
+              <strong>{l.route}</strong>
               <dl><div><dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||'—'}</dd></div><div><dt>{tr('電子機票號碼')}</dt><dd>{l.ticketNumber||'—'}</dd></div>
-                {(!person.trip?.sharedPurchase||index===0)&&<>
+                {(person.trip?.mode!=='overseas'||l.purchaseDate||l.amount||l.platform||l.order||l.payer)&&(!person.trip?.sharedPurchase||index===0)&&<>
                   <div><dt>{tr('購票日期')}</dt><dd>{l.purchaseDate||'—'}</dd></div><div><dt>{tr(person.trip?.sharedPurchase?'來回合計（NT$）':'票款（NT$）')}</dt><dd>{l.amount?.toLocaleString('zh-TW')||'—'}</dd></div>
                   <div><dt>{tr('購票平台／訂單')}</dt><dd>{[l.platform,l.order].filter(Boolean).join('／')||'—'}</dd></div><div><dt>{tr('付款人')}</dt><dd>{!l.payer?'—':l.payer==='office'?tr('辦公室'):payers.has(l.payer)?<span className="ticket-cell-payer"><strong>{payers.get(l.payer)}</strong><small>{l.payer}</small></span>:l.payer}</dd></div>
                 </>}

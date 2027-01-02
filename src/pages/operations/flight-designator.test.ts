@@ -1,5 +1,5 @@
 import {expect, it} from 'vitest';
-import {flightDesignator} from './flight-designator';
+import {flightDesignator,flightLabel} from './flight-designator';
 
 it.each([
   ['STARLUX Airlines JX725', 'JX725'], ['星宇航空ＪＸ ７２５', 'JX725'],
@@ -9,3 +9,10 @@ it.each([
 ])('recognizes only one unambiguous designator in %s', (value, expected) => {
   expect(flightDesignator(value)).toBe(expected);
 });
+
+it('shortens only matching prefixes for the table and sidebar',()=>{
+  expect(flightLabel('星宇航空JX725')).toBe('JX725')
+  expect(flightLabel('馬來西亞亞洲航空公司AK122')).toBe('AK122')
+  expect(flightLabel('星宇航空AK122')).toBe('星宇航空AK122')
+  expect(flightLabel('JX725（手填）')).toBe('JX725（手填）')
+})

@@ -1,3 +1,4 @@
+import {permissionTimeout,watchPermissions,monitorSummary,checkPermission} from '../office-summary'
 import {runAnnualRead} from '../annual-read'
 import {useAnnualSession} from '../office-session'
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -39,8 +40,8 @@ export function AnnualFeeLink({api,legacy}:{api:WindowProps['api'];legacy:boolea
   const [mode,setMode]=useState<'office'|'legacy'>()
   useEffect(()=>{
     const owner=new AbortController()
-    const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(5000)])
-    api.query({},signal).then(summary=>{
+    const signal=AbortSignal.any([owner.signal,AbortSignal.timeout(permissionTimeout)])
+    monitorSummary(api,signal).then(summary=>{
       if (signal.aborted || document.hidden || !Array.isArray(summary.rows)) return
       if ('annualFees' in summary) {
         if (summary.annualFees===true) setMode('office')
@@ -243,10 +244,13 @@ function LedgerSession({resume,rememberPosition,deskEvent,client,api,scope,grant
   const managers=!denied && office && !!scope.authorityId && !scope.assignmentId && typeof api.managers==='function'
   // A summary refresh checks access without retaining a roster, even after the event.
   const poll=useEffectEvent(async (signal:AbortSignal)=>{
+    const check=AbortSignal.any([signal,AbortSignal.timeout(permissionTimeout)])
+    // A shared read can outlive this subscriber's deadline.
+    const expired=()=>{if(!signal.aborted)lost(true)}
+    check.addEventListener('abort',expired,{once:true})
     try {
-      const check=AbortSignal.any([signal,AbortSignal.timeout(5000)])
       if (office && aliases) {
-        const result=await api.query({},check)
+        const result=await monitorSummary(api,check)
         check.throwIfAborted()
         const matches=result.rows.filter(row=>row.eventId===scope.eventId)
         if(!('annualFees' in result) || result.annualFees!==true) return lost()
@@ -262,21 +266,22 @@ function LedgerSession({resume,rememberPosition,deskEvent,client,api,scope,grant
         if (!stillReadable(matches[0],aliases,aliases)) removeNames()
         return
       }
-      const items=await readScopes(api,check,office)
-      if (!signal.aborted && !items.some(s=>sameAccess(s,scope) &&
+      const items=await checkPermission(check,()=>readScopes(api,check,office),()=>!document.hidden&&!cooling())
+      if (!check.aborted && !items.some(s=>sameAccess(s,scope) &&
         Date.parse(s.expiresAt)===Date.parse(scope.expiresAt))) lost()
-    } catch(reason) { if (!signal.aborted) {limited(reason); lost(![401,403,404,409,410].includes(registrationFailureStatus(reason)))} }
+    } catch(reason) { if (!check.aborted) {limited(reason); lost(![401,403,404,409,410].includes(registrationFailureStatus(reason)))} }
+    finally { check.removeEventListener('abort',expired) }
   })
   useEffect(()=>{
     if (!view && !managers) return
     const controller=new AbortController()
     // The authorized office summary also checks the roster binding. Don't
     // request a second summary while this binding is being monitored.
-    const monitor=setInterval(()=>void poll(controller.signal),managers || names && office?5000:10000)
+    const stopWatching=watchPermissions(api,()=>void poll(controller.signal))
     const expires=Date.parse(scope.expiresAt)-Date.now()
     const timer=expires<2147483647?setTimeout(()=>lost(),Math.max(0,expires)):undefined
-    return ()=>{ controller.abort(); clearInterval(monitor); clearTimeout(timer) }
-  },[view,office,names,managers,lost,scope.expiresAt])
+    return ()=>{ controller.abort(); stopWatching(); clearTimeout(timer) }
+  },[api,view,office,names,managers,lost,scope.expiresAt])
   useLayoutEffect(()=>{
     const controller=new AbortController()
     owner.current=controller

@@ -295,3 +295,6 @@
   .registration-modal .ticket-batch-form input:not([type=checkbox],[type=radio]){font-size:16px}
   .ticket-batch-form .batch-direction{grid-template-columns:minmax(0,1fr)}
 }
+
+.person-leg .person-flight{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+.person-flight b{font-size:1.0625rem;font-variant-numeric:tabular-nums}

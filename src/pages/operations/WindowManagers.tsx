@@ -1,3 +1,4 @@
+import {permissionTimeout} from './office-summary'
 import { StatusBadge } from '../../components/StatusBadge'
 import { OperationsSearch } from './OperationsSearch'
 import { useStaffCopy } from '../../preferences/staff-copy'
@@ -65,7 +66,7 @@ export function WindowManagers({ api, event, feeScope, discard }:Props) {
       if(!registrationId(next.revision)||!next.managerIds.every(registrationId) ||
         command.action==='remove' && (next.revision===data?.revision || next.managerIds.includes(command.accountId))) throw Error()
       if (feeScope) {
-        const items=await readScopes(api,AbortSignal.any([signal,AbortSignal.timeout(5000)]),true)
+        const items=await readScopes(api,AbortSignal.any([signal,AbortSignal.timeout(permissionTimeout)]),true)
         if(!items.some(s=>sameAccess(feeScope,s) && Date.parse(s.expiresAt)===Date.parse(feeScope.expiresAt))) {
           discard(false)
           return

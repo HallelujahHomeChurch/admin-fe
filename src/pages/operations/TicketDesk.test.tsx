@@ -1010,6 +1010,8 @@ it.each(['recover','expired','revision','revoked'])('captures an unsent foregrou
 })
 
 it.each(['challenge','summary','sent','other-tab'])('protects purchase input on throttled %s without replay',async source=>{
+  if(source==='summary')vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+  try{
   const api=await setup()
   const current={...desk,purchases:[],selectedPurchases:[],nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
   api.officeView.mockResolvedValue(current)
@@ -1025,7 +1027,8 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
     finally{vi.restoreAllMocks()}
   }else if(source==='summary'){
     api.query.mockRejectedValueOnce(limit)
-    await waitFor(()=>expect(api.query).toHaveBeenCalled(),{timeout:6500})
+    await act(()=>vi.advanceTimersByTimeAsync(30000))
+    expect(api.query).toHaveBeenCalledOnce()
   }else{
     if(source==='challenge')api.challenge.mockRejectedValueOnce(limit)
     else api.officeView.mockRejectedValueOnce(limit)
@@ -1039,6 +1042,7 @@ it.each(['challenge','summary','sent','other-tab'])('protects purchase input on 
     expect(api.officeView.mock.calls.some(([b])=>b.ticketDesk.action==='charge')).toBe(false)
   }
   expect(screen.queryByLabelText('金額')).toBeNull()
+  }finally{if(source==='summary')vi.useRealTimers()}
 },9000)
 
 it('preserves unsent input when the parent roster throttles and unmounts the ticket form first',async()=>{
@@ -1603,4 +1607,31 @@ it('restores a new segment after conflict without issuing an apply',async()=>{
   expect(await screen.findByLabelText('航班號碼')).toHaveValue('MH366')
   expect(screen.getByLabelText('回程時間')).toHaveValue('14:00')
   expect(officeView.mock.calls.map(([body])=>body.ticketDesk.action).filter(a=>a.endsWith('Flight'))).toEqual(['previewFlight'])
+})
+
+it('recovers one transient check but never retries a denied roster interaction',async()=>{
+  const api=await setup(true)
+  api.query.mockRejectedValueOnce({status:503}).mockResolvedValueOnce({rows:[{...event,liveCount:2}]})
+  fireEvent.click(screen.getByText('verify roster'))
+  await waitFor(()=>expect(api.query).toHaveBeenCalledTimes(2))
+  expect(screen.getByText('合成甲')).toBeVisible()
+  api.query.mockRejectedValueOnce({status:403})
+  fireEvent.click(screen.getByText('verify roster'))
+  await screen.findByText('reopen')
+  expect(api.query).toHaveBeenCalledTimes(3)
+})
+
+it('does not renew the original ten-second deadline when a retry hangs',async()=>{
+  const api=await setup(true)
+  vi.useFakeTimers()
+  try{
+    api.query.mockRejectedValueOnce({status:503}).mockImplementationOnce(()=>new Promise(()=>{}))
+    fireEvent.click(screen.getByText('verify roster'))
+    await act(()=>vi.advanceTimersByTimeAsync(9999))
+    expect(api.query).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('合成甲')).toBeVisible()
+    await act(()=>vi.advanceTimersByTimeAsync(1))
+    expect(screen.queryByText('合成甲')).toBeNull()
+    expect(screen.getByText('reopen')).toBeVisible()
+  }finally{api.unmount();vi.useRealTimers()}
 })

@@ -113,6 +113,18 @@ function RegistrationSession(props: Session) {
     setDraft(undefined)
   },[memory,feeMemory,draftStore,workbookOAuth])
   const {clock,state}=useOfficeClock(lock)
+  useLayoutEffect(()=>{
+    clock.recoverAccess=()=>{
+      if(!clock.capturePeople||!clock.visible())return false
+      // Re-enter through the same identity, grant and revision checks as tab restoration.
+      clock.capturePeople()
+      draftStore.captureUnsent?.()
+      memory.suspend()
+      flushSync(()=>{setReturned(true);setRevision(n=>n+1)})
+      return true
+    }
+    return ()=>{clock.recoverAccess=undefined}
+  },[clock,draftStore,memory])
   const [hidden, setHidden] = useState(document.hidden)
   const [returned,setReturned] = useState(false)
   const [page, setPage] = useState(1)
