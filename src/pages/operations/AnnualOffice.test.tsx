@@ -322,7 +322,11 @@ it.each([true,false,undefined])('keeps member flights and scopes group flight pr
     if(view==='tickets'&&itinerary?.action==='tickets')return {...active,until:data.until,rows:[
       {...member,code,mode:'overseas',editable:true,revision:crypto.randomUUID(),out:false,back:false,progress:'pending',canRegister:true,canEdit:false,legs:[]},
       ...guests.map(guest=>({...guest,mode:'overseas',editable:guest.progress!=='purchased',revision:crypto.randomUUID(),out:guest.progress!=='pending'&&!guest.hasDraft,
-        back:false,canRegister:guest.progress!=='purchased',canEdit:guest.progress==='purchased',legs:[]}))
+        back:guest.progress==='purchased',canRegister:guest.progress!=='purchased',canEdit:guest.progress==='purchased',
+        legs:guest.progress==='purchased'?[
+          {direction:'out',flight:'星宇航空JX725',route:'TPE-KUL',zone:'Asia/Taipei',date:'2027-04-03',time:'08:45'},
+          {direction:'back',flight:'馬來西亞亞洲航空公司AK122',route:'KUL-TPE',zone:'Asia/Kuala_Lumpur',date:'2027-04-08',time:'14:45'}
+        ]:[]}))
     ]}
     throw Error()
   })
@@ -375,7 +379,15 @@ it.each([true,false,undefined])('keeps member flights and scopes group flight pr
     fireEvent.click(row(guest.code).getByText(guest.code))
     const ticketDrawer=within(await screen.findByRole('dialog'))
     expect(ticketDrawer.queryByRole('button',{name:/登記機票|繼續登記/})).toBeNull()
-    if(guest.progress==='purchased')expect(ticketDrawer.getByRole('button',{name:'編輯機票'})).toBeEnabled()
+    if(guest.progress==='purchased'){
+      expect(ticketDrawer.getByRole('button',{name:'編輯機票'})).toBeEnabled()
+      for(const flight of ['JX725','AK122']){
+        expect(ticketDrawer.getByText(flight)).toBeVisible()
+        expect(ticketDrawer.getByText(flight).parentElement?.querySelector('img')).toBeTruthy()
+      }
+      expect(ticketDrawer.queryByText('購票日期')).toBeNull()
+      expect(ticketDrawer.queryByText('付款人')).toBeNull()
+    }
     else expect(ticketDrawer.queryByRole('button',{name:'編輯機票'})).toBeNull()
     await click('關閉')
   }

@@ -1,6 +1,7 @@
 import {useTicketDraft} from './ticket-draft'
 import {registrationRefresh} from '@hallelujahhomechurch/operations-client'
-import {monitorSummary} from './office-summary'
+import {temporaryReadFailure} from './annual-read'
+import {monitorSummary,pauseRead} from './office-summary'
 import {useOfficeCooldown} from './useOfficeCooldown'
 import {useVisibleOffice} from './office-session'
 import { useEffect, useEffectEvent, useRef } from 'react'
@@ -115,7 +116,14 @@ function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | un
     else monitor.current = request
     watchdog.current??=setTimeout(rejectAccess,registrationRefresh.monitorMs)
     try {
-      const { rows } = await (apply ? api.query({}, request.signal):monitorSummary(api,request.signal))
+      const read=()=>apply ? api.query({}, request.signal) : monitorSummary(api,request.signal)
+      // A single retry shares the original five-second permission deadline.
+      const {rows}=await read().catch(async error=>{
+        if(!temporaryReadFailure(error)||error.retryAfter||error.retryAfterSeconds)throw error
+        await pauseRead(300,request.signal)
+        if(!visible()||waiting('summary'))throw error
+        return read()
+      })
       if (request.signal.aborted) return
       const matched = rows.filter(row => row.eventId === scope.eventId)
       if (!visible() || matched.length !== 1 || !allowed(matched[0])) {

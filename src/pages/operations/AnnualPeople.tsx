@@ -1,5 +1,6 @@
 import {registrationFailureStatus} from './registration-receipts'
 import {missingFares,receiptLeg,type Direction} from './ticket-receipt'
+import {flightLabel} from './flight-designator'
 import {Airline} from './TicketFlights'
 import {annualPage} from './annual-table-size'
 import {AnnualTable,AnnualTableToolbar,AnnualActionHeader,AnnualActionCell} from './AnnualTable'
@@ -449,7 +450,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
       const val=k==='航班'?l.flight:k==='訂位代號（PNR）'?l.bookingCode:l.ticketNumber
       return <span key={l.direction} className="ticket-cell-leg">
         <span className="leg-tag">{tr(l.direction==='out'?'去':'回')}</span>
-        <span>{k==='航班'&&val&&<span className="ticket-table-icon" aria-hidden><Airline number={val}/></span>}{val||'—'}</span>
+        <span>{k==='航班'&&val&&<span className="ticket-table-icon" aria-hidden><Airline number={val}/></span>}{k==='航班'&&val?flightLabel(val):val||'—'}</span>
       </span>
     })}</div>
   }
@@ -517,7 +518,7 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
     <RegistrationTools.Provider value={{flightsSaved:()=>void service.reload(),setActions:setTicketActions,setLoading:setTicketDeskLoading,tickets,toolbarSlot:ticketOpsSlot}}>
       <TicketRoster.Provider value={{extras:[]}}>
         <PersonPanel.Provider value={person&&section==='個人'?{code:person.code,tab:'notes',target:notes,recordOnly:false,purchaseDirty:dirty,draft,change,saved:()=>change(emptyNote),setBusy:working,leave:dismiss,openTickets:()=>choose('機票')}:undefined}>
-          {(tickets||person?.row&&section==='個人')&&ticketDesk?.(hide)}
+          {(tickets||person?.row&&section==='個人')&&ticketDesk?.(revoked ?? hide)}
         </PersonPanel.Provider>
       </TicketRoster.Provider>
     </RegistrationTools.Provider>
@@ -663,10 +664,12 @@ export function AnnualPeople({documents,readContact,revoked,position,table,passp
             {!action&&service.data&&restriction(person.trip)}
             <h3>{tr('航班資訊')}</h3>
             {person.trip?.legs.map((l,index)=><section key={l.direction} className="person-leg">
-              <header>{tr(l.direction==='out'?'去程':'回程')} · {person.trip?.mode==='office'&&tr(l.selfArranged?'自行安排':'辦公室代訂')} <Airline number={l.flight}/> {l.flight}<time>{l.date} {l.time}</time></header>
-              <strong>{l.route}</strong> <small>{l.zone}</small>
+              <header><span>{tr(l.direction==='out'?'去程':'回程')}{person.trip?.mode==='office'&&<> · {tr(l.selfArranged?'自行安排':'辦公室代訂')}</>}</span>
+                <time>{l.date} {l.time} · {l.zone}</time></header>
+              <div className="person-flight"><Airline number={l.flight}/> <b>{flightLabel(l.flight)}</b></div>
+              <strong>{l.route}</strong>
               <dl><div><dt>{tr('訂位代號')}</dt><dd>{l.bookingCode||'—'}</dd></div><div><dt>{tr('電子機票號碼')}</dt><dd>{l.ticketNumber||'—'}</dd></div>
-                {(!person.trip?.sharedPurchase||index===0)&&<>
+                {(person.trip?.mode!=='overseas'||l.purchaseDate||l.amount||l.platform||l.order||l.payer)&&(!person.trip?.sharedPurchase||index===0)&&<>
                   <div><dt>{tr('購票日期')}</dt><dd>{l.purchaseDate||'—'}</dd></div><div><dt>{tr(person.trip?.sharedPurchase?'來回合計（NT$）':'票款（NT$）')}</dt><dd>{l.amount?.toLocaleString('zh-TW')||'—'}</dd></div>
                   <div><dt>{tr('購票平台／訂單')}</dt><dd>{[l.platform,l.order].filter(Boolean).join('／')||'—'}</dd></div><div><dt>{tr('付款人')}</dt><dd>{!l.payer?'—':l.payer==='office'?tr('辦公室'):payers.has(l.payer)?<span className="ticket-cell-payer"><strong>{payers.get(l.payer)}</strong><small>{l.payer}</small></span>:l.payer}</dd></div>
                 </>}
